@@ -1,0 +1,12 @@
+{
+  "scheme": "exact",
+  "network": "eip155:84532",
+  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "amount": "10000",
+  "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+  "maxTimeoutSeconds": 600,
+  "extra": {
+    "name": "USDC",
+    "version": "2"
+  }
+}

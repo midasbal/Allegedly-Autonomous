@@ -1,0 +1,29 @@
+{
+  "name": "@allegedly-autonomous/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command line tools for resolving payments and replaying receipts.",
+  "type": "module",
+  "bin": {
+    "allegedly": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@allegedly-autonomous/core": "workspace:*",
+    "viem": "2.58.8"
+  }
+}

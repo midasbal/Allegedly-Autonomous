@@ -1,0 +1,213 @@
+// Public types shared across the core package. Receipt v1 field names mirror spec/receipt-v1.schema.json.
+
+export type Hex = `0x${string}`;
+
+/** A Concordium contract address. Indexes are decimal strings because receipts never carry JSON numbers. */
+export interface ContractId {
+  index: string;
+  subindex: string;
+}
+
+/** The registry contracts to read. The defaults in registry.ts point at the Concordium testnet deployment. */
+export interface RegistryAddresses {
+  keyRegistry: ContractId;
+  agentRegistry: ContractId;
+}
+
+// ---------------------------------------------------------------------------------------------
+// x402 inputs
+
+/** The seller's payment requirements as used by the x402 exact scheme. */
+export interface X402Requirements {
+  scheme: string;
+  network: string;
+  asset: string;
+  amount: string;
+  payTo: string;
+  maxTimeoutSeconds?: number;
+  extra?: {
+    name?: string;
+    version?: string;
+    assetTransferMethod?: string;
+    [key: string]: unknown;
+  };
+}
+
+/** The EIP-3009 authorization carried by an x402 exact payment. Values are decimal strings or hex strings. */
+export interface Eip3009Authorization {
+  from: string;
+  to: string;
+  value: string;
+  validAfter: string;
+  validBefore: string;
+  nonce: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Policy
+
+export type PinField = 'owner' | 'token';
+
+export interface Pin {
+  /** A Concordium account address (base58). */
+  expectedOwner?: string;
+  /** An agent token id as 16 lowercase hex characters (8 little-endian bytes). */
+  expectedToken?: string;
+}
+
+export interface Policy {
+  id: string;
+  version: string;
+  /** CAIP-2 identifiers of the payment networks the seller accepts, for example eip155:84532. */
+  allowedNetworks: string[];
+  pin?: Pin;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Verdicts
+
+export type PrecheckDetail =
+  | 'malformed_payload'
+  | 'scheme_unsupported'
+  | 'network_not_allowed'
+  | 'network_mismatch'
+  | 'asset_mismatch'
+  | 'pay_to_mismatch'
+  | 'amount_mismatch'
+  | 'not_yet_valid'
+  | 'expired'
+  | 'nonce_shape'
+  | 'address_shape'
+  | 'missing_eip712_domain';
+
+export type UnsupportedSignatureDetail = 'permit2' | 'erc6492' | 'non_ecdsa_length';
+
+export type ChainReadFailureDetail =
+  | 'rate_limited'
+  | 'network'
+  | 'block_unavailable'
+  | 'schema_unavailable'
+  | 'invoke_failed'
+  | 'unexpected_shape';
+
+export interface PinMismatchDetail {
+  field: PinField;
+  expected: string;
+  got: string;
+}
+
+export type Verdict =
+  | { decision: 'accept'; reason: 'accountable' }
+  | { decision: 'refuse'; reason: 'precheck_failed'; detail: PrecheckDetail }
+  | { decision: 'refuse'; reason: 'unsupported_signature'; detail: UnsupportedSignatureDetail }
+  | {
+      decision: 'refuse';
+      reason:
+        | 'signature_mismatch'
+        | 'key_not_bound'
+        | 'key_revoked'
+        | 'key_bound_no_active_agent'
+        | 'owner_mismatch';
+    }
+  | { decision: 'refuse'; reason: 'pin_mismatch'; detail: PinMismatchDetail }
+  | { decision: 'refuse'; reason: 'chain_read_failed'; detail: ChainReadFailureDetail };
+
+export type VerdictReason = Verdict['reason'];
+
+export type PinResult = { result: 'none' } | { result: 'pass' } | ({ result: 'fail' } & PinMismatchDetail);
+
+export type ContextClassification = 'revoked' | 'transferred' | 'unlinked' | 'unknown';
+
+// ---------------------------------------------------------------------------------------------
+// Receipt v1
+
+export type PayloadKind = 'eip3009' | 'permit2' | 'malformed';
+
+export interface ReceiptRead {
+  id: 'ownerOfKey' | 'agentByExternalReference' | 'agentOf';
+  contract: ContractId;
+  contractName: 'CIS-8' | 'CIS-8004';
+  entrypoint: string;
+  moduleRef: string;
+  parameterHex: string;
+  returnHex: string;
+}
+
+export interface ReceiptPayment {
+  requirements: {
+    scheme: string;
+    network: string;
+    asset: string;
+    amount: string;
+    payTo: string;
+    assetTransferMethod: string;
+    domain: { name: string; version: string } | null;
+  };
+  payloadKind: PayloadKind;
+  /** The terms the payment says it accepted (its `accepted` echo), or null when the payload carried none. */
+  accepted: {
+    network: string | null;
+    asset: string | null;
+    payTo: string | null;
+    amount: string | null;
+  } | null;
+  authorization: Eip3009Authorization | null;
+  signature: string | null;
+  eip712: { chainId: string; digest: Hex } | null;
+}
+
+export interface ReceiptChain {
+  /** CAIP-2 identifier derived from the genesis hash: ccd:<first 32 hex characters>. */
+  network: string;
+  genesisHash: string;
+  block: { hash: string; height: string; slotTime: string };
+  keyRegistry: ContractId;
+  agentRegistry: ContractId;
+}
+
+export interface ReceiptDecoded {
+  keyOwner: string | null;
+  keyStatus: 'Active' | 'Revoked' | null;
+  agentOwner: string | null;
+  agentStatus: 'Active' | 'Revoked' | null;
+  tokenId: string | null;
+  agentWallet: string | null;
+}
+
+export interface ReceiptContext {
+  token: string;
+  classification: ContextClassification;
+}
+
+export interface ReceiptBody {
+  type: 'allegedly-autonomous/receipt';
+  kind: 'resolution';
+  notice: 'Resolution receipt. Not proof of payment.';
+  /** The counterparty clock when the payment was examined. Non-authoritative; used to replay the validity-window check. */
+  observedAtUnix: string;
+  payment: ReceiptPayment;
+  recovered: { publicKey: string; address: string } | null;
+  chain: ReceiptChain | null;
+  binding: { namespace: 'eip155'; keyType: 'secp256k1-compressed' };
+  reads: ReceiptRead[];
+  decoded: ReceiptDecoded | null;
+  policy: Policy;
+  policyHash: string;
+  pin: PinResult;
+  verdict: Verdict;
+  context?: ReceiptContext;
+  recorder?: { address: string };
+}
+
+export interface Settlement {
+  network: string;
+  transactionHash: Hex;
+}
+
+export interface Receipt {
+  v: '1';
+  id: string;
+  body: ReceiptBody;
+  recorderSignature?: Hex;
+  settlement?: Settlement;
+}

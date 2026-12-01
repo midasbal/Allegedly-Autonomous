@@ -1,0 +1,30 @@
+# dependencies and build output
+node_modules/
+dist/
+coverage/
+.vitest/
+.pnpm-store/
+*.tsbuildinfo
+*.log
+
+# environment files and key material (secrets are kept outside the repository, never here)
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.seed
+*.mnemonic
+wallet-passcode
+secrets/
+
+# browser test artifacts
+playwright-report/
+test-results/
+.playwright/
+playwright/.cache/
+
+# editor and OS
+.DS_Store
+.idea/
+.vscode/

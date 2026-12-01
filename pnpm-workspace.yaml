@@ -1,0 +1,12 @@
+packages:
+  - packages/*
+  - apps/*
+
+allowBuilds:
+  esbuild: false
+  protobufjs: false
+
+# viem pulls in ws for its WebSocket transport, which this project does not use. Pin a patched release
+# (GHSA: unbounded automatic pong responses in ws 8.x before 8.23.0).
+overrides:
+  ws: '>=8.23.0 <9'

@@ -1,0 +1,35 @@
+{
+  "name": "@allegedly-autonomous/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Resolve the accountable Concordium agent behind an x402 EVM payment, and keep a replayable receipt.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "record": "tsx scripts/record-fixtures.ts"
+  },
+  "dependencies": {
+    "@concordium/web-sdk": "12.1.0",
+    "@noble/curves": "2.4.0",
+    "@noble/hashes": "2.4.0",
+    "canonicalize": "5.1.0",
+    "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@grpc/grpc-js": "1.14.7",
+    "@scure/bip39": "2.4.0",
+    "@x402/evm": "2.32.0"
+  }
+}

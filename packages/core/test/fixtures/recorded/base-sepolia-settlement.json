@@ -1,0 +1,27 @@
+{
+  "recorded": "RECORDED from Base Sepolia. Do not edit by hand.",
+  "network": "eip155:84532",
+  "transactionHash": "0x649d4a1bf2ac3c1b2c09a028a253ab71b80e7cf07984412c77585a8a31924e38",
+  "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+  "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "status": "success",
+  "blockNumber": "66178518",
+  "logs": [
+    {
+      "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+      "topics": [
+        "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+        "0x000000000000000000000000999cc0e436d368fa77126eb5c956996ff060edc0",
+        "0x83fde2665c0fc5532ecd9858ced3720c4d29477d1f88c1d74254dc5a0f5a5b14"
+      ]
+    },
+    {
+      "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+      "topics": [
+        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+        "0x000000000000000000000000999cc0e436d368fa77126eb5c956996ff060edc0",
+        "0x000000000000000000000000bf7020fbd4ab35d800ece4ab240c0e7b59c38f5f"
+      ]
+    }
+  ]
+}

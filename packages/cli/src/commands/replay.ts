@@ -1,0 +1,79 @@
+import { parseArgs } from 'node:util';
+import {
+  assertReceiptShape,
+  createSettlementChecker,
+  replay,
+  type ReplayReport,
+} from '@allegedly-autonomous/core';
+import { EXIT, LIMITS, UsageError, readJson, type Command } from '../command.js';
+
+const USAGE = `allegedly replay <receipt.json> [--evm-rpc <url>] [--json]
+
+Replays a receipt: recomputes the payment digest and signer, re-reads every chain read at the pinned
+finalized block and compares the bytes, checks finality, genesis and module references, re-evaluates the
+verdict and the pin, and verifies the recorder signature. With --evm-rpc (or AA_EVM_RPC_URL) it also
+confirms that a settlement addendum used this authorization's nonce.
+Exit code 0 means every check passed or was skipped, 1 means a check failed, 2 means bad usage.`;
+
+export function formatReport(report: ReplayReport): string {
+  const width = Math.max(...report.checks.map((c) => c.name.length));
+  const lines = report.checks.map(
+    (c) => `  ${c.result.toUpperCase().padEnd(4)}  ${c.name.padEnd(width)}  ${c.detail}`,
+  );
+  return (
+    [`receipt ${report.receiptId || '(unknown)'}`, ...lines, `result: ${report.ok ? 'PASS' : 'FAIL'}`].join(
+      '\n',
+    ) + '\n'
+  );
+}
+
+function httpUrl(value: string): string {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new UsageError('the EVM RPC endpoint must be an http or https URL');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new UsageError('the EVM RPC endpoint must be an http or https URL');
+  }
+  return value;
+}
+
+export const replayCommand: Command = {
+  name: 'replay',
+  summary: 'Replay a receipt against the chain and report each check',
+  usage: USAGE,
+  async run(args, ctx) {
+    let parsed;
+    try {
+      parsed = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { 'evm-rpc': { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' } },
+      });
+    } catch (error) {
+      throw new UsageError(error instanceof Error ? error.message : String(error));
+    }
+    const { values, positionals } = parsed;
+    if (values.help) {
+      ctx.stdout(`${USAGE}\n`);
+      return EXIT.ok;
+    }
+    const path = positionals[0];
+    if (!path) throw new UsageError('a receipt file is required');
+    const receipt = await readJson(ctx, path, 'the receipt', LIMITS.receiptBytes);
+    try {
+      assertReceiptShape(receipt);
+    } catch (error) {
+      throw new UsageError(error instanceof Error ? error.message : String(error));
+    }
+    const rpc = values['evm-rpc'] ?? ctx.env['AA_EVM_RPC_URL'];
+    const report = await replay(receipt, {
+      reader: ctx.makeReader(ctx.env),
+      ...(rpc ? { settlementChecker: createSettlementChecker(httpUrl(rpc)) } : {}),
+    });
+    ctx.stdout(values.json ? `${JSON.stringify(report, null, 2)}\n` : formatReport(report));
+    return report.ok ? EXIT.ok : EXIT.refused;
+  },
+};

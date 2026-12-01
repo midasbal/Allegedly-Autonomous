@@ -1,0 +1,26 @@
+{
+  "x402Version": 2,
+  "accepted": {
+    "scheme": "exact",
+    "network": "eip155:84532",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "amount": "10000",
+    "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+    "maxTimeoutSeconds": 600,
+    "extra": {
+      "name": "USDC",
+      "version": "2"
+    }
+  },
+  "payload": {
+    "authorization": {
+      "from": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "to": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+      "value": "10000",
+      "validAfter": "0",
+      "validBefore": "1796163223",
+      "nonce": "0x4378625b43dc63be48103e0d9ee0c65c194135477773bd3daa5bf9b49a696c15"
+    },
+    "signature": "0x88bea0a00a87b21b761105325d3c1caca2a88821b0f81e8d175c92b153a4f5ed767155dc62f5336697c95631302b61f16d15dadc4d7414073f57865db1a4aa7d1b"
+  }
+}

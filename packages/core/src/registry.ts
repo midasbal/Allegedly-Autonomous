@@ -1,0 +1,225 @@
+import { ChainReadError } from './chain/pacer.js';
+import type { ChainReader } from './chain/reader.js';
+import { hexToBytes } from './bytes.js';
+import type { ContractId, ReceiptRead, RegistryAddresses } from './types.js';
+
+/** The Concordium testnet deployment of the CIS-8 key registry and the CIS-8004 agent registry. */
+export const TESTNET_REGISTRY: RegistryAddresses = {
+  keyRegistry: { index: '12801', subindex: '0' },
+  agentRegistry: { index: '12802', subindex: '0' },
+};
+
+/** Keys are bound under the bare EVM namespace and looked up in their compressed form. */
+export const BINDING_NAMESPACE = 'eip155' as const;
+export const BINDING_KEY_TYPE = 'secp256k1-compressed' as const;
+
+export type RegistryStatus = 'Active' | 'Revoked';
+
+export interface KeyRecord {
+  owner: string;
+  status: RegistryStatus;
+}
+
+export interface AgentRecord {
+  tokenId: string;
+  owner: string;
+  status: RegistryStatus;
+  agentWallet: string | null;
+  hasExternalReference: boolean;
+  revocationReason: string | null;
+  revokedAt: string | null;
+}
+
+export interface ReadResult<T> {
+  read: ReceiptRead;
+  record: T | null;
+}
+
+export type ReadId = ReceiptRead['id'];
+
+// ---------------------------------------------------------------------------------------------
+// Parameters (the JSON form the module schema encodes)
+
+const keyJson = (compressedKeyHex: string) => ({
+  key_type: BINDING_KEY_TYPE,
+  namespace: BINDING_NAMESPACE,
+  public_key: [...hexToBytes(compressedKeyHex)],
+});
+
+export function expectedParameterJson(
+  id: ReadId,
+  args: { registry: RegistryAddresses; publicKey?: string; token?: string },
+): unknown {
+  switch (id) {
+    case 'ownerOfKey':
+      if (args.publicKey === undefined) throw new Error('publicKey is required');
+      return { external_key: keyJson(args.publicKey) };
+    case 'agentByExternalReference':
+      if (args.publicKey === undefined) throw new Error('publicKey is required');
+      return {
+        contract_address: {
+          index: Number(args.registry.keyRegistry.index),
+          subindex: Number(args.registry.keyRegistry.subindex),
+        },
+        kind: { Cis8: [keyJson(args.publicKey)] },
+      };
+    case 'agentOf':
+      if (args.token === undefined) throw new Error('token is required');
+      return args.token;
+  }
+}
+
+export const READ_TARGETS: Record<
+  ReadId,
+  { contractName: 'CIS-8' | 'CIS-8004'; entrypoint: string; which: keyof RegistryAddresses }
+> = {
+  ownerOfKey: { contractName: 'CIS-8', entrypoint: 'ownerOfKey', which: 'keyRegistry' },
+  agentByExternalReference: {
+    contractName: 'CIS-8004',
+    entrypoint: 'agentByExternalReference',
+    which: 'agentRegistry',
+  },
+  agentOf: { contractName: 'CIS-8004', entrypoint: 'agentOf', which: 'agentRegistry' },
+};
+
+// ---------------------------------------------------------------------------------------------
+// Parsing the decoded return values. Any unexpected shape fails closed.
+
+const unexpected = (what: string): ChainReadError =>
+  new ChainReadError('unexpected_shape', `unexpected ${what} in a registry response`);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Unwraps the SDK's JSON form of a Rust Option: {"None": []} or {"Some": [value]}. */
+export function unwrapOption(decoded: unknown): unknown | null {
+  if (!isRecord(decoded)) throw unexpected('option');
+  if ('None' in decoded) return null;
+  const some = decoded['Some'];
+  if (Array.isArray(some) && some.length === 1) return some[0];
+  throw unexpected('option');
+}
+
+function statusOf(value: unknown): RegistryStatus {
+  if (isRecord(value)) {
+    if ('Active' in value) return 'Active';
+    if ('Revoked' in value) return 'Revoked';
+  }
+  throw unexpected('status');
+}
+
+function stringField(record: Record<string, unknown>, key: string): string {
+  const v = record[key];
+  if (typeof v !== 'string') throw unexpected(`field ${key}`);
+  return v;
+}
+
+function optionalString(record: Record<string, unknown>, key: string): string | null {
+  const v = unwrapOption(record[key]);
+  if (v === null) return null;
+  if (typeof v !== 'string') throw unexpected(`field ${key}`);
+  return v;
+}
+
+export function parseKeyRecord(decoded: unknown): KeyRecord | null {
+  const inner = unwrapOption(decoded);
+  if (inner === null) return null;
+  if (!isRecord(inner)) throw unexpected('key record');
+  return { owner: stringField(inner, 'owner'), status: statusOf(inner['status']) };
+}
+
+export function parseAgentRecord(decoded: unknown): AgentRecord | null {
+  const inner = unwrapOption(decoded);
+  if (inner === null) return null;
+  if (!isRecord(inner)) throw unexpected('agent record');
+  return {
+    tokenId: stringField(inner, 'token_id'),
+    owner: stringField(inner, 'owner_account'),
+    status: statusOf(inner['status']),
+    agentWallet: optionalString(inner, 'agent_wallet'),
+    hasExternalReference: unwrapOption(inner['external_reference']) !== null,
+    revocationReason: optionalString(inner, 'revocation_reason'),
+    revokedAt: optionalString(inner, 'revoked_at'),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Reads
+
+async function readAt(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  id: ReadId,
+  blockHash: string,
+  args: { publicKey?: string; token?: string },
+): Promise<{ read: ReceiptRead; decoded: unknown }> {
+  const target = READ_TARGETS[id];
+  const contract: ContractId = registry[target.which];
+  const moduleRef = await reader.moduleRefAt(contract, blockHash);
+  const parameterHex = await reader.encodeParameter({
+    moduleRef,
+    contractName: target.contractName,
+    entrypoint: target.entrypoint,
+    blockHash,
+    json: expectedParameterJson(id, { registry, ...args }),
+  });
+  const returnHex = await reader.invoke({
+    contract,
+    contractName: target.contractName,
+    entrypoint: target.entrypoint,
+    parameterHex,
+    blockHash,
+  });
+  const decoded = await reader.decodeReturn({
+    moduleRef,
+    contractName: target.contractName,
+    entrypoint: target.entrypoint,
+    blockHash,
+    returnHex,
+  });
+  return {
+    read: {
+      id,
+      contract,
+      contractName: target.contractName,
+      entrypoint: target.entrypoint,
+      moduleRef,
+      parameterHex,
+      returnHex,
+    },
+    decoded,
+  };
+}
+
+export async function readOwnerOfKey(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  publicKey: string,
+  blockHash: string,
+): Promise<ReadResult<KeyRecord>> {
+  const { read, decoded } = await readAt(reader, registry, 'ownerOfKey', blockHash, { publicKey });
+  return { read, record: parseKeyRecord(decoded) };
+}
+
+export async function readAgentByExternalReference(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  publicKey: string,
+  blockHash: string,
+): Promise<ReadResult<AgentRecord>> {
+  const { read, decoded } = await readAt(reader, registry, 'agentByExternalReference', blockHash, {
+    publicKey,
+  });
+  return { read, record: parseAgentRecord(decoded) };
+}
+
+export async function readAgentOf(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  token: string,
+  blockHash: string,
+): Promise<ReadResult<AgentRecord>> {
+  const { read, decoded } = await readAt(reader, registry, 'agentOf', blockHash, { token });
+  return { read, record: parseAgentRecord(decoded) };
+}
