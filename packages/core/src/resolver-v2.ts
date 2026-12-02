@@ -1,7 +1,9 @@
+import { CrossCheckError } from './chain/failover-reader.js';
 import { ChainReadError, classifyChainError } from './chain/pacer.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
 import { defaultAcceptNamespaces, parseAcceptNamespaces } from './namespaces.js';
+import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
 import { evaluatePayment } from './payment.js';
 import { DEFAULT_POLICY, policyHash } from './policy.js';
 import {
@@ -20,7 +22,7 @@ import type {
   RegistryAddresses,
   X402Requirements,
 } from './types.js';
-import type { PolicyV2, ReceiptBodyV2, ReceiptReadV2, VerdictV2 } from './types-v2.js';
+import type { PolicyV2, ReceiptBodyV2, ReceiptReadV2, UntrustedModule, VerdictV2 } from './types-v2.js';
 
 export interface ResolveInputV2 {
   /** The decoded x402 PaymentPayload (not the base64 header). */
@@ -34,6 +36,11 @@ export interface ResolveInputV2 {
   block?: BlockInfo;
   settle?: ReceiptSettleCheck;
   registry?: RegistryAddresses;
+  /**
+   * The modules trusted to run the registries. Default: the set configured for the network whose genesis hash the reader
+   * reports. A network with no configured set trusts nothing, so every module on it is untrusted.
+   */
+  trustedModules?: TrustedModules;
   nowUnix?: number;
   /** A token id from a prior receipt, used only to explain a refusal. */
   priorToken?: string;
@@ -51,8 +58,37 @@ export function effectivePolicy(policy: Policy, paymentNetwork: string): PolicyV
     policy.acceptNamespaces === undefined
       ? defaultAcceptNamespaces(paymentNetwork)
       : parseAcceptNamespaces(policy.acceptNamespaces);
-  return { ...policy, acceptNamespaces };
+  return { ...policy, acceptNamespaces, modules: policy.modules ?? 'refuse' };
 }
+
+/**
+ * A view of a reader that remembers the module reference of each contract at each block for the length of one
+ * resolution. A module reference at a block hash never changes, so this is not a cache across resolutions. It lets the
+ * module check and the reads share the same two lookups instead of making them twice.
+ */
+function withModuleMemo(inner: ChainReader): ChainReader {
+  const memo = new Map<string, Promise<string>>();
+  return {
+    genesisHash: () => inner.genesisHash(),
+    finalizedBlock: () => inner.finalizedBlock(),
+    blockInfo: (hash) => inner.blockInfo(hash),
+    moduleRefAt: (contract, blockHash) => {
+      const key = `${contract.index}:${contract.subindex}:${blockHash}`;
+      let found = memo.get(key);
+      if (found === undefined) {
+        found = inner.moduleRefAt(contract, blockHash);
+        memo.set(key, found);
+        found.catch(() => memo.delete(key));
+      }
+      return found;
+    },
+    encodeParameter: (args) => inner.encodeParameter(args),
+    invoke: (args) => inner.invoke(args),
+    decodeReturn: (args) => inner.decodeReturn(args),
+  };
+}
+
+const ROLES: RegistryRole[] = ['keyRegistry', 'agentRegistry'];
 
 const toReadV2 = (read: ReceiptRead, namespace?: string): ReceiptReadV2 => ({
   kind: 'contract',
@@ -139,18 +175,53 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     release = admission.release;
   }
 
-  try {
-    const genesisHash = await input.reader.genesisHash();
-    const block = input.block ?? (await input.reader.finalizedBlock());
+  // One pass over the chain: pin a block, then read everything at that block hash. It may run again with a new pin.
+  const readOnce = async (): Promise<ResolutionV2> => {
+    const session = input.reader.session?.();
+    const reader = withModuleMemo(session ?? input.reader);
+    const genesisHash = await reader.genesisHash();
+    const block = input.block ?? (await reader.finalizedBlock());
     if (!block.finalized)
       throw new ChainReadError('block_unavailable', 'the reader returned a block that is not finalized');
+    // with the cross-check on and a second node up, that node must report the same block
+    await session?.confirmBlock(block);
+
+    const chain = (extra: { untrustedModules?: UntrustedModule[] } = {}): ReceiptBodyV2['chain'] => ({
+      network: `ccd:${genesisHash.slice(0, 32)}`,
+      genesisHash,
+      block: { hash: block.hash, height: block.height, slotTime: block.slotTime },
+      keyRegistry: registry.keyRegistry,
+      agentRegistry: registry.agentRegistry,
+      ...(session ? { nodes: session.nodes() } : {}),
+      ...extra,
+    });
+
+    // Which modules run the registries at this block. Nothing is read from a registry whose module is not trusted.
+    const trusted = input.trustedModules ??
+      networkByGenesis(genesisHash)?.trustedModules ?? { keyRegistry: [], agentRegistry: [] };
+    const moduleRefs = await Promise.all(ROLES.map((role) => reader.moduleRefAt(registry[role], block.hash)));
+    const untrusted: UntrustedModule[] = ROLES.flatMap((role, i) =>
+      isTrustedModule(trusted, role, moduleRefs[i] as string)
+        ? []
+        : [{ registry: role, moduleRef: moduleRefs[i] as string }],
+    );
+    if (untrusted.length > 0 && policy.modules !== 'record') {
+      return assemble({
+        verdict: { decision: 'refuse', reason: 'module_untrusted', detail: untrusted[0] as UntrustedModule },
+        chain: chain(),
+        reads: [],
+        decoded: null,
+        pin: { result: 'none' },
+        matched: null,
+      });
+    }
 
     // every accepted namespace, both reads, at the one pinned block
     const perNamespace = await Promise.all(
       policy.acceptNamespaces.map(async (namespace) => {
         const [owner, agent] = await Promise.all([
-          readOwnerOfKey(input.reader, registry, publicKey, block.hash, namespace),
-          readAgentByExternalReferenceExt(input.reader, registry, publicKey, block.hash, namespace),
+          readOwnerOfKey(reader, registry, publicKey, block.hash, namespace),
+          readAgentByExternalReferenceExt(reader, registry, publicKey, block.hash, namespace),
         ]);
         return { namespace, owner, agent };
       }),
@@ -170,7 +241,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     const knownToken = policy.pin?.expectedToken ?? input.priorToken;
     if (decision.verdict.decision === 'refuse' && knownToken !== undefined) {
       try {
-        const prior = await readAgentOf(input.reader, registry, knownToken, block.hash);
+        const prior = await readAgentOf(reader, registry, knownToken, block.hash);
         reads.push(toReadV2(prior.read));
         context = {
           token: knownToken,
@@ -186,21 +257,46 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
 
     return assemble({
       verdict: decision.verdict,
-      chain: {
-        network: `ccd:${genesisHash.slice(0, 32)}`,
-        genesisHash,
-        block: { hash: block.hash, height: block.height, slotTime: block.slotTime },
-        keyRegistry: registry.keyRegistry,
-        agentRegistry: registry.agentRegistry,
-      },
+      // with policy.modules "record", an accepted resolution on an untrusted module says so
+      chain: chain(untrusted.length > 0 ? { untrustedModules: untrusted } : {}),
       reads,
       decoded: decision.decoded,
       pin: decision.pin,
       matched: decision.decoded.selected?.namespace ?? null,
       ...(context ? { context } : {}),
     });
-  } catch (error) {
-    return noChain({ decision: 'refuse', reason: 'chain_read_failed', detail: classifyChainError(error) });
+  };
+
+  // A caller that supplied the block has pinned it already. Otherwise a node that lacks the pinned block (a failover
+  // node a little behind, or a block the first node has since dropped from view) means pinning again and reading
+  // everything again, never mixing reads from two blocks.
+  const maxPins = input.block === undefined ? 3 : 1;
+  try {
+    for (let pins = 1; ; pins++) {
+      try {
+        return await readOnce();
+      } catch (error) {
+        if (error instanceof CrossCheckError) {
+          return noChain({
+            decision: 'refuse',
+            reason: 'chain_read_failed',
+            detail: {
+              kind: 'crosscheck_disagreement',
+              endpoints: error.endpoints,
+              pinned: error.pinned,
+              reported: error.reported,
+            },
+          });
+        }
+        const again = error instanceof ChainReadError && error.kind === 'block_unavailable' && pins < maxPins;
+        if (!again)
+          return noChain({
+            decision: 'refuse',
+            reason: 'chain_read_failed',
+            detail: classifyChainError(error),
+          });
+      }
+    }
   } finally {
     release?.();
   }

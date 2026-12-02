@@ -70,10 +70,15 @@ export function parsePolicy(input: unknown): Policy {
 export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces?: boolean } = {}): Policy {
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     throw new Error('policy must be an object');
-  const { acceptNamespaces, ...rest } = input as Record<string, unknown>;
+  const { acceptNamespaces, modules, ...rest } = input as Record<string, unknown>;
   const policy = parsePolicy(rest);
   if (acceptNamespaces !== undefined) policy.acceptNamespaces = parseAcceptNamespaces(acceptNamespaces);
   else if (options.requireAcceptNamespaces === true) throw new Error('policy.acceptNamespaces is required');
+  if (modules !== undefined) {
+    if (modules !== 'refuse' && modules !== 'record')
+      throw new Error('policy.modules must be "refuse" or "record"');
+    policy.modules = modules;
+  }
   return policy;
 }
 

@@ -7,7 +7,7 @@ import {
   type BlockInfo,
   type ReceiptV2,
 } from '@allegedly-autonomous/core';
-import { loadRecordedCase, loadRecordedCases, type RecordedCase } from '../../core/test/support/fixtures.js';
+import type { RecordedCase } from '../../core/test/support/fixtures.js';
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
 import { schemaErrors } from '../../core/test/support/schema.js';
 import { FilePinBook, FileReceiptStore, runInScope, type RequestScope } from '../src/index.js';
@@ -16,11 +16,14 @@ import {
   ScriptedReader,
   harness,
   hookContext,
-  legacyPolicy,
+  loadCase,
+  loadCases,
+  NAMESPACE_MODE,
   recordedBlock,
   recorder,
   storedIds,
   tempDir,
+  testPolicy,
   type Harness,
 } from './support.js';
 
@@ -61,7 +64,7 @@ describe('before verify: every verdict gets a signed, replayable receipt', () =>
     return `aa_not_accountable:${c.expectReason}${suffix}`;
   };
 
-  describe.each(loadRecordedCases().map((c) => [c.name, c] as const))('%s', (_name, c) => {
+  describe.each(loadCases().map((c) => [c.name, c] as const))('%s', (_name, c) => {
     it('gives the expected answer, stores one receipt, and puts its id in the request scope', async () => {
       const h = await track(harness(c, c.policy.pin ? { staticPins: { [payerOf(c)]: c.policy.pin } } : {}));
       const scope: RequestScope = {};
@@ -80,7 +83,7 @@ describe('before verify: every verdict gets a signed, replayable receipt', () =>
 });
 
 describe('before verify: findings that need no chain read', () => {
-  const accountable = loadRecordedCase('accountable');
+  const accountable = loadCase('accountable');
   const validBefore = Number(
     (accountable.paymentPayload as { payload: { authorization: { validBefore: string } } }).payload
       .authorization.validBefore,
@@ -169,8 +172,8 @@ describe('before verify: findings that need no chain read', () => {
 });
 
 describe('before verify: throttling never touches the chain', () => {
-  const accountable = loadRecordedCase('accountable');
-  const revoked = loadRecordedCase('key-revoked');
+  const accountable = loadCase('accountable');
+  const revoked = loadCase('key-revoked');
   const tight = { capacity: 1, refillPerSecond: 0.001, maxKeys: 100 };
 
   it('refuses a payer over its allowance with rate_limited, a receipt, and no chain read', async () => {
@@ -273,7 +276,7 @@ describe('before verify: throttling never touches the chain', () => {
 });
 
 describe('trust on first use', () => {
-  const accountable = loadRecordedCase('accountable');
+  const accountable = loadCase('accountable');
   const payer = payerOf(accountable);
 
   it('pins the first accepted owner, persists it, and enforces it on later payments', async () => {
@@ -385,9 +388,9 @@ describe('trust on first use', () => {
 });
 
 describe('before settle: the recheck', () => {
-  const accountable = loadRecordedCase('accountable');
-  const pinOwner = loadRecordedCase('pin-mismatch-owner');
-  const pinToken = loadRecordedCase('pin-mismatch-token');
+  const accountable = loadCase('accountable');
+  const pinOwner = loadCase('pin-mismatch-owner');
+  const pinToken = loadCase('pin-mismatch-token');
   const ok = { success: true, transaction: `0x${'11'.repeat(32)}`, network: 'eip155:84532' };
 
   it('reuses the verify result when the finalized block has not moved, and attaches the settlement', async () => {
@@ -430,7 +433,16 @@ describe('before settle: the recheck', () => {
       expectedOwner: verify!.body.decoded?.selected?.keyOwner,
       expectedToken: verify!.body.decoded?.selected?.tokenId,
     });
-    expect(settle!.body.reads.map((r) => r.id)).toEqual(['ownerOfKey', 'agentByExternalReference']);
+    // both reads, once for each namespace the policy accepts
+    expect(settle!.body.reads.map((r) => r.id)).toEqual(
+      Array.from({ length: settle!.body.binding.accepted.length }, () => [
+        'ownerOfKey',
+        'agentByExternalReference',
+      ]).flat(),
+    );
+    expect(settle!.body.binding.accepted).toEqual(
+      NAMESPACE_MODE === 'default' ? ['eip155:84532', 'eip155'] : ['eip155'],
+    );
     const report = await replay(settle!, {
       reader: new ScriptedReader([...pinOwner.calls, ...pinToken.calls], blocks),
       recorderAccountability: false,
@@ -467,7 +479,7 @@ describe('before settle: the recheck', () => {
         recorder,
         store,
         now: () => accountable.nowUnix * 1000,
-        policy: legacyPolicy,
+        policy: testPolicy,
       });
       expect(await gate.beforeVerify(hookContext(accountable))).toBeUndefined();
       expect(await gate.beforeSettle(hookContext(accountable))).toMatchObject({
@@ -490,7 +502,7 @@ describe('before settle: the recheck', () => {
         recorder,
         store,
         now: () => accountable.nowUnix * 1000,
-        policy: legacyPolicy,
+        policy: testPolicy,
       });
       expect(await gate.beforeVerify(hookContext(accountable))).toMatchObject({
         abort: true,
@@ -532,7 +544,7 @@ describe('before settle: the recheck', () => {
 
 describe('logging', () => {
   it('events carry ids, reasons and timings, and never payment data or keys', async () => {
-    const accountable = loadRecordedCase('accountable');
+    const accountable = loadCase('accountable');
     const h = await track(harness(accountable));
     await h.gate.beforeVerify(hookContext(accountable));
     await h.gate.beforeSettle(hookContext(accountable));
@@ -549,7 +561,7 @@ describe('logging', () => {
   });
 
   it('an unexpected error inside a hook refuses the payment as unavailable, at verify and at settle', async () => {
-    const accountable = loadRecordedCase('accountable');
+    const accountable = loadCase('accountable');
     let broken = true;
     const h = await track(
       harness(accountable, {
@@ -584,7 +596,7 @@ describe('logging', () => {
   });
 
   it('a throwing logger cannot change a verdict', async () => {
-    const accountable = loadRecordedCase('accountable');
+    const accountable = loadCase('accountable');
     const h = await track(
       harness(accountable, {
         log: () => {

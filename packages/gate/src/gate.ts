@@ -18,6 +18,7 @@ import {
   type Recorder,
   type RegistryAddresses,
   type Settlement,
+  type TrustedModules,
   type VerdictV2,
   type X402Requirements,
 } from '@allegedly-autonomous/core';
@@ -89,6 +90,12 @@ export interface GateOptions {
   /** The seller's policy. Default: the testnet default, Base Sepolia only. */
   policy?: Policy;
   registry?: RegistryAddresses;
+  /**
+   * The modules trusted to run the registries. Default: the set configured for the network the reader reports. With
+   * policy.modules "refuse" (the default), a registry that runs any other module refuses the payment before any
+   * registry is read and before any facilitator call.
+   */
+  trustedModules?: TrustedModules;
   /** Fixed pins by payer, keyed by EVM address. A static pin wins over trust on first use. */
   staticPins?: Record<string, Pin>;
   tofu?: TofuOptions;
@@ -138,6 +145,11 @@ function refusalReason(verdict: VerdictV2): string {
   if (verdict.reason === 'rate_limited') return `aa_throttled:${verdict.detail}`;
   // A binding conflict names owners and namespaces in its receipt, not in the response a stranger sees.
   if (verdict.reason === 'binding_conflict') return 'aa_not_accountable:binding_conflict';
+  // Which registry runs an unreviewed module is for the operator's receipt, not for a stranger's response.
+  if (verdict.reason === 'module_untrusted') return 'aa_not_accountable:module_untrusted';
+  // A failed cross-check names the operator's nodes in its receipt only.
+  if (verdict.reason === 'chain_read_failed' && typeof verdict.detail === 'object')
+    return 'aa_not_accountable:chain_read_failed:crosscheck';
   const detail = 'detail' in verdict && typeof verdict.detail === 'string' ? `:${verdict.detail}` : '';
   const field = 'detail' in verdict && typeof verdict.detail === 'object' ? `:${verdict.detail.field}` : '';
   return `aa_not_accountable:${verdict.reason}${detail}${field}`;
@@ -180,6 +192,12 @@ export class AccountabilityGate {
     this.policy = options.policy ?? DEFAULT_POLICY;
     // A bad namespace list is a configuration error, found when the gate is built, not on the first payment.
     if (this.policy.acceptNamespaces !== undefined) parseAcceptNamespaces(this.policy.acceptNamespaces);
+    if (
+      this.policy.modules !== undefined &&
+      this.policy.modules !== 'refuse' &&
+      this.policy.modules !== 'record'
+    )
+      throw new Error('policy.modules must be "refuse" or "record"');
     this.registry = options.registry ?? TESTNET_REGISTRY;
     this.now = options.now ?? Date.now;
     const limits: GateLimits = { ...DEFAULT_LIMITS, ...options.limits };
@@ -274,6 +292,7 @@ export class AccountabilityGate {
       policy,
       reader: this.options.reader,
       registry: this.registry,
+      ...(this.options.trustedModules ? { trustedModules: this.options.trustedModules } : {}),
       nowUnix,
       admission,
       recorder: { address: this.options.recorder.address },
@@ -438,6 +457,7 @@ export class AccountabilityGate {
         policy: { ...this.policy, pin },
         reader: this.options.reader,
         registry: this.registry,
+        ...(this.options.trustedModules ? { trustedModules: this.options.trustedModules } : {}),
         nowUnix: Math.floor(this.now() / 1000),
         ...(latest !== undefined ? { block: latest } : {}),
         settle: { mode, verifyReceiptId: pending.verify.id },

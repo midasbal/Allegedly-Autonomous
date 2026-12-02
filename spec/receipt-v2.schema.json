@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://allegedly-autonomous.invalid/spec/receipt-v2.schema.json",
   "title": "Allegedly Autonomous resolution receipt, version 2 (draft)",
-  "description": "DRAFT: this version will be extended by later passes and frozen before submission. A resolution receipt records what a counterparty resolved for an x402 EVM payment at one finalized Concordium block, over every namespace its policy accepts. It is not proof of payment. The id is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of body. If a recorder is present in the body, recorderSignature is an EIP-191 personal_sign signature by that address over the UTF-8 string 'allegedly-autonomous/receipt/v2:' followed by the id (version 1 used the prefix 'allegedly-autonomous/receipt/v1:', so a signature cannot move between versions). The settlement addendum is outside the hashed body and is unsigned. Receipt version 1 is frozen and unchanged: its schema is receipt-v1.schema.json, and a verifier picks the schema, the recorder prefix and the decision rules from `v`. Differences from version 1: reads[] is a union on kind (only contract exists) with a registered id set and a namespace on the key lookups; payment.payloadKind names the payment rail and the old structural kind moves to payloadForm; `recovered` is replaced by `payer`; `binding` records the accepted and the matched namespace; `decoded` holds one match per accepted namespace plus the selection; the policy carries acceptNamespaces; and the reason binding_conflict exists.",
+  "description": "DRAFT: this version will be extended by later passes and frozen before submission. A resolution receipt records what a counterparty resolved for an x402 EVM payment at one finalized Concordium block, over every namespace its policy accepts. It is not proof of payment. The id is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of body. If a recorder is present in the body, recorderSignature is an EIP-191 personal_sign signature by that address over the UTF-8 string 'allegedly-autonomous/receipt/v2:' followed by the id (version 1 used the prefix 'allegedly-autonomous/receipt/v1:', so a signature cannot move between versions). The settlement addendum is outside the hashed body and is unsigned. Receipt version 1 is frozen and unchanged: its schema is receipt-v1.schema.json, and a verifier picks the schema, the recorder prefix and the decision rules from `v`. Differences from version 1: reads[] is a union on kind (only contract exists) with a registered id set and a namespace on the key lookups; payment.payloadKind names the payment rail and the old structural kind moves to payloadForm; `recovered` is replaced by `payer`; `binding` records the accepted and the matched namespace; `decoded` holds one match per accepted namespace plus the selection; the policy carries acceptNamespaces; and the reasons binding_conflict and module_untrusted exist. Added since: policy.modules (refuse or record); chain.untrustedModules (modules accepted under record); chain.nodes (INFORMATIONAL: the nodes that served the resolution, which is in the hashed body but which a replay does not use for the verdict); and a chain_read_failed detail that names two nodes when a cross-check failed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "id", "body"],
@@ -66,6 +66,10 @@
           "minItems": 1,
           "maxItems": 6,
           "uniqueItems": true
+        },
+        "modules": {
+          "description": "What the gate does when a registry runs a module outside its trusted set: refuse (module_untrusted) or record (accept and flag it in chain.untrustedModules). Written by every receipt made since module pinning; absent only in an earlier v2 draft receipt.",
+          "enum": ["refuse", "record"]
         },
         "pin": {
           "type": "object",
@@ -276,7 +280,46 @@
                   }
                 },
                 "keyRegistry": { "$ref": "#/$defs/contractAddress" },
-                "agentRegistry": { "$ref": "#/$defs/contractAddress" }
+                "agentRegistry": { "$ref": "#/$defs/contractAddress" },
+                "nodes": {
+                  "description": "INFORMATIONAL. The nodes that served this resolution: the primary, any failover node that answered, and the node asked to confirm the pinned block. It is inside the hashed body, so it cannot change without changing the id, but a replay does not use it for the verdict. Absent when the reader did not report nodes.",
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["endpoint", "transport", "role"],
+                    "properties": {
+                      "endpoint": { "type": "string", "pattern": "^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$" },
+                      "transport": { "enum": ["tls", "plaintext"] },
+                      "role": { "enum": ["primary", "failover", "crosscheck"] },
+                      "agreed": {
+                        "description": "Only for the crosscheck role: whether that node reported the same block hash as the pinned one.",
+                        "type": "boolean"
+                      }
+                    },
+                    "if": { "properties": { "role": { "const": "crosscheck" } }, "required": ["role"] },
+                    "then": { "required": ["agreed"], "properties": { "agreed": true } },
+                    "else": {
+                      "not": { "type": "object", "properties": { "agreed": true }, "required": ["agreed"] }
+                    }
+                  }
+                },
+                "untrustedModules": {
+                  "description": "With policy.modules record: the modules that were accepted although they are not in the trusted set.",
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["registry", "moduleRef"],
+                    "properties": {
+                      "registry": { "enum": ["keyRegistry", "agentRegistry"] },
+                      "moduleRef": { "$ref": "#/$defs/hex64" }
+                    }
+                  }
+                }
               }
             }
           ]
@@ -380,12 +423,40 @@
                 "pin_mismatch",
                 "chain_read_failed",
                 "rate_limited",
-                "binding_conflict"
+                "binding_conflict",
+                "module_untrusted"
               ]
             },
             "detail": {
               "oneOf": [
                 { "type": "string" },
+                {
+                  "description": "module_untrusted: the registry whose module is not trusted and that module reference.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["registry", "moduleRef"],
+                  "properties": {
+                    "registry": { "enum": ["keyRegistry", "agentRegistry"] },
+                    "moduleRef": { "$ref": "#/$defs/hex64" }
+                  }
+                },
+                {
+                  "description": "chain_read_failed by a cross-check: the node that pinned the block, the node asked to confirm it, the pinned hash, and what the second node reported for it (another hash, or null when it did not know the block or not as finalized).",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "endpoints", "pinned", "reported"],
+                  "properties": {
+                    "kind": { "const": "crosscheck_disagreement" },
+                    "endpoints": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$" }
+                    },
+                    "pinned": { "$ref": "#/$defs/hex64" },
+                    "reported": { "oneOf": [{ "$ref": "#/$defs/hex64" }, { "type": "null" }] }
+                  }
+                },
                 {
                   "type": "object",
                   "additionalProperties": false,
@@ -479,17 +550,26 @@
                 "required": ["detail"],
                 "properties": {
                   "detail": {
-                    "enum": [
-                      "rate_limited",
-                      "network",
-                      "block_unavailable",
-                      "schema_unavailable",
-                      "invoke_failed",
-                      "unexpected_shape"
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "rate_limited",
+                          "network",
+                          "block_unavailable",
+                          "schema_unavailable",
+                          "invoke_failed",
+                          "unexpected_shape"
+                        ]
+                      },
+                      { "type": "object" }
                     ]
                   }
                 }
               }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "module_untrusted" } }, "required": ["reason"] },
+              "then": { "required": ["detail"], "properties": { "detail": { "type": "object" } } }
             },
             {
               "if": { "properties": { "reason": { "const": "rate_limited" } }, "required": ["reason"] },

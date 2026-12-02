@@ -24,12 +24,42 @@ export {
   isRateLimited,
   type PacerOptions,
 } from './chain/pacer.js';
-export type { BlockInfo, ChainReader, DecodeArgs, EncodeArgs, InvokeArgs } from './chain/reader.js';
+export type {
+  BlockInfo,
+  ChainReader,
+  DecodeArgs,
+  EncodeArgs,
+  InvokeArgs,
+  ReaderSession,
+} from './chain/reader.js';
 export {
+  DEFAULT_DEADLINE_MS,
   DEFAULT_TESTNET_NODE,
   GrpcWebChainReader,
   type GrpcWebReaderOptions,
 } from './chain/grpc-web-reader.js';
+export {
+  CrossCheckError,
+  FailoverChainReader,
+  endpointId,
+  parseEndpointList,
+  type EndpointConfig,
+  type FailoverOptions,
+} from './chain/failover-reader.js';
+export { endpointsFromEnv, readerFromEnv } from './chain/reader-env.js';
+export {
+  MAINNET_GENESIS_HASH,
+  MAINNET_REGISTRY,
+  NETWORK_CONFIGS,
+  isTrustedModule,
+  networkByGenesis,
+  parseTrustedModules,
+  type ConfiguredNetworkName,
+  type NetworkConfig,
+  type RegistryRole,
+  type TrustedModule,
+  type TrustedModules,
+} from './networks.js';
 
 export {
   BINDING_KEY_TYPE,
@@ -43,6 +73,7 @@ export {
   parseKeyRecord,
   readAgentByExternalReference,
   readAgentByExternalReferenceExt,
+  readAgentOfExt,
   readAgentOf,
   readOwnerOfKey,
   unwrapOption,

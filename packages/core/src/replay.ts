@@ -4,6 +4,7 @@ import type { ChainReader } from './chain/reader.js';
 import { evaluatePayment } from './payment.js';
 import { DEFAULT_POLICY, policyHash } from './policy.js';
 import { receiptId, recoverRecorderPublicKey, verifyRecorderSignature } from './receipt.js';
+import type { TrustedModules } from './networks.js';
 import { validateReceipt } from './receipt-validate.js';
 import { replayValidatedV2 } from './replay-v2.js';
 import { classifyContext, decide } from './resolver.js';
@@ -61,6 +62,12 @@ export interface ReplayOptions {
    * accountable, and reports chain.registry as a pass, when they are these. Default: the testnet deployment.
    */
   trustedRegistry?: RegistryAddresses;
+  /**
+   * Receipt v2 only: the modules this verifier trusts to run the registries. A module outside it is reported as a
+   * warning, not a failure, because replay still checks every read byte for byte. Default: the set configured for the
+   * network the receipt names.
+   */
+  trustedModules?: TrustedModules;
 }
 
 const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);

@@ -5,7 +5,6 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { finalizeReceipt, type AnyReceipt, type Receipt } from '@allegedly-autonomous/core';
-import { loadRecordedCase } from '../../core/test/support/fixtures.js';
 import { receiptFor } from '../../core/test/support/receipts.js';
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
 import {
@@ -20,10 +19,11 @@ import {
   ScriptedReader,
   harness,
   hookContext,
-  legacyPolicy,
+  loadCase,
   recordedBlock,
   recorder,
   tempDir,
+  testPolicy,
   type Harness,
 } from './support.js';
 
@@ -49,7 +49,7 @@ const openStore = async (dir: string, maxBytes?: number): Promise<FileReceiptSto
 
 /** Distinct receipts of about the same size: the same body with a different observation time. */
 async function distinct(n: number): Promise<Receipt[]> {
-  const base = await receiptFor(loadRecordedCase('accountable'));
+  const base = await receiptFor(loadCase('accountable'));
   return Promise.all(
     Array.from({ length: n }, (_, i) =>
       finalizeReceipt(
@@ -96,8 +96,8 @@ describe('the receipt store cannot be filled by strangers', () => {
   });
 
   it('a gate refuses a payment it cannot record a receipt for, but names the real reason', async () => {
-    const accountable = loadRecordedCase('accountable');
-    const revoked = loadRecordedCase('key-revoked');
+    const accountable = loadCase('accountable');
+    const revoked = loadCase('key-revoked');
     const probe = await keep(harness(accountable));
     await probe.gate.beforeVerify(hookContext(accountable));
     const bytes = lineBytes((await probe.store.list({ limit: 1 }))[0]!.receipt);
@@ -110,7 +110,7 @@ describe('the receipt store cannot be filled by strangers', () => {
       recorder,
       store,
       now: () => revoked.nowUnix * 1000,
-      policy: legacyPolicy,
+      policy: testPolicy,
       log: (e) => void events.push(e.event + ':' + (e.reason ?? '')),
     });
     const scope: RequestScope = {};
@@ -125,7 +125,7 @@ describe('the receipt store cannot be filled by strangers', () => {
       recorder,
       store,
       now: () => accountable.nowUnix * 1000,
-      policy: legacyPolicy,
+      policy: testPolicy,
     });
     expect(await open.beforeVerify(hookContext(accountable))).toBeUndefined();
   });
@@ -133,7 +133,7 @@ describe('the receipt store cannot be filled by strangers', () => {
 
 describe('refusals that cost a stranger nothing get only a small receipt budget', () => {
   it('writes the first few receipts for a client, then refuses without one', async () => {
-    const accountable = loadRecordedCase('accountable');
+    const accountable = loadCase('accountable');
     const validBefore = Number(
       (accountable.paymentPayload as { payload: { authorization: { validBefore: string } } }).payload
         .authorization.validBefore,
@@ -158,8 +158,8 @@ describe('refusals that cost a stranger nothing get only a small receipt budget'
 });
 
 describe('admission order and the pending table', () => {
-  const accountable = loadRecordedCase('accountable');
-  const other = loadRecordedCase('pin-mismatch-owner');
+  const accountable = loadCase('accountable');
+  const other = loadCase('pin-mismatch-owner');
 
   it('does not charge a payer an allowance token for a payment the capacity cap turned away', async () => {
     let release!: () => void;

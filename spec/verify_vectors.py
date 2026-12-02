@@ -47,21 +47,54 @@ def decide_v2(matches):
     return "key_bound_no_active_agent", None
 
 
+def check_v2_extras(vector):
+    """Checks that do not depend on the decision: provenance and block, module policy, and the informational nodes."""
+    body = vector["body"]
+    chain = body.get("chain")
+    verdict = body["verdict"]
+    checks = {"provenance": vector.get("provenance") == "recorded"}
+    checks["block"] = chain is not None and vector.get("block") == {
+        "hash": chain["block"]["hash"],
+        "height": chain["block"]["height"],
+    }
+    modules = body["policy"].get("modules")
+    if verdict["reason"] == "module_untrusted":
+        # the refusal names a registry and a module, reads nothing, and only happens under the refuse policy
+        checks["module.policy"] = modules == "refuse"
+        checks["module.noreads"] = body["reads"] == [] and body["decoded"] is None
+        checks["module.detail"] = set(verdict["detail"]) == {"registry", "moduleRef"} and verdict["detail"]["registry"] in (
+            "keyRegistry",
+            "agentRegistry",
+        )
+    if chain is not None and "untrustedModules" in chain:
+        # a module flagged as untrusted was accepted, which only the record policy does
+        checks["module.flagged"] = modules == "record" and verdict["decision"] == "accept"
+    if chain is not None and "nodes" in chain:
+        nodes = chain["nodes"]
+        roles = [n["role"] for n in nodes]
+        checks["nodes.agreed"] = all(("agreed" in n) == (n["role"] == "crosscheck") for n in nodes)
+        checks["nodes.primary"] = roles.count("primary") <= 1 and roles.count("crosscheck") <= 1
+        checks["nodes.transport"] = all(n["transport"] in ("tls", "plaintext") for n in nodes)
+    return checks
+
+
 def check_v2_body(vector):
     body = vector["body"]
+    checks = check_v2_extras(vector)
     decoded = body.get("decoded")
     if decoded is None:
-        return {}
+        return checks
     reason, matched = decide_v2(decoded["matches"])
     verdict = body["verdict"]
-    checks = {
+    decision = {
         "decision.reason": verdict["reason"] == reason,
         "decision.matched": body["binding"]["matched"] == matched,
         "decision.accepted": body["binding"]["accepted"] == [m["namespace"] for m in decoded["matches"]],
     }
     # A pin can turn an otherwise accountable resolution into pin_mismatch; no vector here carries a pin.
     if body["pin"]["result"] != "none":
-        checks = {k: v for k, v in checks.items() if k != "decision.reason"}
+        decision = {k: v for k, v in decision.items() if k != "decision.reason"}
+    checks.update(decision)
     return checks
 
 

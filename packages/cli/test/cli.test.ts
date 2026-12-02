@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { EXIT, decodePaymentText, run, type CliContext } from '../src/index.js';
-import { loadRecordedCase } from '../../core/test/support/fixtures.js';
+import { loadNamespaceCase, loadRecordedCase } from '../../core/test/support/fixtures.js';
 import { NOW, REQUIREMENTS, signedPayment } from '../../core/test/support/payments.js';
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
 
@@ -169,6 +169,8 @@ describe('resolve and replay over recorded real chain responses', () => {
         file('rec-policy.json', c.policy),
         '--now',
         String(c.nowUnix),
+        '--receipt-version',
+        '1',
         '--out',
         out,
       ],
@@ -176,6 +178,7 @@ describe('resolve and replay over recorded real chain responses', () => {
     );
     expect(code).toBe(EXIT.ok);
     expect(h.err()).toContain('accept: accountable at finalized block');
+    expect(h.err()).toContain('version 1 (legacy, chosen with --receipt-version 1');
     expect(h.err()).toContain('unsigned');
     const receipt = JSON.parse(readFileSync(out, 'utf8')) as {
       id: string;
@@ -209,11 +212,73 @@ describe('resolve and replay over recorded real chain responses', () => {
         file('rev-policy.json', revoked.policy),
         '--now',
         String(revoked.nowUnix),
+        '--receipt-version',
+        '1',
       ],
       h.ctx,
     );
     expect(code).toBe(EXIT.refused);
     expect(h.err()).toContain('refuse: key_revoked');
+    expect(h.err()).toContain('version 1 (legacy');
+  });
+});
+
+describe('resolve emits receipt v2 by default', () => {
+  // RECORDED from the live testnet: throwaway key K, bound by two different accounts under two namespaces.
+  const c = loadNamespaceCase('k-binding-conflict');
+  const resolveArgs = (extra: string[] = []) => [
+    'resolve',
+    file('k-pay.json', c.paymentPayload),
+    '--requirements',
+    file('k-req.json', c.requirements),
+    '--now',
+    String(c.nowUnix),
+    ...extra,
+  ];
+
+  it('makes a v2 receipt without any flag, reads both namespaces, and names the version in the output', async () => {
+    const h = harness({ reader: new RecordedChainReader(c.calls) });
+    expect(await run(resolveArgs(), h.ctx)).toBe(EXIT.refused);
+    expect(h.err()).toContain('refuse: binding_conflict (eip155:84532: ');
+    expect(h.err()).toContain('version 2');
+    expect(h.err()).not.toContain('legacy');
+    const receipt = JSON.parse(h.out()) as {
+      v: string;
+      body: { binding: { accepted: string[] }; policy: { modules: string } };
+    };
+    expect(receipt.v).toBe('2');
+    expect(receipt.body.binding.accepted).toEqual(['eip155:84532', 'eip155']);
+    expect(receipt.body.policy.modules).toBe('refuse');
+  });
+
+  it('makes version 1 only when it is asked for, and says it is legacy', async () => {
+    const h = harness({ reader: new RecordedChainReader(c.calls) });
+    await run(resolveArgs(['--receipt-version', '1']), h.ctx);
+    expect((JSON.parse(h.out()) as { v: string }).v).toBe('1');
+    expect(h.err()).toContain('version 1 (legacy, chosen with --receipt-version 1');
+    const bad = harness();
+    expect(await run(resolveArgs(['--receipt-version', '3']), bad.ctx)).toBe(EXIT.usage);
+  });
+
+  it('--trusted-modules replaces the built-in set: a set without the agent registry module refuses module_untrusted', async () => {
+    const trusted = {
+      keyRegistry: [
+        { moduleRef: '3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd', note: 'test set' },
+      ],
+      agentRegistry: [],
+    };
+    const h = harness({ reader: new RecordedChainReader(c.calls) });
+    expect(await run(resolveArgs(['--trusted-modules', file('trusted.json', trusted)]), h.ctx)).toBe(
+      EXIT.refused,
+    );
+    expect(h.err()).toContain('refuse: module_untrusted (the agentRegistry runs module 0e57473715d1');
+    const v1 = harness({ reader: new RecordedChainReader(c.calls) });
+    expect(
+      await run(
+        resolveArgs(['--receipt-version', '1', '--trusted-modules', file('trusted.json', trusted)]),
+        v1.ctx,
+      ),
+    ).toBe(EXIT.usage);
   });
 });
 

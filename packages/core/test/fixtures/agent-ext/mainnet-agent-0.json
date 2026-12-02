@@ -1,0 +1,171 @@
+{
+  "recorded": "RECORDED read only from the live Concordium mainnet by scripts/record-agent-ext.ts. Do not edit by hand.",
+  "name": "mainnet-agent-0",
+  "network": "mainnet",
+  "registry": {
+    "keyRegistry": {
+      "index": "10081",
+      "subindex": "0"
+    },
+    "agentRegistry": {
+      "index": "10082",
+      "subindex": "0"
+    }
+  },
+  "token": "0000000000000000",
+  "block": {
+    "hash": "a6af44bf3b63ad597f3cb7687c09dcb97507036ced97d95b3e9014b2878d22a8",
+    "height": "55072556"
+  },
+  "indexer": {
+    "network": "mainnet",
+    "token_id": 0,
+    "owner_account": "3z9dkoTnLi2HEZvjnmKrMec2Gk2NKcEhdi4PugDWzP4GQtZiFa",
+    "agent_uri": "https://tippingservice.co.uk/agents/quiet_ledger_63/.well-known/agent-card.json",
+    "metadata_hash_hex": "04163450eef8d79510a7fb0f7181af9d112ef5a2d3186ee9e2fa26612bba305f",
+    "agent_wallet": "3z9dkoTnLi2HEZvjnmKrMec2Gk2NKcEhdi4PugDWzP4GQtZiFa",
+    "status": "Active",
+    "registered_at": "2026-05-27T13:50:50.532+00:00",
+    "last_event_block": 54775543
+  },
+  "read": {
+    "id": "agentOf",
+    "contract": {
+      "index": "10082",
+      "subindex": "0"
+    },
+    "contractName": "CIS-8004",
+    "entrypoint": "agentOf",
+    "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+    "parameterHex": "080000000000000000",
+    "returnHex": "010800000000000000008927d973c7ccea5c7221cbe03b7cd3e61de6351495e5c9811382ab918770e11c014f00000068747470733a2f2f74697070696e67736572766963652e636f2e756b2f6167656e74732f71756965745f6c65646765725f36332f2e77656c6c2d6b6e6f776e2f6167656e742d636172642e6a736f6e0104163450eef8d79510a7fb0f7181af9d112ef5a2d3186ee9e2fa26612bba305f00018927d973c7ccea5c7221cbe03b7cd3e61de6351495e5c9811382ab918770e11c00a4c8b3699e010000000000000000"
+  },
+  "calls": [
+    {
+      "method": "finalizedBlock",
+      "args": null,
+      "result": {
+        "hash": "a6af44bf3b63ad597f3cb7687c09dcb97507036ced97d95b3e9014b2878d22a8",
+        "height": "55072556",
+        "slotTime": "2026-12-02T21:08:40.836Z",
+        "finalized": true
+      }
+    },
+    {
+      "method": "moduleRefAt",
+      "args": {
+        "contract": {
+          "index": "10082",
+          "subindex": "0"
+        },
+        "blockHash": "a6af44bf3b63ad597f3cb7687c09dcb97507036ced97d95b3e9014b2878d22a8"
+      },
+      "result": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"
+    },
+    {
+      "method": "encodeParameter",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "a6af44bf3b63ad597f3cb7687c09dcb97507036ced97d95b3e9014b2878d22a8",
+        "json": "0000000000000000"
+      },
+      "result": "080000000000000000"
+    },
+    {
+      "method": "invoke",
+      "args": {
+        "contract": {
+          "index": "10082",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "parameterHex": "080000000000000000",
+        "blockHash": "a6af44bf3b63ad597f3cb7687c09dcb97507036ced97d95b3e9014b2878d22a8"
+      },
+      "result": "010800000000000000008927d973c7ccea5c7221cbe03b7cd3e61de6351495e5c9811382ab918770e11c014f00000068747470733a2f2f74697070696e67736572766963652e636f2e756b2f6167656e74732f71756965745f6c65646765725f36332f2e77656c6c2d6b6e6f776e2f6167656e742d636172642e6a736f6e0104163450eef8d79510a7fb0f7181af9d112ef5a2d3186ee9e2fa26612bba305f00018927d973c7ccea5c7221cbe03b7cd3e61de6351495e5c9811382ab918770e11c00a4c8b3699e010000000000000000"
+    },
+    {
+      "method": "decodeReturn",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "a6af44bf3b63ad597f3cb7687c09dcb97507036ced97d95b3e9014b2878d22a8",
+        "returnHex": "010800000000000000008927d973c7ccea5c7221cbe03b7cd3e61de6351495e5c9811382ab918770e11c014f00000068747470733a2f2f74697070696e67736572766963652e636f2e756b2f6167656e74732f71756965745f6c65646765725f36332f2e77656c6c2d6b6e6f776e2f6167656e742d636172642e6a736f6e0104163450eef8d79510a7fb0f7181af9d112ef5a2d3186ee9e2fa26612bba305f00018927d973c7ccea5c7221cbe03b7cd3e61de6351495e5c9811382ab918770e11c00a4c8b3699e010000000000000000"
+      },
+      "result": {
+        "Some": [
+          {
+            "agent_uri": {
+              "Some": [
+                "https://tippingservice.co.uk/agents/quiet_ledger_63/.well-known/agent-card.json"
+              ]
+            },
+            "agent_wallet": {
+              "Some": [
+                "3z9dkoTnLi2HEZvjnmKrMec2Gk2NKcEhdi4PugDWzP4GQtZiFa"
+              ]
+            },
+            "external_reference": {
+              "None": []
+            },
+            "metadata_hash": {
+              "Some": [
+                [
+                  "4",
+                  "22",
+                  "52",
+                  "80",
+                  "238",
+                  "248",
+                  "215",
+                  "149",
+                  "16",
+                  "167",
+                  "251",
+                  "15",
+                  "113",
+                  "129",
+                  "175",
+                  "157",
+                  "17",
+                  "46",
+                  "245",
+                  "162",
+                  "211",
+                  "24",
+                  "110",
+                  "233",
+                  "226",
+                  "250",
+                  "38",
+                  "97",
+                  "43",
+                  "186",
+                  "48",
+                  "95"
+                ]
+              ]
+            },
+            "on_chain_metadata": [],
+            "owner_account": "3z9dkoTnLi2HEZvjnmKrMec2Gk2NKcEhdi4PugDWzP4GQtZiFa",
+            "registered_at": "2026-05-27T13:50:50.532+00:00",
+            "revocation_reason": {
+              "None": []
+            },
+            "revoked_at": {
+              "None": []
+            },
+            "status": {
+              "Active": []
+            },
+            "token_id": "0000000000000000"
+          }
+        ]
+      }
+    }
+  ]
+}

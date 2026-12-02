@@ -66,6 +66,11 @@ export interface Policy {
    * for the payment's chain (see namespaces.ts). Receipt v1 never carries it and its validator rejects it.
    */
   acceptNamespaces?: string[];
+  /**
+   * Receipt v2 only: what to do when a registry runs a module that is not in the trusted set. "refuse" (the default)
+   * refuses with module_untrusted. "record" accepts and flags the module in the receipt. Receipt v1 never carries it.
+   */
+  modules?: 'refuse' | 'record';
 }
 
 // ---------------------------------------------------------------------------------------------

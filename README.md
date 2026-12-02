@@ -44,23 +44,29 @@ Two tests read the live testnet and are skipped by default. To run them, set `AA
 Build first, then run the tool from the repository root with `pnpm allegedly <command>`.
 
 ```
-allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>]
-allegedly replay <receipt.json> [--evm-rpc <url>] [--json] [--no-recorder-check]
+allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>] [--trusted-modules <file>] [--receipt-version 2|1]
+allegedly replay <receipt.json> [--evm-rpc <url>] [--json] [--no-recorder-check] [--trusted-modules <file>]
+allegedly modules [--network testnet|mainnet] [--trusted-modules <file>] [--json]
 allegedly bind request|sign|verify|status    (see "Binding an agent key" below)
 ```
 
-`resolve` takes the decoded x402 payment payload (or the base64 text of the `PAYMENT-SIGNATURE` header) and the seller's payment requirements. It prints a receipt, or writes it to `--out`. The exit code is 0 if the payment is accepted, 1 if it is refused and 2 for bad usage.
+`resolve` takes the decoded x402 payment payload (or the base64 text of the `PAYMENT-SIGNATURE` header) and the seller's payment requirements. It prints a receipt, or writes it to `--out`. The exit code is 0 if the payment is accepted, 1 if it is refused and 2 for bad usage. The receipt is version 2 (a draft) unless `--receipt-version 1` is given; that flag makes the frozen legacy format, reads only the legacy `eip155` namespace, has no module check, and the output says "version 1 (legacy, chosen with --receipt-version 1 ...)".
+
+`modules` prints the module reference each registry runs now (read at the last finalized block) next to the trusted set, and exits 1 if any registry runs a module that is not trusted. It is how an operator reviews a contract upgrade before adding the new reference to the trusted set. See "Module pinning" below.
 
 `replay` recomputes everything in a receipt that can be recomputed, re-reads every chain read at the pinned block, and prints a pass, fail, skip or warn for each check. The exit code is 0 if no check failed. For a signed receipt it also looks up the recorder's own key at the same block (`recorder.accountable`): pass means the key that signed the receipt was a registered, active agent then, and warn means it was not. A warn does not fail the replay. This costs about 300 ms and four node requests more per replay; `--no-recorder-check` leaves it out.
 
 Settings come from environment variables. Values are paths or URLs, never keys. See `.env.example`.
 
-| Variable                                            | Used for                                                                        |
-| --------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `AA_RECORDER_KEY_FILE`                              | Path to a key file. If set, `resolve` signs the receipt with that recorder key. |
-| `AA_CONCORDIUM_GRPC_URL`, `AA_CONCORDIUM_GRPC_PORT` | Concordium node to read. Defaults to the public testnet node.                   |
-| `AA_EVM_RPC_URL`                                    | EVM endpoint for the optional settlement check in `replay`.                     |
-| `AA_AGENT_KEY_FILE`                                 | Path to the agent's EVM key file, for `bind sign` and `bind status --key-file`. |
+| Variable                                            | Used for                                                                              |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `AA_RECORDER_KEY_FILE`                              | Path to a key file. If set, `resolve` signs the receipt with that recorder key.       |
+| `AA_CONCORDIUM_GRPC_URL`, `AA_CONCORDIUM_GRPC_PORT` | Concordium node to read. Defaults to the public testnet node.                         |
+| `AA_CONCORDIUM_ENDPOINTS`, `AA_ALLOW_PLAINTEXT`     | An ordered list of nodes, for failover. See "Nodes, failover and the cross-check".    |
+| `AA_CROSSCHECK`, `AA_NODE_DEADLINE_MS`              | Confirm each pinned block with a second node (off by default); the per-call deadline. |
+| `AA_MODULES`, `AA_TRUSTED_MODULES_FILE`             | The seller's module policy (`refuse` or `record`) and its trusted module set.         |
+| `AA_EVM_RPC_URL`                                    | EVM endpoint for the optional settlement check in `replay`.                           |
+| `AA_AGENT_KEY_FILE`                                 | Path to the agent's EVM key file, for `bind sign` and `bind status --key-file`.       |
 
 ### Binding an agent key: `allegedly bind`
 
@@ -81,45 +87,51 @@ allegedly bind status (--public-key <hex> | --proof <proof.json> | --key-file <p
 
 Unsafe input fails closed with exit code 2: an unknown network, a request that names another chain or an untrusted registry, a missing or extra field, a file that is not a regular file or is larger than 16 KiB, malformed JSON, a key given where a path belongs. An exit code of 1 means a check failed, or the agent said no.
 
-Example, from a live run on the testnet with a throwaway key and a throwaway account:
+Example, from a live run on the Concordium testnet on 2026-12-03 with the demo payer key and the demo owner account (the key was bound and the agent repointed to it in the pass 1 migration):
 
 ```
-$ allegedly bind sign request.json --key-file agent.key --out proof.json
+$ allegedly bind request --account 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR --label "demo payer" --out request.json
+wrote the binding request for 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR on testnet under eip155:84532 to request.json
+
+$ allegedly bind sign request.json --key-file payer.key --expect-account 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR --out proof.json --yes
 BINDING SUMMARY (read this before signing)
-  agent EVM address     0x4FD9ecC044D86E7d9E853fEeAE4213655c703891
-  Concordium account    4XgvVdXrj3xEJXiuAwdJCUeUBJhXeo1Virtu5YsN9t3JrsKW1S
+  agent EVM address     0x999cC0E436d368FA77126eb5c956996FF060eDC0
+  Concordium account    4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
   network               testnet (genesis 4221332d34e1...)
   key registry          12801,0
-  namespace / scheme    eip155 / ethereum-personal-sign
-  label (not signed)    live test
-  message               239 bytes, sha256 beb132607f0e7a59ecb553aa3c9aab46d18957b19c2bf677a4e34c2f00c04ca2
+  namespace / scheme    eip155:84532 / ethereum-personal-sign
+  label (not signed)    demo payer
+  message               251 bytes, sha256 91d2feb67745f99651d04830afcc4bc02e600ea1f28ddf3a1801bf99ccf551dc
   Signing is permanent consent: the owner of that account can bind this key to it at any time.
-Type "yes" to sign this binding: yes
 wrote the proof to proof.json
 
-$ allegedly bind verify proof.json --account 4XgvVdXr... --chain
+$ allegedly bind verify proof.json --account 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR --chain
   PASS  format         all fields present, in form, and no others
   PASS  network        the genesis hash is the expected network's
   PASS  registry       the key registry is the trusted one (12801,0)
-  ...
+  PASS  namespace      namespace is eip155:84532
+  PASS  scheme         scheme is ethereum-personal-sign
+  PASS  account        names the expected account 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
+  PASS  canonical      the 251 canonical bytes recomputed from the fields equal the file's
+  PASS  sha256         the sha256 of the recomputed bytes equals the file's
   PASS  signature      the signature over the recomputed bytes recovers to the declared public key
-  PASS  address        the address is the one the public key hashes to (0x4FD9ecC044D86E7d9E853fEeAE4213655c703891)
+  PASS  address        the address is the one the public key hashes to (0x999cC0E436d368FA77126eb5c956996FF060eDC0)
   PASS  chain.genesis  the node is on the network the proof names
-  WARN  chain.binding  the key is not bound at finalized block d48804a8003f (height 51587627): the proof has not been submitted
+  PASS  chain.binding  under eip155:84532 the key is bound and Active under the named account at finalized block 1db1c91a14fa (height 51593589)
 result: PASS
 
-$ allegedly bind status --key-file agent.key        (after the owner submitted the proof)
-key          0x4FD9ecC044D86E7d9E853fEeAE4213655c703891  public key 02ee723f2275f2c3667b37a7fa4a3e9c4b11560e881486cbb6623cb6bbdc8caeb8
+$ allegedly bind status --key-file payer.key
+key          0x999cC0E436d368FA77126eb5c956996FF060eDC0  public key 027982a89ff691861f96953c250fb81720b31c4ffca6bd6f4bab872e2c1169e7c2
 network      testnet
-block        height 51587636, hash 7f05c97f078c... (last finalized)
-binding      Active, owned by 4XgvVdXrj3xEJXiuAwdJCUeUBJhXeo1Virtu5YsN9t3JrsKW1S
-agent        none linked to this key
-verdict      refuse: key_bound_no_active_agent
+block        height 51593590, hash e5e5843cbfd7... (last finalized)
+checked      2 namespaces, most specific first
+  eip155:84532  Active, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR; agent token 6b06000000000000, Active, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
+  eip155        Revoked, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR; no agent linked
+selected     eip155:84532, token 6b06000000000000, owner 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
+verdict      accept: accountable
 ```
 
-The last verdict is correct: the key is bound, and the owner has not registered an agent for it yet.
-
-That run predates the CAIP-2 default. Its namespace line shows the legacy `eip155`, and its status output lists one binding where the current one lists every namespace it checked (`eip155:84532`, then `eip155`) with the key and agent found under each. A request made now shows `eip155:84532`.
+The `sign` run used `--yes`; without it the summary ends with a prompt that waits for a typed `yes`. The key had already been bound, so `verify --chain` passes the last check. Before the owner submits a proof, that line is a `WARN`, for example `WARN  chain.binding  the key is not bound under eip155:84532 at finalized block 86e0c056b336 (height 51592265): the proof has not been submitted`, and the run still ends with `result: PASS`. The `status` verdict is the one a gate would reach: the key is Active under `eip155:84532` with an Active agent of the same owner, so that namespace is selected, and the legacy bare binding is Revoked.
 
 **A signed proof is permanent consent.** It has no nonce and no expiry, and nothing on chain consumes it. Whoever holds it can submit it again, from the account it names, whenever the key is not bound to that account, with no further signature from the key. This happened in the M0c testnet run: in transaction `635980e893f1fe92e028ed02c14e2a93989f8719e771faacb643053adc8e5458`, an owner re-registered a key that had been displaced, from its stored proof, without the key. (The chain shows that transaction to be a finalized `CIS-8.registerExternalKey` call on the key registry; that it reused a stored proof is the run's own record.) That is useful to an owner and a risk to an agent. Give a proof only to the owner of the account it names, and treat a proof as sensitive as the permission it is.
 
@@ -217,7 +229,7 @@ A receipt holds the payer's signed payment authorization, which anyone who has i
 
 At startup the seller also warms its chain reader: it reads both registries once (the genesis hash, the finalized block, each contract's module, the module schemas and one full lookup round trip), and it reports ready only when that has finished, failed or run for 20 seconds. A failed warm-up is logged and does not stop the seller, since a cold first read is slow and never wrong. `GET /health` shows `warmup` as `running`, `done`, `failed` or `skipped`. On 2026-12-02 the public testnet node was erratic (a cheap call took 30 to 140 ms most times and 2 to 8 s at others), so first-request times varied from 0.5 s to 20 s whatever the seller did. What warm-up removes is measurable apart from that noise: the first request's genesis read and parameter encoding (which carries the schema fetch) took a median of 3.5 to 4 s without it and 2 to 3 ms with it. `apps/demo/scripts/warmup-latency.ts` repeats the measurement.
 
-The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call. The operator tool changes the Concordium side: `pnpm --filter @allegedly-autonomous/demo ops status|bind|register|revoke|submit-proof` with the variables in `.env.example`. `ops submit-proof <proof.json>` is the owner's side of `allegedly bind sign`, and needs no key of the agent's.
+The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call. The operator tool changes the Concordium side: `pnpm --filter @allegedly-autonomous/demo ops status|bind|register|revoke|set-reference|revoke-key|submit-proof` with the variables in `.env.example`. `ops submit-proof <proof.json>` is the owner's side of `allegedly bind sign`, and needs no key of the agent's. Every `ops` command acts under `eip155:<chain id>` (default `eip155:84532`, or the chain in `AA_PAYMENT_NETWORK`) unless `--namespace` names another; the bare legacy `eip155` is accepted only together with `--legacy-namespace`, and the tool prints that it is legacy. `ops set-reference` repoints an agent at a key bound under another namespace, and `ops revoke-key --dry-run` asks the node to run the key revoke as the owner without sending it.
 
 `pnpm test:live` runs the opt-in live scenarios (a settled payment, a refusal after the agent is revoked, and re-linking to a fresh agent). It spends testnet money, so it needs `AA_LIVE_TESTS=1`, which the script sets, and the key files named in `.env.example`. It starts the self-hosted facilitator itself. It first checks that the facilitator's account holds Base Sepolia ETH, checks again every 30 seconds for up to 15 minutes if it does not, and then stops with a message. `AA_LIVE_FACILITATOR=public` uses the public facilitator instead.
 
@@ -234,7 +246,29 @@ The key registry names a key by `{key type, namespace, public key}`, and two nam
 3. Records of the same owner in other namespaces (a key with no agent, a revoked legacy binding, a second agent) are recorded and are not a conflict.
 4. Otherwise the existing reasons keep their meaning: `key_not_bound`, `key_revoked`, `key_bound_no_active_agent`, `owner_mismatch`.
 
-The gate now emits receipt v2 only. v2 (`spec/receipt-v2.schema.json`, `spec/vectors/receipt-v2.vectors.json`) records the accepted list, the matched namespace, one decoded match per namespace and the reads of each; its recorder message prefix is `allegedly-autonomous/receipt/v2:`, and the id is still the SHA-256 of the RFC 8785 body. Receipt v1 is frozen: its schema, vectors and fixtures are unchanged, and `validateReceipt` and `replay` read `v` and apply that version's rules. A read id a verifier does not know is reported as `skip`, not `fail`. v2 is a draft until the later passes extend it. `allegedly resolve --receipt-version 2` makes a v2 receipt from the command line; the default is still 1. Binding proof v2 (`spec/binding-proof-v2.schema.json`) only widens the namespace to `eip155` or `eip155:<digits>`; v1 proof files stay valid.
+The gate now emits receipt v2 only. v2 (`spec/receipt-v2.schema.json`, `spec/vectors/receipt-v2.vectors.json`) records the accepted list, the matched namespace, one decoded match per namespace and the reads of each; its recorder message prefix is `allegedly-autonomous/receipt/v2:`, and the id is still the SHA-256 of the RFC 8785 body. Receipt v1 is frozen: its schema, vectors and fixtures are unchanged, and `validateReceipt` and `replay` read `v` and apply that version's rules. A read id a verifier does not know is reported as `skip`, not `fail`. v2 is a draft until the later passes extend it. `allegedly resolve` makes a v2 receipt by default; `--receipt-version 1` makes the legacy one. Binding proof v2 (`spec/binding-proof-v2.schema.json`) only widens the namespace to `eip155` or `eip155:<digits>`; v1 proof files stay valid.
+
+### Module pinning
+
+The registry contracts can be upgraded by their admin. Stage 0 found that 12801, 12802, 10081 and 10082 had been upgraded two to five times, so a gate does not take the code behind a registry on trust. `NETWORK_CONFIGS` in `packages/core/src/networks.ts` holds, for testnet (12801, 12802) and mainnet (10081, 10082), the full module references that run the registries today, each with a note on where it came from: `3236c12f...` for CIS-8 and `0e574737...` for CIS-8004, read in full from the nodes on 2026-12-02 (the same two on both networks).
+
+At the pinned block a gate reads the module reference of each registry before it reads anything else from it. If either is not in the trusted set it refuses with `module_untrusted`, naming the registry and the module reference in the receipt, and reads nothing from the registries. The response to the payer only says `aa_not_accountable:module_untrusted`. `policy.modules` chooses what happens: `"refuse"` (the default) or `"record"`, which accepts and lists the module in `chain.untrustedModules`. The seller takes `AA_MODULES=refuse|record` and `AA_TRUSTED_MODULES_FILE=<json>`, which replaces the built-in set. A network with no configured set trusts nothing, so a gate on an unknown chain refuses by default.
+
+A replay checks every read byte for byte whatever the module is, so a module outside the replayer's trusted set is a warning (`modules.trusted`), not a failure, and the warning names the registry and the reference. For a `module_untrusted` receipt the replay confirms the named module against the node (`module.ref`) and reports what this verifier's own set says; it cannot re-derive the refusal, because the gate's trusted set is not in the receipt.
+
+`allegedly modules --network testnet|mainnet` prints the module each registry runs now beside the trusted set, and exits 1 if any is not trusted. Run it before adding a new reference to the set, and check the new module's source first.
+
+### Nodes, failover and the cross-check
+
+The chain reader takes an ordered list of nodes (`AA_CONCORDIUM_ENDPOINTS=tls://host:port,plaintext://host:port`). Each node has its own pacer, with the same settings as before, and a per-call deadline of 5 seconds (`AA_NODE_DEADLINE_MS`). A call that times out, hits a transport error, stays rate limited after the pacer's retries, or asks for a block the node does not have, is tried on the next node with the same arguments. A call the contract rejected, or whose answer had an unexpected shape, is not retried: another node would give the same answer. A node that just failed is left out of the order for 30 seconds, so a dead primary does not cost a deadline on every call, and a node that reports another network than the first one is never used.
+
+One resolution reads one block. The block is pinned once and every read names its hash, whichever node answers. If the node a resolution fails over to does not have that block, the whole resolution pins again and reads everything again, up to three times, and never mixes reads from two blocks.
+
+A plaintext endpoint (`plaintext://`) is refused unless `AA_ALLOW_PLAINTEXT=1` (or `allowPlaintext: true` in code) is set: anyone on the path can read and change its answers. The network defaults list TLS endpoints only. On an https page a browser cannot call a plaintext endpoint, so there the reader leaves plaintext endpoints out; of the public endpoints, only `grpc.testnet.concordium.com:20000` and `grpc.mainnet.concordium.software:20000` answer over TLS, so a browser has exactly one node per network unless you supply another TLS endpoint, and failover needs a second one. Observed with a CORS preflight on 2026-12-03: all three public endpoints (both TLS ones and the plaintext testnet node) allow a cross-origin gRPC-web call from a page; that a browser blocks the plaintext one from an https page is the browser's standard mixed-content rule, which I did not test in a browser.
+
+The cross-check is off by default (`AA_CROSSCHECK=1`). When two nodes are up, the second is asked for the block info of the pinned hash and must report the same hash, as finalized, at the same height. A disagreement refuses with `chain_read_failed`, and the receipt's detail names both endpoints (`{kind: "crosscheck_disagreement", endpoints, pinned, reported}`); the payer's response does not. A second node that is down is skipped and the resolution goes on with one node. `chain.nodes` in a v2 receipt lists the nodes that served the resolution (`primary`, `failover`, `crosscheck`, with `agreed` for the last). It is informational: it is in the hashed body, and a replay reports it (`chain.nodes`, skip) and ignores it for the verdict.
+
+Measured on 2026-12-03 against the public testnet nodes, 10 trials each, alternating, under the unchanged pacer: one resolution of the demo payer key took a median of 635 ms with one TLS endpoint, 635 ms with a second endpoint configured and the cross-check off, and 643 ms with the cross-check on (added median 8 ms; the second node answers in about 10 ms and has its own pacer). One cross-check trial took 8.6 seconds. Inferred, not observed: the pacer's backoff after a rate limit from the public node (500, 1000, 2000 and 4000 ms). `apps/demo/scripts/crosscheck-latency.ts` repeats the measurement.
 
 ## Verifying receipts independently
 

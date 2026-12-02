@@ -1,6 +1,10 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
-import { GrpcWebChainReader, type ChainReader } from '@allegedly-autonomous/core';
+import {
+  readerFromEnv as coreReaderFromEnv,
+  type ChainReader,
+  type ConfiguredNetworkName,
+} from '@allegedly-autonomous/core';
 
 /** Everything a command needs from the outside world. Real implementations are in nodeContext. */
 export interface CliContext {
@@ -18,17 +22,19 @@ export interface CliContext {
   confirm?(prompt: string): Promise<boolean>;
   /** The current time. Absent means the system clock. */
   now?(): Date;
-  /** Builds the chain reader. Called only by commands that need to read the chain. */
-  makeReader(env: Record<string, string | undefined>): ChainReader;
+  /**
+   * Builds the chain reader. Called only by commands that need to read the chain. The network picks the default
+   * endpoints when the environment names none (default: testnet).
+   */
+  makeReader(env: Record<string, string | undefined>, network?: ConfiguredNetworkName): ChainReader;
 }
 
-export function readerFromEnv(env: Record<string, string | undefined>): ChainReader {
-  const baseUrl = env['AA_CONCORDIUM_GRPC_URL'];
-  const port = env['AA_CONCORDIUM_GRPC_PORT'];
-  return new GrpcWebChainReader({
-    ...(baseUrl ? { baseUrl } : {}),
-    ...(port ? { port: Number(port) } : {}),
-  });
+/** The reader the environment describes: its endpoints, plaintext opt-in, cross-check and deadline (see core). */
+export function readerFromEnv(
+  env: Record<string, string | undefined>,
+  network?: ConfiguredNetworkName,
+): ChainReader {
+  return coreReaderFromEnv(env, network);
 }
 
 export function nodeContext(): CliContext {

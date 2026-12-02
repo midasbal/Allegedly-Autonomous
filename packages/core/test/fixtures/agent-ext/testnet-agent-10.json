@@ -1,0 +1,171 @@
+{
+  "recorded": "RECORDED read only from the live Concordium testnet by scripts/record-agent-ext.ts. Do not edit by hand.",
+  "name": "testnet-agent-10",
+  "network": "testnet",
+  "registry": {
+    "keyRegistry": {
+      "index": "12801",
+      "subindex": "0"
+    },
+    "agentRegistry": {
+      "index": "12802",
+      "subindex": "0"
+    }
+  },
+  "token": "0a00000000000000",
+  "block": {
+    "hash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+    "height": "51593296"
+  },
+  "indexer": {
+    "network": "testnet",
+    "token_id": 10,
+    "owner_account": "3oPfuWN3BfDHa2GFstC9SkrSFkTWFKdrg2c9cLdpGjphewLJeL",
+    "agent_uri": "https://gist.githubusercontent.com/TheoCCD/d5b62ff8af4ef3f3e82e79f9e3db41d9/raw/7fe0222f2da6cd3e217fde8cfaca2f06e029f664/agent-card.json",
+    "metadata_hash_hex": "ff74ab4c8330d349b542bd8201ef60c06165d3c66059ccbc527b3b503d5a4836",
+    "agent_wallet": "3oPfuWN3BfDHa2GFstC9SkrSFkTWFKdrg2c9cLdpGjphewLJeL",
+    "status": "Active",
+    "registered_at": "2026-05-29T07:54:33.286+00:00",
+    "last_event_block": 43632769
+  },
+  "read": {
+    "id": "agentOf",
+    "contract": {
+      "index": "12802",
+      "subindex": "0"
+    },
+    "contractName": "CIS-8004",
+    "entrypoint": "agentOf",
+    "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+    "parameterHex": "080a00000000000000",
+    "returnHex": "01080a0000000000000070ba750ec3ea77b6e7af7d11921bb724e49f4dd4f54029891ee419bc00b10a0e018800000068747470733a2f2f676973742e67697468756275736572636f6e74656e742e636f6d2f5468656f4343442f64356236326666386166346566336633653832653739663965336462343164392f7261772f376665303232326632646136636433653231376664653863666163613266303665303239663636342f6167656e742d636172642e6a736f6e01ff74ab4c8330d349b542bd8201ef60c06165d3c66059ccbc527b3b503d5a4836000170ba750ec3ea77b6e7af7d11921bb724e49f4dd4f54029891ee419bc00b10a0e00c64fba729e010000000000000000"
+  },
+  "calls": [
+    {
+      "method": "finalizedBlock",
+      "args": null,
+      "result": {
+        "hash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+        "height": "51593296",
+        "slotTime": "2026-12-02T21:08:34.605Z",
+        "finalized": true
+      }
+    },
+    {
+      "method": "moduleRefAt",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c"
+      },
+      "result": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"
+    },
+    {
+      "method": "encodeParameter",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+        "json": "0a00000000000000"
+      },
+      "result": "080a00000000000000"
+    },
+    {
+      "method": "invoke",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "parameterHex": "080a00000000000000",
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c"
+      },
+      "result": "01080a0000000000000070ba750ec3ea77b6e7af7d11921bb724e49f4dd4f54029891ee419bc00b10a0e018800000068747470733a2f2f676973742e67697468756275736572636f6e74656e742e636f6d2f5468656f4343442f64356236326666386166346566336633653832653739663965336462343164392f7261772f376665303232326632646136636433653231376664653863666163613266303665303239663636342f6167656e742d636172642e6a736f6e01ff74ab4c8330d349b542bd8201ef60c06165d3c66059ccbc527b3b503d5a4836000170ba750ec3ea77b6e7af7d11921bb724e49f4dd4f54029891ee419bc00b10a0e00c64fba729e010000000000000000"
+    },
+    {
+      "method": "decodeReturn",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+        "returnHex": "01080a0000000000000070ba750ec3ea77b6e7af7d11921bb724e49f4dd4f54029891ee419bc00b10a0e018800000068747470733a2f2f676973742e67697468756275736572636f6e74656e742e636f6d2f5468656f4343442f64356236326666386166346566336633653832653739663965336462343164392f7261772f376665303232326632646136636433653231376664653863666163613266303665303239663636342f6167656e742d636172642e6a736f6e01ff74ab4c8330d349b542bd8201ef60c06165d3c66059ccbc527b3b503d5a4836000170ba750ec3ea77b6e7af7d11921bb724e49f4dd4f54029891ee419bc00b10a0e00c64fba729e010000000000000000"
+      },
+      "result": {
+        "Some": [
+          {
+            "agent_uri": {
+              "Some": [
+                "https://gist.githubusercontent.com/TheoCCD/d5b62ff8af4ef3f3e82e79f9e3db41d9/raw/7fe0222f2da6cd3e217fde8cfaca2f06e029f664/agent-card.json"
+              ]
+            },
+            "agent_wallet": {
+              "Some": [
+                "3oPfuWN3BfDHa2GFstC9SkrSFkTWFKdrg2c9cLdpGjphewLJeL"
+              ]
+            },
+            "external_reference": {
+              "None": []
+            },
+            "metadata_hash": {
+              "Some": [
+                [
+                  "255",
+                  "116",
+                  "171",
+                  "76",
+                  "131",
+                  "48",
+                  "211",
+                  "73",
+                  "181",
+                  "66",
+                  "189",
+                  "130",
+                  "1",
+                  "239",
+                  "96",
+                  "192",
+                  "97",
+                  "101",
+                  "211",
+                  "198",
+                  "96",
+                  "89",
+                  "204",
+                  "188",
+                  "82",
+                  "123",
+                  "59",
+                  "80",
+                  "61",
+                  "90",
+                  "72",
+                  "54"
+                ]
+              ]
+            },
+            "on_chain_metadata": [],
+            "owner_account": "3oPfuWN3BfDHa2GFstC9SkrSFkTWFKdrg2c9cLdpGjphewLJeL",
+            "registered_at": "2026-05-29T07:54:33.286+00:00",
+            "revocation_reason": {
+              "None": []
+            },
+            "revoked_at": {
+              "None": []
+            },
+            "status": {
+              "Active": []
+            },
+            "token_id": "0a00000000000000"
+          }
+        ]
+      }
+    }
+  ]
+}

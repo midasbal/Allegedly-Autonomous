@@ -21,9 +21,44 @@ export interface GrpcWebReaderOptions {
   port?: number;
   /** Pacing, backoff and clock options. Defaults: 100 ms gap, 5 retries, 500 ms base backoff. */
   pacing?: Partial<PacerOptions>;
+  /**
+   * How long one node call may take once it has its pacer slot. A call that has not answered by then fails with a
+   * network error, so a caller can move on. Default: DEFAULT_DEADLINE_MS.
+   */
+  deadlineMs?: number;
 }
 
 export const DEFAULT_TESTNET_NODE = { baseUrl: 'https://grpc.testnet.concordium.com', port: 20000 } as const;
+
+/**
+ * The default per-call deadline, 5 seconds. A call to the public node takes 7 to 110 ms when it is healthy (measured on
+ * 2026-12-02). The same node was seen taking 2 to 8 seconds on other calls that day, and a cold schema fetch took a
+ * median of 3.5 to 4 seconds, so a deadline under 4 seconds would cut off working calls and make a reader fail over for
+ * nothing. Five seconds covers a cold schema fetch and most of the slow tail, and still bounds a hung node to a few
+ * seconds per call instead of the transport's own much longer timeout.
+ */
+export const DEFAULT_DEADLINE_MS = 5000;
+
+/** Rejects with a network ChainReadError if the promise has not settled within `ms`. */
+async function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new ChainReadError('network', `the node did not answer within ${ms} ms (deadline exceeded)`),
+            ),
+          ms,
+        );
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -39,6 +74,7 @@ const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
 export class GrpcWebChainReader implements ChainReader {
   private readonly client: ConcordiumGRPCWebClient;
   private readonly pacer: CallPacer;
+  private readonly deadlineMs: number;
   private readonly schemas = new Map<string, Uint8Array>();
   private genesis: string | undefined;
 
@@ -48,11 +84,15 @@ export class GrpcWebChainReader implements ChainReader {
       options.port ?? DEFAULT_TESTNET_NODE.port,
     );
     this.pacer = new CallPacer(options.pacing);
+    this.deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+    if (!Number.isInteger(this.deadlineMs) || this.deadlineMs < 100)
+      throw new Error('deadlineMs must be a whole number of milliseconds, at least 100');
   }
 
   private async guarded<T>(key: string, fn: () => Promise<T>): Promise<T> {
     try {
-      return await this.pacer.run(key, fn);
+      // the deadline starts when the call gets its pacer slot, so time spent waiting in line does not count against it
+      return await this.pacer.run(key, () => withDeadline(fn(), this.deadlineMs));
     } catch (error) {
       if (error instanceof ChainReadError) throw error;
       throw new ChainReadError(

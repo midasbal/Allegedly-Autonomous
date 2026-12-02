@@ -1,4 +1,5 @@
 import type { ContractId } from '../types.js';
+import type { ReceiptNode } from '../types-v2.js';
 
 export { ChainReadError } from './pacer.js';
 
@@ -42,6 +43,11 @@ export interface DecodeArgs {
  * Implementations must fail closed: any failure throws a ChainReadError.
  */
 export interface ChainReader {
+  /**
+   * Optional. A reader that talks to several nodes returns, for one resolution, a view of itself that remembers which
+   * node answered each call and can confirm the pinned block with a second node. A resolver uses it when present.
+   */
+  session?(): ReaderSession;
   /** The genesis block hash of the chain this reader talks to. */
   genesisHash(): Promise<string>;
   /** The last finalized block. */
@@ -53,4 +59,15 @@ export interface ChainReader {
   /** Invokes a contract entrypoint at the given block and returns the raw return value as lowercase hex. */
   invoke(args: InvokeArgs): Promise<string>;
   decodeReturn(args: DecodeArgs): Promise<unknown>;
+}
+
+/** One resolution's view of a multi-node reader. Not shared between resolutions. */
+export interface ReaderSession extends ChainReader {
+  /**
+   * With the cross-check on and a second node up, asks that node for the pinned block and requires the same hash.
+   * Throws a CrossCheckError if it disagrees. Without a second node, or with the cross-check off, it does nothing.
+   */
+  confirmBlock(block: BlockInfo): Promise<void>;
+  /** The nodes that took part so far, in the form a receipt records them. */
+  nodes(): ReceiptNode[];
 }

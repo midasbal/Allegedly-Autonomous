@@ -54,6 +54,8 @@ const CHAIN_FAILURE_DETAILS = [
   'unexpected_shape',
 ];
 const RATE_LIMIT_DETAILS = ['client', 'payer', 'capacity'];
+const REGISTRY_ROLES = ['keyRegistry', 'agentRegistry'];
+const ENDPOINT = /^[A-Za-z0-9.-]{1,253}:[0-9]{1,5}$/;
 const REASONS_WITHOUT_DETAIL = [
   'accountable',
   'signature_mismatch',
@@ -243,10 +245,46 @@ export function validateReceiptV2(value: unknown): string[] {
     const o = obj(
       c,
       'body.chain',
-      ['network', 'genesisHash', 'block', 'keyRegistry', 'agentRegistry'],
+      ['network', 'genesisHash', 'block', 'keyRegistry', 'agentRegistry', 'nodes', 'untrustedModules'],
       ['network', 'genesisHash', 'block', 'keyRegistry', 'agentRegistry'],
     );
     if (!o) return;
+    if ('nodes' in o) {
+      const nodes = o['nodes'];
+      if (!Array.isArray(nodes) || nodes.length > 8)
+        bad('body.chain.nodes', 'must be an array of at most 8 nodes');
+      else
+        nodes.forEach((n: unknown, i: number) => {
+          const path = `body.chain.nodes[${i}]`;
+          const no = obj(
+            n,
+            path,
+            ['endpoint', 'transport', 'role', 'agreed'],
+            ['endpoint', 'transport', 'role'],
+          );
+          if (!no) return;
+          text(no['endpoint'], `${path}.endpoint`, ENDPOINT);
+          oneOf(no['transport'], `${path}.transport`, ['tls', 'plaintext']);
+          oneOf(no['role'], `${path}.role`, ['primary', 'failover', 'crosscheck']);
+          if ('agreed' in no) {
+            if (typeof no['agreed'] !== 'boolean') bad(`${path}.agreed`, 'must be a boolean');
+            if (no['role'] !== 'crosscheck') bad(`${path}.agreed`, 'is only allowed for the crosscheck role');
+          } else if (no['role'] === 'crosscheck') bad(path, 'is missing agreed');
+        });
+    }
+    if ('untrustedModules' in o) {
+      const list = o['untrustedModules'];
+      if (!Array.isArray(list) || list.length < 1 || list.length > 2)
+        bad('body.chain.untrustedModules', 'must be an array of 1 or 2 modules');
+      else
+        list.forEach((m: unknown, i: number) => {
+          const path = `body.chain.untrustedModules[${i}]`;
+          const mo = obj(m, path, ['registry', 'moduleRef'], ['registry', 'moduleRef']);
+          if (!mo) return;
+          oneOf(mo['registry'], `${path}.registry`, REGISTRY_ROLES);
+          text(mo['moduleRef'], `${path}.moduleRef`, HEX64);
+        });
+    }
     text(o['network'], 'body.chain.network', NETWORK);
     text(o['genesisHash'], 'body.chain.genesisHash', HEX64);
     const block = obj(
@@ -420,6 +458,7 @@ export function validateReceiptV2(value: unknown): string[] {
       'chain_read_failed',
       'rate_limited',
       'binding_conflict',
+      'module_untrusted',
     ];
     if (
       oneOf(verdict['decision'], 'body.verdict.decision', ['accept', 'refuse']) &&
@@ -434,7 +473,40 @@ export function validateReceiptV2(value: unknown): string[] {
       } else if (reason === 'unsupported_signature') {
         oneOf(verdict['detail'], 'body.verdict.detail', UNSUPPORTED_DETAILS);
       } else if (reason === 'chain_read_failed') {
-        oneOf(verdict['detail'], 'body.verdict.detail', CHAIN_FAILURE_DETAILS);
+        if (typeof verdict['detail'] === 'string') {
+          oneOf(verdict['detail'], 'body.verdict.detail', CHAIN_FAILURE_DETAILS);
+        } else {
+          // a cross-check that failed names both nodes
+          const d = obj(
+            verdict['detail'],
+            'body.verdict.detail',
+            ['kind', 'endpoints', 'pinned', 'reported'],
+            ['kind', 'endpoints', 'pinned', 'reported'],
+          );
+          if (d) {
+            oneOf(d['kind'], 'body.verdict.detail.kind', ['crosscheck_disagreement']);
+            const eps = d['endpoints'];
+            if (
+              !Array.isArray(eps) ||
+              eps.length !== 2 ||
+              eps.some((e) => typeof e !== 'string' || !ENDPOINT.test(e))
+            )
+              bad('body.verdict.detail.endpoints', 'must be two endpoints');
+            text(d['pinned'], 'body.verdict.detail.pinned', HEX64);
+            if (d['reported'] !== null) text(d['reported'], 'body.verdict.detail.reported', HEX64);
+          }
+        }
+      } else if (reason === 'module_untrusted') {
+        const d = obj(
+          verdict['detail'],
+          'body.verdict.detail',
+          ['registry', 'moduleRef'],
+          ['registry', 'moduleRef'],
+        );
+        if (d) {
+          oneOf(d['registry'], 'body.verdict.detail.registry', REGISTRY_ROLES);
+          text(d['moduleRef'], 'body.verdict.detail.moduleRef', HEX64);
+        }
       } else if (reason === 'rate_limited') {
         oneOf(verdict['detail'], 'body.verdict.detail', RATE_LIMIT_DETAILS);
       } else if (reason === 'binding_conflict') {

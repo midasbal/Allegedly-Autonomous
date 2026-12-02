@@ -15,6 +15,8 @@ import { SPEC_DIR, schemaErrorsV1, schemaErrorsV2 } from './support/schema.js';
 interface VectorV2 {
   name: string;
   provenance: 'recorded' | 'derived';
+  block: { hash: string; height: string };
+  fixture: string;
   note: string;
   body: Record<string, any>;
   canonicalJson: string;
@@ -40,6 +42,10 @@ describe('receipt v2 spec vectors', () => {
       'accept-matched-caip2-both-namespaces-read',
       'accept-migration-key-in-both-agent-in-one',
       'accept-with-unknown-read-id-replays-as-skip',
+      'refuse-module-untrusted',
+      'accept-module-untrusted-flagged-by-record-policy',
+      'accept-after-failover-from-closed-port',
+      'accept-with-crosscheck-agreed',
     ]);
     expect(doc.dispatch.cases.map((c) => c.name)).toEqual(['a-v1-body', 'a-v2-body']);
     expect(doc.recorderMessagePrefix).toBe(RECORDER_MESSAGE_PREFIX_V2);
@@ -59,8 +65,23 @@ describe('receipt v2 spec vectors', () => {
       expect(schemaErrorsV2(receipt)).toEqual([]);
     });
 
+    it('is recorded, and says at which finalized block', () => {
+      expect(vector.provenance).toBe('recorded');
+      expect(vector.block).toEqual({
+        hash: vector.body['chain'].block.hash,
+        height: vector.body['chain'].block.height,
+      });
+      expect(vector.block.hash).toMatch(/^[0-9a-f]{64}$/);
+    });
+
     it('the verdict is the one the decision function gives for the recorded matches', () => {
       const decoded = vector.body['decoded'];
+      if (decoded === null) {
+        // a module refusal reads nothing from the registries, so there is nothing to decide over
+        expect(vector.body['verdict'].reason).toBe('module_untrusted');
+        expect(vector.body['reads']).toEqual([]);
+        return;
+      }
       const views = decoded.matches.map((m: Record<string, any>) => ({
         namespace: m.namespace,
         key: m.keyOwner === null ? null : { owner: m.keyOwner, status: m.keyStatus },
@@ -150,14 +171,9 @@ describe('receipt v2 spec vectors', () => {
     expect(schemaErrorsV2(receipt)).toEqual([]);
   });
 
-  it('the recorded vectors replay offline with every check passing; the unknown read id is a skip', async () => {
-    const fixture = loadNamespaceCase('k-binding-conflict');
-    for (const name of [
-      'refuse-binding-conflict-from-recorded-reads',
-      'accept-matched-caip2-recorded',
-      'accept-with-unknown-read-id-replays-as-skip',
-    ]) {
-      const vector = doc.vectors.find((v) => v.name === name)!;
+  it('every vector replays offline against its own recorded reads with every check passing', async () => {
+    for (const vector of doc.vectors) {
+      const fixture = loadNamespaceCase(vector.fixture);
       const signed =
         vector.body['recorder'] !== undefined ? { recorderSignature: doc.recorderVector.signature } : {};
       const report = await replay(
@@ -166,12 +182,61 @@ describe('receipt v2 spec vectors', () => {
       );
       expect(
         report.checks.filter((c) => c.result === 'fail'),
-        name,
+        vector.name,
       ).toEqual([]);
+      expect(report.ok, vector.name).toBe(true);
+    }
+  });
+
+  it('a read id this verifier does not replay is a skip, and the receipt still passes', async () => {
+    const vector = doc.vectors.find((v) => v.name === 'accept-with-unknown-read-id-replays-as-skip')!;
+    const report = await replay({ v: '2', id: vector.id, body: vector.body } as unknown as ReceiptV2, {
+      reader: new RecordedChainReader(loadNamespaceCase(vector.fixture).calls),
+      recorderAccountability: false,
+    });
+    expect(report.checks.find((c) => c.name === 'read.getAgentWallet')?.result).toBe('skip');
+    expect(report.ok).toBe(true);
+  });
+
+  it('the module vectors: the refusal replays with the module confirmed, the flagged accept warns a stricter verifier', async () => {
+    const refusal = doc.vectors.find((v) => v.name === 'refuse-module-untrusted')!;
+    const flagged = doc.vectors.find((v) => v.name === 'accept-module-untrusted-flagged-by-record-policy')!;
+    const calls = new RecordedChainReader(loadNamespaceCase(refusal.fixture).calls);
+    const one = await replay({ v: '2', id: refusal.id, body: refusal.body } as unknown as ReceiptV2, {
+      reader: calls,
+      recorderAccountability: false,
+    });
+    expect(one.checks.find((c) => c.name === 'module.ref')?.result).toBe('pass');
+    expect(refusal.body['verdict'].detail).toMatchObject({ registry: 'agentRegistry' });
+    expect(flagged.body['chain'].untrustedModules).toEqual([refusal.body['verdict'].detail]);
+    expect(flagged.body['policy'].modules).toBe('record');
+    const strict = await replay({ v: '2', id: flagged.id, body: flagged.body } as unknown as ReceiptV2, {
+      reader: calls,
+      recorderAccountability: false,
+      trustedModules: { keyRegistry: [], agentRegistry: [] },
+    });
+    expect(strict.ok).toBe(true);
+    expect(strict.checks.find((c) => c.name === 'modules.trusted')?.result).toBe('warn');
+  });
+
+  it('the vectors with nodes carry them in the hashed body, and the replay lists them without using them', async () => {
+    for (const [name, role] of [
+      ['accept-after-failover-from-closed-port', 'failover'],
+      ['accept-with-crosscheck-agreed', 'crosscheck'],
+    ] as const) {
+      const vector = doc.vectors.find((v) => v.name === name)!;
+      expect(vector.body['chain'].nodes.map((n: { role: string }) => n.role)).toContain(role);
+      const edited = structuredClone(vector.body);
+      edited['chain'].nodes = [{ endpoint: 'z.test:1', transport: 'tls', role: 'primary' }];
+      expect(canonicalHash(edited)).not.toBe(vector.id);
+      const report = await replay(
+        { v: '2', id: canonicalHash(edited), body: edited } as unknown as ReceiptV2,
+        {
+          reader: new RecordedChainReader(loadNamespaceCase(vector.fixture).calls),
+          recorderAccountability: false,
+        },
+      );
       expect(report.ok, name).toBe(true);
-      if (name.startsWith('accept-with-unknown')) {
-        expect(report.checks.find((c) => c.name === 'read.getMetadata')?.result).toBe('skip');
-      }
     }
   });
 });

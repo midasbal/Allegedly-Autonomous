@@ -22,12 +22,12 @@ import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   GrpcWebChainReader,
-  LEGACY_NAMESPACE,
   TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
   bytesToHex,
   compressPublicKey,
   hexToBytes,
+  namespaceForChain,
   readAgentByExternalReference,
   readOwnerOfKey,
   type AgentRecord,
@@ -60,6 +60,8 @@ export interface OpsConfig {
   /** The credential number of that account under the seed. Default 0. */
   ownerCred?: number;
   reader?: ChainReader;
+  /** The namespace operations act under unless one is named. Default: eip155:84532. */
+  namespace?: string;
 }
 
 export interface KeyStatus {
@@ -94,6 +96,11 @@ export function createOps(config: OpsConfig) {
       ? undefined
       : privateKeyToAccount(readFileSync(config.keyFile, 'utf8').trim() as Hex);
   const reader: ChainReader = config.reader ?? new GrpcWebChainReader();
+  /**
+   * The namespace the key is bound, registered and looked up under unless a call names another: eip155:<chain id>.
+   * The bare legacy eip155 is never the default; it has to be named, and the command line asks for an explicit flag.
+   */
+  const defaultNamespace = config.namespace ?? namespaceForChain('84532');
 
   /** The EVM key and its forms. Operations that act on the key call this; submitting a proof does not. */
   function keyed() {
@@ -102,8 +109,8 @@ export function createOps(config: OpsConfig) {
     return { evm: account, uncompressed, compressedHex: bytesToHex(compressPublicKey(uncompressed)) };
   }
 
-  /** What the registries hold for the key under one namespace (default: the legacy bare eip155). */
-  async function status(namespace: string = LEGACY_NAMESPACE): Promise<KeyStatus & { namespace: string }> {
+  /** What the registries hold for the key under one namespace (default: eip155:<payment chain id>). */
+  async function status(namespace: string = defaultNamespace): Promise<KeyStatus & { namespace: string }> {
     const { evm, compressedHex } = keyed();
     const block = await reader.finalizedBlock();
     const [owner, agent] = await Promise.all([
@@ -216,26 +223,31 @@ export function createOps(config: OpsConfig) {
       keyRegistry: registry.keyRegistry,
       genesisHash: await reader.genesisHash(),
       publicKey: uncompressed,
+      namespace: defaultNamespace,
     };
     const message = canonicalBindingMessage(request);
     const signature = hexToBytes(await evm.signMessage({ message: { raw: message } }));
     return send('CIS-8', 'registerExternalKey', registerExternalKeyParameter(request, signature));
   }
 
-  /** Registers an agent that carries the bound key as its external reference. */
+  /** Registers an agent that carries the key bound under the default namespace as its external reference. */
   function register(): Promise<TxResult> {
     const { uncompressed } = keyed();
     return send(
       'CIS-8004',
       'register',
-      registerAgentParameter({ keyRegistry: registry.keyRegistry, publicKey: uncompressed }),
+      registerAgentParameter({
+        keyRegistry: registry.keyRegistry,
+        publicKey: uncompressed,
+        namespace: defaultNamespace,
+      }),
     );
   }
 
   /** Revokes the active agent that stands behind the key. Returns the revoked token. */
   async function revoke(
     reason = 'revoked by the operator',
-    namespace: string = LEGACY_NAMESPACE,
+    namespace: string = defaultNamespace,
   ): Promise<TxResult & { revokedToken: string }> {
     const current = await status(namespace);
     if (current.agent === null || current.agent.status !== 'Active')
@@ -250,8 +262,8 @@ export function createOps(config: OpsConfig) {
 
   /**
    * Points an agent at the key bound under `namespace` (CIS-8004.setExternalReference). It is sent from the agent's
-   * owner account. Without `tokenId` it acts on the agent that stands behind the key today under `from` (default: the
-   * legacy bare namespace), and refuses unless that agent is Active, owned by the sending account, and the key is
+   * owner account. Without `tokenId` it acts on the agent that stands behind the key today under `from` (required in
+   * that case), and refuses unless that agent is Active, owned by the sending account, and the key is
    * already Active under the target namespace for the same owner, so the move cannot orphan the agent or point it at a
    * key its owner does not hold.
    */
@@ -268,7 +280,11 @@ export function createOps(config: OpsConfig) {
       );
     let tokenId = options.tokenId;
     if (tokenId === undefined) {
-      const current = await status(options.from ?? LEGACY_NAMESPACE);
+      if (options.from === undefined)
+        throw new Error(
+          'name the agent with a token (--token) or the namespace it stands behind today (--from)',
+        );
+      const current = await status(options.from);
       if (
         current.agent === null ||
         current.agent.status !== 'Active' ||

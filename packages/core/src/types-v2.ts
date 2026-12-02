@@ -56,6 +56,51 @@ export type PayerV2 = { kind: 'evm-key'; publicKey: string; address: string };
 export interface PolicyV2 extends Policy {
   /** The namespaces accepted for this payment, most specific first. The effective list, never a default marker. */
   acceptNamespaces: string[];
+  /**
+   * The effective module policy. A receipt made by this version always writes it. It is absent only in a receipt made
+   * before module pinning existed, which had no module check at all.
+   */
+  modules?: 'refuse' | 'record';
+}
+
+export type NodeTransport = 'tls' | 'plaintext';
+export type NodeRole = 'primary' | 'failover' | 'crosscheck';
+
+/**
+ * One node that took part in a resolution. Informational: it says where the reads came from, and a replay does not use
+ * it for the verdict. It is inside the hashed body, so it cannot be changed without changing the receipt id.
+ */
+export interface ReceiptNode {
+  /** host:port, without a scheme. */
+  endpoint: string;
+  transport: NodeTransport;
+  role: NodeRole;
+  /** Only for the crosscheck role: whether this node reported the same block hash as the pinned one. */
+  agreed?: boolean;
+}
+
+/** A module reference that is not in the trusted set of its registry. */
+export interface UntrustedModule {
+  registry: 'keyRegistry' | 'agentRegistry';
+  moduleRef: string;
+}
+
+export interface ReceiptChainV2 extends ReceiptChain {
+  /** The nodes that served this resolution. Absent when the reader did not report them. */
+  nodes?: ReceiptNode[];
+  /** With policy.modules "record": the modules that were accepted although they are not in the trusted set. */
+  untrustedModules?: UntrustedModule[];
+}
+
+/** The detail of a chain_read_failed refusal caused by a cross-check, naming both nodes. */
+export interface CrossCheckDetail {
+  kind: 'crosscheck_disagreement';
+  /** The node that pinned the block, then the node that was asked to confirm it. */
+  endpoints: [string, string];
+  /** The block hash that was pinned. */
+  pinned: string;
+  /** What the second node reported for that hash: another hash, or null when it did not know the block or not as finalized. */
+  reported: string | null;
 }
 
 /** One key record, as named in a binding conflict. */
@@ -71,7 +116,10 @@ export interface BindingConflictDetail {
 }
 
 export type VerdictV2 =
-  Verdict | { decision: 'refuse'; reason: 'binding_conflict'; detail: BindingConflictDetail };
+  | Verdict
+  | { decision: 'refuse'; reason: 'binding_conflict'; detail: BindingConflictDetail }
+  | { decision: 'refuse'; reason: 'module_untrusted'; detail: UntrustedModule }
+  | { decision: 'refuse'; reason: 'chain_read_failed'; detail: CrossCheckDetail };
 
 export interface DecodedMatch {
   namespace: string;
@@ -117,7 +165,7 @@ export interface ReceiptBodyV2 {
   observedAtUnix: string;
   payment: ReceiptPaymentV2;
   payer: PayerV2 | null;
-  chain: ReceiptChain | null;
+  chain: ReceiptChainV2 | null;
   binding: BindingV2;
   reads: ReceiptReadV2[];
   decoded: DecodedV2 | null;

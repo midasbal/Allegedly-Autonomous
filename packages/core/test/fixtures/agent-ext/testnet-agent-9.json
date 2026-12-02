@@ -1,0 +1,171 @@
+{
+  "recorded": "RECORDED read only from the live Concordium testnet by scripts/record-agent-ext.ts. Do not edit by hand.",
+  "name": "testnet-agent-9",
+  "network": "testnet",
+  "registry": {
+    "keyRegistry": {
+      "index": "12801",
+      "subindex": "0"
+    },
+    "agentRegistry": {
+      "index": "12802",
+      "subindex": "0"
+    }
+  },
+  "token": "0900000000000000",
+  "block": {
+    "hash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+    "height": "51593296"
+  },
+  "indexer": {
+    "network": "testnet",
+    "token_id": 9,
+    "owner_account": "3qZhwAJxBsehm9cZt27sZk8PmNjrsxo9wqgfmhrWj2UtF7RxX1",
+    "agent_uri": "https://agentcards.site/3qZhwAJxBsehm9cZt27sZk8PmNjrsxo9wqgfmhrWj2UtF7RxX1/ba7696d904c9a3ad.json",
+    "metadata_hash_hex": "ba7696d904c9a3adf614f0cdaaf95599979237d0964171319b672036b22fc943",
+    "agent_wallet": "3qZhwAJxBsehm9cZt27sZk8PmNjrsxo9wqgfmhrWj2UtF7RxX1",
+    "status": "Active",
+    "registered_at": "2026-05-28T04:55:42.534+00:00",
+    "last_event_block": 43445046
+  },
+  "read": {
+    "id": "agentOf",
+    "contract": {
+      "index": "12802",
+      "subindex": "0"
+    },
+    "contractName": "CIS-8004",
+    "entrypoint": "agentOf",
+    "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+    "parameterHex": "080900000000000000",
+    "returnHex": "0108090000000000000075a996444ad1e3830185544188a250f9d7e5f21af0e4360d98cf032063374a07016000000068747470733a2f2f6167656e7463617264732e736974652f33715a6877414a78427365686d39635a743237735a6b38506d4e6a7273786f39777167666d6872576a3255744637527858312f626137363936643930346339613361642e6a736f6e01ba7696d904c9a3adf614f0cdaaf95599979237d0964171319b672036b22fc943000175a996444ad1e3830185544188a250f9d7e5f21af0e4360d98cf032063374a0700c636f06c9e010000000000000000"
+  },
+  "calls": [
+    {
+      "method": "finalizedBlock",
+      "args": null,
+      "result": {
+        "hash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+        "height": "51593296",
+        "slotTime": "2026-12-02T21:08:34.605Z",
+        "finalized": true
+      }
+    },
+    {
+      "method": "moduleRefAt",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c"
+      },
+      "result": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"
+    },
+    {
+      "method": "encodeParameter",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+        "json": "0900000000000000"
+      },
+      "result": "080900000000000000"
+    },
+    {
+      "method": "invoke",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "parameterHex": "080900000000000000",
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c"
+      },
+      "result": "0108090000000000000075a996444ad1e3830185544188a250f9d7e5f21af0e4360d98cf032063374a07016000000068747470733a2f2f6167656e7463617264732e736974652f33715a6877414a78427365686d39635a743237735a6b38506d4e6a7273786f39777167666d6872576a3255744637527858312f626137363936643930346339613361642e6a736f6e01ba7696d904c9a3adf614f0cdaaf95599979237d0964171319b672036b22fc943000175a996444ad1e3830185544188a250f9d7e5f21af0e4360d98cf032063374a0700c636f06c9e010000000000000000"
+    },
+    {
+      "method": "decodeReturn",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "a51f816a59e87c3d81a6fd116a54639aebf3f3fc13183f023cfac2d3f0d3de3c",
+        "returnHex": "0108090000000000000075a996444ad1e3830185544188a250f9d7e5f21af0e4360d98cf032063374a07016000000068747470733a2f2f6167656e7463617264732e736974652f33715a6877414a78427365686d39635a743237735a6b38506d4e6a7273786f39777167666d6872576a3255744637527858312f626137363936643930346339613361642e6a736f6e01ba7696d904c9a3adf614f0cdaaf95599979237d0964171319b672036b22fc943000175a996444ad1e3830185544188a250f9d7e5f21af0e4360d98cf032063374a0700c636f06c9e010000000000000000"
+      },
+      "result": {
+        "Some": [
+          {
+            "agent_uri": {
+              "Some": [
+                "https://agentcards.site/3qZhwAJxBsehm9cZt27sZk8PmNjrsxo9wqgfmhrWj2UtF7RxX1/ba7696d904c9a3ad.json"
+              ]
+            },
+            "agent_wallet": {
+              "Some": [
+                "3qZhwAJxBsehm9cZt27sZk8PmNjrsxo9wqgfmhrWj2UtF7RxX1"
+              ]
+            },
+            "external_reference": {
+              "None": []
+            },
+            "metadata_hash": {
+              "Some": [
+                [
+                  "186",
+                  "118",
+                  "150",
+                  "217",
+                  "4",
+                  "201",
+                  "163",
+                  "173",
+                  "246",
+                  "20",
+                  "240",
+                  "205",
+                  "170",
+                  "249",
+                  "85",
+                  "153",
+                  "151",
+                  "146",
+                  "55",
+                  "208",
+                  "150",
+                  "65",
+                  "113",
+                  "49",
+                  "155",
+                  "103",
+                  "32",
+                  "54",
+                  "178",
+                  "47",
+                  "201",
+                  "67"
+                ]
+              ]
+            },
+            "on_chain_metadata": [],
+            "owner_account": "3qZhwAJxBsehm9cZt27sZk8PmNjrsxo9wqgfmhrWj2UtF7RxX1",
+            "registered_at": "2026-05-28T04:55:42.534+00:00",
+            "revocation_reason": {
+              "None": []
+            },
+            "revoked_at": {
+              "None": []
+            },
+            "status": {
+              "Active": []
+            },
+            "token_id": "0900000000000000"
+          }
+        ]
+      }
+    }
+  ]
+}

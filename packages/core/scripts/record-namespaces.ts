@@ -13,8 +13,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
-  GrpcWebChainReader,
   finalizeReceiptV2,
+  readerFromEnv,
   replay,
   resolveV2,
   type Hex,
@@ -76,9 +76,53 @@ const signature = await account.signTypedData({
 });
 const paymentPayload = { x402Version: 2, accepted: requirements, payload: { authorization, signature } };
 
-const reader = new RecordingChainReader(new GrpcWebChainReader());
-const resolution = await resolveV2({ paymentPayload, requirements, reader, nowUnix });
+// The reader the environment describes (AA_CONCORDIUM_ENDPOINTS, AA_ALLOW_PLAINTEXT, AA_CROSSCHECK), so a failover or a
+// cross-check can be recorded with real nodes. The recording wrapper keeps the nodes the reader reports.
+const reader = new RecordingChainReader(readerFromEnv(process.env));
+// AA_BLOCK pins an earlier finalized block instead of the latest one, to record a state the chain has since left.
+const pinnedHash = process.env['AA_BLOCK'];
+const pinned = pinnedHash === undefined || pinnedHash === '' ? undefined : await reader.blockInfo(pinnedHash);
+const resolution = await resolveV2({
+  paymentPayload,
+  requirements,
+  reader,
+  nowUnix,
+  ...(pinned ? { block: pinned } : {}),
+});
 const body = resolution.body;
+
+// AA_EXTRA_READ=getAgentWallet also reads one reserved entrypoint for the selected agent, at the same block, so a
+// vector can carry a real read whose id a verifier of this version does not replay.
+const extraReads: unknown[] = [];
+if (process.env['AA_EXTRA_READ'] === 'getAgentWallet' && body.decoded?.selected && body.chain) {
+  const contract = body.chain.agentRegistry;
+  const blockHash = body.chain.block.hash;
+  const moduleRef = await reader.moduleRefAt(contract, blockHash);
+  const parameterHex = await reader.encodeParameter({
+    moduleRef,
+    contractName: 'CIS-8004',
+    entrypoint: 'getAgentWallet',
+    blockHash,
+    json: body.decoded.selected.tokenId,
+  });
+  const returnHex = await reader.invoke({
+    contract,
+    contractName: 'CIS-8004',
+    entrypoint: 'getAgentWallet',
+    parameterHex,
+    blockHash,
+  });
+  extraReads.push({
+    kind: 'contract',
+    id: 'getAgentWallet',
+    contract,
+    contractName: 'CIS-8004',
+    entrypoint: 'getAgentWallet',
+    moduleRef,
+    parameterHex,
+    returnHex,
+  });
+}
 
 // Replay the receipt through the same recording reader, so the calls replay needs (genesis, block info) are recorded too.
 const replayed = await replay(await finalizeReceiptV2(body, {}), { reader, recorderAccountability: false });
@@ -103,6 +147,10 @@ writeFileSync(
       paymentPayload,
       policy: body.policy,
       payerAddress: account.address,
+      block: body.chain === null ? null : { hash: body.chain.block.hash, height: body.chain.block.height },
+      // the exact body this live resolution made, including which nodes served it, so a vector can carry it unchanged
+      body,
+      extraReads,
       calls: reader.calls,
     },
     null,

@@ -4,7 +4,7 @@ import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { hashMessage, recoverPublicKey } from 'viem';
 import {
-  GrpcWebChainReader,
+  DEFAULT_POLICY,
   TESTNET_REGISTRY,
   bytesToHex,
   compressPublicKey,
@@ -13,6 +13,7 @@ import {
   hexToBytes,
   readAgentByExternalReferenceExt,
   readOwnerOfKey,
+  readerFromEnv,
   warmRegistryReads,
   type ChainReader,
   type Recorder,
@@ -21,16 +22,8 @@ import { AccountabilityGate, FilePinBook, FileReceiptStore, loadRecorder } from 
 import { NETWORK, readSellerConfig } from './config.js';
 import { readTokenFile } from './key-file.js';
 import { jsonLogger, type Logger } from './log.js';
+import { moduleSettings } from './module-settings.js';
 import { createSeller } from './seller.js';
-
-function readerFromEnv(env: Record<string, string | undefined>): ChainReader {
-  const baseUrl = env['AA_CONCORDIUM_GRPC_URL'];
-  const port = env['AA_CONCORDIUM_GRPC_PORT'];
-  return new GrpcWebChainReader({
-    ...(baseUrl ? { baseUrl } : {}),
-    ...(port ? { port: Number(port) } : {}),
-  });
-}
 
 /** Warns at startup if the recorder key is not an accountable agent, since receipts signed by it would replay with a warning. */
 async function checkRecorder(recorder: Recorder, reader: ChainReader, log: Logger): Promise<void> {
@@ -71,6 +64,7 @@ const facilitatorToken = config.facilitatorAuthFile
   : undefined;
 const recorder = await loadRecorder(process.env);
 const reader = readerFromEnv(process.env);
+const moduleConfig = await moduleSettings(process.env);
 const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
 const pins = config.tofu === 'off' ? undefined : await FilePinBook.open(join(config.dataDir, 'pins.json'));
 
@@ -78,6 +72,8 @@ const gate = new AccountabilityGate({
   reader,
   recorder,
   store,
+  policy: { ...DEFAULT_POLICY, modules: moduleConfig.modules },
+  ...(moduleConfig.trustedModules ? { trustedModules: moduleConfig.trustedModules } : {}),
   ...(pins
     ? {
         tofu: {
@@ -122,6 +118,10 @@ const server = serve(
       tofu: config.tofu,
       facilitator: config.facilitator,
       facilitatorUrl: config.facilitatorUrl,
+      nodes: reader.endpoints.map((n) => `${n.transport}://${n.endpoint}`).join(','),
+      crossCheck: process.env['AA_CROSSCHECK'] === '1' || process.env['AA_CROSSCHECK'] === 'true',
+      modules: moduleConfig.modules,
+      trustedModulesFile: moduleConfig.trustedModules !== undefined,
       skippedReceiptLines: store.skippedOnOpen,
     });
   },

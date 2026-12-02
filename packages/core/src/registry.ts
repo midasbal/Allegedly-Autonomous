@@ -241,15 +241,30 @@ export function parseAgentRecordExt(decoded: unknown): AgentRecordExt | null {
   const hashOption = unwrapOption(inner['metadata_hash']);
   let metadataHash: string | null = null;
   if (hashOption !== null) {
-    if (
-      !Array.isArray(hashOption) ||
-      hashOption.length !== 32 ||
-      !hashOption.every((b) => typeof b === 'number' && Number.isInteger(b) && b >= 0 && b <= 255)
-    )
-      throw unexpected('field metadata_hash');
-    metadataHash = (hashOption as number[]).map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (!Array.isArray(hashOption) || hashOption.length !== 32) throw unexpected('field metadata_hash');
+    const bytes = hashOption.map(byteOf);
+    if (bytes.some((b) => b === null)) throw unexpected('field metadata_hash');
+    metadataHash = (bytes as number[]).map((b) => b.toString(16).padStart(2, '0')).join('');
   }
   return { ...base, agentUri: uri, metadataHash };
+}
+
+/**
+ * One byte of a decoded byte array, or null when the value is not a whole number from 0 to 255. The SDK decodes the
+ * bytes of a [u8; N] as BigInts (observed on testnet agents on 2026-12-03). A recorded fixture holds the same value as a
+ * decimal string, because JSON has no BigInt, and a plain number is accepted too. Anything else is not a byte.
+ */
+function byteOf(value: unknown): number | null {
+  let n: number;
+  if (typeof value === 'bigint') {
+    if (value < 0n || value > 255n) return null;
+    n = Number(value);
+  } else if (typeof value === 'number') {
+    n = value;
+  } else if (typeof value === 'string' && /^(0|[1-9][0-9]{0,2})$/.test(value)) {
+    n = Number(value);
+  } else return null;
+  return Number.isInteger(n) && n >= 0 && n <= 255 ? n : null;
 }
 
 export async function readAgentByExternalReferenceExt(
@@ -263,6 +278,17 @@ export async function readAgentByExternalReferenceExt(
     publicKey,
     ...(namespace !== undefined ? { namespace } : {}),
   });
+  return { read, record: parseAgentRecordExt(decoded) };
+}
+
+/** agentOf, with the card URI and the on-chain card hash. */
+export async function readAgentOfExt(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  token: string,
+  blockHash: string,
+): Promise<ReadResult<AgentRecordExt>> {
+  const { read, decoded } = await readAt(reader, registry, 'agentOf', blockHash, { token });
   return { read, record: parseAgentRecordExt(decoded) };
 }
 

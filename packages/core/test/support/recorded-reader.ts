@@ -2,7 +2,14 @@
 // Nothing here is product code. Fixtures built with RecordingChainReader are RECORDED from the live
 // Concordium testnet; RecordedChainReader only plays them back.
 import { ChainReadError } from '../../src/chain/pacer.js';
-import type { BlockInfo, ChainReader, DecodeArgs, EncodeArgs, InvokeArgs } from '../../src/chain/reader.js';
+import type {
+  BlockInfo,
+  ChainReader,
+  DecodeArgs,
+  EncodeArgs,
+  InvokeArgs,
+  ReaderSession,
+} from '../../src/chain/reader.js';
 import type { ContractId } from '../../src/types.js';
 
 export interface RecordedCall {
@@ -24,8 +31,25 @@ const keyOf = (method: string, args: unknown): string => `${method}:${encode(arg
 
 /** Wraps a real reader and records every call and its result. */
 export class RecordingChainReader implements ChainReader {
-  readonly calls: RecordedCall[] = [];
-  constructor(private readonly inner: ChainReader) {}
+  readonly calls: RecordedCall[];
+  /** Present when the wrapped reader has sessions, so a multi-node reader still reports its nodes while recorded. */
+  session?: () => ReaderSession;
+  constructor(
+    private readonly inner: ChainReader,
+    calls: RecordedCall[] = [],
+  ) {
+    this.calls = calls;
+    const innerSession = inner.session?.bind(inner);
+    if (innerSession !== undefined) {
+      this.session = () => {
+        const s = innerSession();
+        return Object.assign(new RecordingChainReader(s, this.calls), {
+          confirmBlock: (block: BlockInfo) => s.confirmBlock(block),
+          nodes: () => s.nodes(),
+        }) as ReaderSession;
+      };
+    }
+  }
 
   private async record<T>(method: RecordedCall['method'], args: unknown, fn: () => Promise<T>): Promise<T> {
     const result = await fn();

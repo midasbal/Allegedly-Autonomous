@@ -7,22 +7,28 @@ import {
   parsePolicy,
   parsePolicyV2,
   parseRequirements,
+  parseTrustedModules,
   recorderFromAccount,
   resolve,
   resolveV2,
   type Hex,
   type Policy,
+  type TrustedModules,
   type Recorder,
+  type VerdictV2,
   type X402Requirements,
 } from '@allegedly-autonomous/core';
 import { EXIT, LIMITS, UsageError, readJson, readLimited, type Command } from '../command.js';
 import type { CliContext } from '../context.js';
 
-const USAGE = `allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>] [--receipt-version 1|2]
+const USAGE = `allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>] [--trusted-modules <file>] [--receipt-version 2|1]
 
 Resolves the accountable Concordium agent behind an x402 EVM payment and prints a receipt.
---receipt-version 2 (a draft) reads every namespace of the policy's acceptNamespaces (default: eip155:<chain id> and
-the legacy eip155) and makes a receipt v2. The default is still version 1, which reads the legacy eip155 only.
+The receipt is version 2 (a draft) unless --receipt-version 1 is given. Version 2 reads every namespace of the policy's
+acceptNamespaces (default: eip155:<chain id> and the legacy eip155), checks that each registry runs a trusted module
+(policy.modules: "refuse" by default, or "record"), and records which node answered. --trusted-modules <file> replaces
+the built-in trusted set (see allegedly modules --help). Version 1 is the frozen legacy format: it reads the legacy
+eip155 only and has no module check, and the output says so.
 payment.json is the decoded x402 PaymentPayload, or the base64 PAYMENT-SIGNATURE header text.
 If AA_RECORDER_KEY_FILE names a key file, the receipt is signed by that recorder key.
 Exit code 0 means accepted, 1 means refused, 2 means bad usage.`;
@@ -65,6 +71,21 @@ async function loadRecorder(ctx: CliContext): Promise<Recorder | undefined> {
   }
 }
 
+/** The detail of a v2 verdict in words, with a leading space, or nothing. */
+function describeDetail(verdict: VerdictV2): string {
+  if (!('detail' in verdict)) return '';
+  const d = verdict.detail;
+  if (typeof d === 'string') return ` (${d})`;
+  if (verdict.reason === 'binding_conflict' && 'records' in d)
+    return ` (${d.records.map((r) => `${r.namespace}: ${r.owner} ${r.status}`).join('; ')})`;
+  if (verdict.reason === 'module_untrusted' && 'moduleRef' in d)
+    return ` (the ${d.registry} runs module ${d.moduleRef}, which is not in the trusted set)`;
+  if ('kind' in d)
+    return ` (${d.endpoints[0]} pinned ${d.pinned.slice(0, 12)}, ${d.endpoints[1]} reported ${d.reported?.slice(0, 12) ?? 'nothing for it'})`;
+  if ('field' in d) return ` (${d.field}: expected ${d.expected}, got ${d.got})`;
+  return '';
+}
+
 function asUsageError(error: unknown): UsageError {
   return error instanceof UsageError
     ? error
@@ -88,6 +109,7 @@ export const resolveCommand: Command = {
           'prior-token': { type: 'string' },
           now: { type: 'string' },
           'receipt-version': { type: 'string' },
+          'trusted-modules': { type: 'string' },
           help: { type: 'boolean' },
         },
       });
@@ -108,9 +130,11 @@ export const resolveCommand: Command = {
     if (values.now !== undefined && !/^[0-9]{1,15}$/.test(values.now)) {
       throw new UsageError('--now must be unix seconds (up to 15 digits)');
     }
-    const receiptVersion = values['receipt-version'] ?? '1';
+    const receiptVersion = values['receipt-version'] ?? '2';
     if (receiptVersion !== '1' && receiptVersion !== '2')
       throw new UsageError('--receipt-version must be 1 or 2');
+    if (receiptVersion === '1' && values['trusted-modules'] !== undefined)
+      throw new UsageError('--trusted-modules applies to receipt version 2 only');
 
     const paymentPayload = decodePaymentText(
       await readLimited(ctx, paymentPath, 'the payment', LIMITS.inputBytes),
@@ -133,11 +157,22 @@ export const resolveCommand: Command = {
     const recorder = await loadRecorder(ctx);
 
     if (receiptVersion === '2') {
+      let trustedModules: TrustedModules | undefined;
+      if (values['trusted-modules'] !== undefined) {
+        try {
+          trustedModules = parseTrustedModules(
+            await readJson(ctx, values['trusted-modules'], 'the trusted modules', LIMITS.inputBytes),
+          );
+        } catch (error) {
+          throw asUsageError(error);
+        }
+      }
       const resolutionV2 = await resolveV2({
         paymentPayload,
         requirements,
         policy,
         reader: ctx.makeReader(ctx.env),
+        ...(trustedModules ? { trustedModules } : {}),
         ...(recorder ? { recorder: { address: recorder.address } } : {}),
         ...(values['prior-token'] !== undefined ? { priorToken: values['prior-token'] } : {}),
         ...(values.now !== undefined ? { nowUnix: Number(values.now) } : {}),
@@ -148,8 +183,9 @@ export const resolveCommand: Command = {
       else ctx.stdout(textV2);
       const verdict = resolutionV2.verdict;
       const matched = resolutionV2.body.binding.matched;
+      const nodes = resolutionV2.body.chain?.nodes;
       ctx.stderr(
-        `${verdict.decision}: ${verdict.reason}${matched !== null ? ` (matched ${matched})` : ''}\nreceipt id ${receiptV2.id}, version 2${recorder ? `, signed by ${recorder.address}` : ', unsigned'}\n`,
+        `${verdict.decision}: ${verdict.reason}${describeDetail(verdict)}${matched !== null ? ` (matched ${matched})` : ''}\nreceipt id ${receiptV2.id}, version 2${recorder ? `, signed by ${recorder.address}` : ', unsigned'}${nodes && nodes.length > 0 ? `, read from ${nodes.map((n) => `${n.endpoint} (${n.role})`).join(', ')}` : ''}\n`,
       );
       return verdict.decision === 'accept' ? EXIT.ok : EXIT.refused;
     }
@@ -178,7 +214,7 @@ export const resolveCommand: Command = {
       ? ` at finalized block ${resolution.body.chain.block.hash.slice(0, 12)}`
       : '';
     ctx.stderr(
-      `${v.decision}: ${v.reason}${detail}${block}\nreceipt id ${receipt.id}${recorder ? `, signed by ${recorder.address}` : ', unsigned'}\n`,
+      `${v.decision}: ${v.reason}${detail}${block}\nreceipt id ${receipt.id}, version 1 (legacy, chosen with --receipt-version 1; it reads the legacy eip155 only and has no module check)${recorder ? `, signed by ${recorder.address}` : ', unsigned'}\n`,
     );
     return v.decision === 'accept' ? EXIT.ok : EXIT.refused;
   },

@@ -2,6 +2,7 @@ import { canonicalJson } from './canonical-json.js';
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
+import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
 import { evaluatePayment } from './payment.js';
 import { policyHash } from './policy.js';
 import { receiptId, recoverRecorderPublicKey, verifyRecorderSignature } from './receipt.js';
@@ -18,7 +19,7 @@ import {
   readOwnerOfKey,
   type ReadId,
 } from './registry.js';
-import type { ReceiptPayment, RegistryAddresses, X402Requirements } from './types.js';
+import type { ContractId, ReceiptPayment, RegistryAddresses, X402Requirements } from './types.js';
 import { REPLAYABLE_READ_IDS, type ReceiptBodyV2, type ReceiptReadV2, type ReceiptV2 } from './types-v2.js';
 
 type Add = (name: string, result: ReplayCheck['result'], detail: string) => void;
@@ -168,7 +169,7 @@ export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptio
         ? 'the receipt reads the registry contracts this verifier trusts'
         : 'the receipt reads registry contracts this verifier does not trust, so its verdict only holds for those contracts',
     );
-    await replayChainV2(body, evaluation.recovered?.publicKey, options.reader, add);
+    await replayChainV2(body, evaluation.recovered?.publicKey, options.reader, add, options.trustedModules);
   }
 
   // 4. the recorder
@@ -260,6 +261,7 @@ async function replayChainV2(
   publicKey: string | undefined,
   reader: ChainReader,
   add: Add,
+  trustedOverride?: TrustedModules,
 ): Promise<void> {
   const chain = body.chain!;
   const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
@@ -287,6 +289,70 @@ async function replayChainV2(
         : `finalized=${info.finalized} height=${info.height} slotTime=${info.slotTime}`,
     };
   });
+
+  // Where the reads came from is informational. It is in the hashed body but it is not an input to the verdict.
+  if (chain.nodes !== undefined) {
+    add(
+      'chain.nodes',
+      'skip',
+      `informational, not used for the verdict: ${chain.nodes
+        .map(
+          (n) =>
+            `${n.role} ${n.endpoint} (${n.transport})${n.agreed === undefined ? '' : n.agreed ? ', agreed' : ', disagreed'}`,
+        )
+        .join('; ')}`,
+    );
+  }
+
+  // The modules the registries ran. A module outside this verifier's trusted set is a warning: replay still checks
+  // every read byte for byte, so the data is right, but the code that produced it is not one this verifier has reviewed.
+  const trusted: TrustedModules = trustedOverride ??
+    networkByGenesis(chain.genesisHash)?.trustedModules ?? { keyRegistry: [], agentRegistry: [] };
+  const roleOf = (contract: ContractId): RegistryRole | undefined =>
+    same(contract, registry.keyRegistry)
+      ? 'keyRegistry'
+      : same(contract, registry.agentRegistry)
+        ? 'agentRegistry'
+        : undefined;
+  const seen = new Map<string, { role: RegistryRole; moduleRef: string }>();
+  for (const read of body.reads) {
+    const role = roleOf(read.contract);
+    if (role !== undefined) seen.set(`${role}:${read.moduleRef}`, { role, moduleRef: read.moduleRef });
+  }
+  if (body.verdict.reason === 'module_untrusted') {
+    const claimed = body.verdict.detail;
+    seen.set(`${claimed.registry}:${claimed.moduleRef}`, {
+      role: claimed.registry,
+      moduleRef: claimed.moduleRef,
+    });
+    await attempt('module.ref', async () => {
+      const moduleRef = await reader.moduleRefAt(registry[claimed.registry], chain.block.hash);
+      return {
+        ok: moduleRef === claimed.moduleRef,
+        detail:
+          moduleRef === claimed.moduleRef
+            ? `the ${claimed.registry} ran module ${moduleRef} at the pinned block, as the refusal says`
+            : `the ${claimed.registry} ran module ${moduleRef}, not the ${claimed.moduleRef} the refusal names`,
+      };
+    });
+  }
+  const outside = [...seen.values()].filter((m) => !isTrustedModule(trusted, m.role, m.moduleRef));
+  add(
+    'modules.trusted',
+    outside.length === 0 ? 'pass' : 'warn',
+    outside.length === 0
+      ? "every module the receipt reads is in this verifier's trusted set"
+      : `not in this verifier's trusted set: ${outside.map((m) => `${m.role} ${m.moduleRef}`).join('; ')}. The reads were still checked byte for byte`,
+  );
+  if (body.verdict.reason === 'module_untrusted') {
+    add('reads.coverage', 'skip', 'no registry was read: the gate refused the module before any read');
+    add(
+      'verdict.reevaluated',
+      'skip',
+      "the refusal depends on the gate's trusted module set, which a receipt does not record; modules.trusted shows this verifier's own view",
+    );
+    return;
+  }
 
   const label = (read: ReceiptReadV2): string =>
     `read.${read.id}${read.namespace !== undefined ? `[${read.namespace}]` : ''}`;
