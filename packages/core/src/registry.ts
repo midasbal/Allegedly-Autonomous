@@ -40,20 +40,24 @@ export type ReadId = ReceiptRead['id'];
 // ---------------------------------------------------------------------------------------------
 // Parameters (the JSON form the module schema encodes)
 
-const keyJson = (compressedKeyHex: string) => ({
+const keyJson = (compressedKeyHex: string, namespace: string = BINDING_NAMESPACE) => ({
   key_type: BINDING_KEY_TYPE,
-  namespace: BINDING_NAMESPACE,
+  namespace,
   public_key: [...hexToBytes(compressedKeyHex)],
 });
 
+/**
+ * The JSON parameter of a registry read. `namespace` is the one the key is looked up under (default: the legacy bare
+ * `eip155`, which receipt v1 always used).
+ */
 export function expectedParameterJson(
   id: ReadId,
-  args: { registry: RegistryAddresses; publicKey?: string; token?: string },
+  args: { registry: RegistryAddresses; publicKey?: string; token?: string; namespace?: string },
 ): unknown {
   switch (id) {
     case 'ownerOfKey':
       if (args.publicKey === undefined) throw new Error('publicKey is required');
-      return { external_key: keyJson(args.publicKey) };
+      return { external_key: keyJson(args.publicKey, args.namespace) };
     case 'agentByExternalReference':
       if (args.publicKey === undefined) throw new Error('publicKey is required');
       return {
@@ -61,7 +65,7 @@ export function expectedParameterJson(
           index: Number(args.registry.keyRegistry.index),
           subindex: Number(args.registry.keyRegistry.subindex),
         },
-        kind: { Cis8: [keyJson(args.publicKey)] },
+        kind: { Cis8: [keyJson(args.publicKey, args.namespace)] },
       };
     case 'agentOf':
       if (args.token === undefined) throw new Error('token is required');
@@ -152,7 +156,7 @@ async function readAt(
   registry: RegistryAddresses,
   id: ReadId,
   blockHash: string,
-  args: { publicKey?: string; token?: string },
+  args: { publicKey?: string; token?: string; namespace?: string },
 ): Promise<{ read: ReceiptRead; decoded: unknown }> {
   const target = READ_TARGETS[id];
   const contract: ContractId = registry[target.which];
@@ -197,8 +201,12 @@ export async function readOwnerOfKey(
   registry: RegistryAddresses,
   publicKey: string,
   blockHash: string,
+  namespace?: string,
 ): Promise<ReadResult<KeyRecord>> {
-  const { read, decoded } = await readAt(reader, registry, 'ownerOfKey', blockHash, { publicKey });
+  const { read, decoded } = await readAt(reader, registry, 'ownerOfKey', blockHash, {
+    publicKey,
+    ...(namespace !== undefined ? { namespace } : {}),
+  });
   return { read, record: parseKeyRecord(decoded) };
 }
 
@@ -207,11 +215,55 @@ export async function readAgentByExternalReference(
   registry: RegistryAddresses,
   publicKey: string,
   blockHash: string,
+  namespace?: string,
 ): Promise<ReadResult<AgentRecord>> {
   const { read, decoded } = await readAt(reader, registry, 'agentByExternalReference', blockHash, {
     publicKey,
+    ...(namespace !== undefined ? { namespace } : {}),
   });
   return { read, record: parseAgentRecord(decoded) };
+}
+
+/** An agent record with the card URI and the on-chain card hash, which receipt v2 records. */
+export interface AgentRecordExt extends AgentRecord {
+  agentUri: string | null;
+  /** Lowercase hex of the 32-byte hash, or null. */
+  metadataHash: string | null;
+}
+
+/** parseAgentRecord plus agent_uri and metadata_hash. Any unexpected shape fails closed, like the v1 parser. */
+export function parseAgentRecordExt(decoded: unknown): AgentRecordExt | null {
+  const base = parseAgentRecord(decoded);
+  if (base === null) return null;
+  const inner = unwrapOption(decoded);
+  if (!isRecord(inner)) throw unexpected('agent record');
+  const uri = optionalString(inner, 'agent_uri');
+  const hashOption = unwrapOption(inner['metadata_hash']);
+  let metadataHash: string | null = null;
+  if (hashOption !== null) {
+    if (
+      !Array.isArray(hashOption) ||
+      hashOption.length !== 32 ||
+      !hashOption.every((b) => typeof b === 'number' && Number.isInteger(b) && b >= 0 && b <= 255)
+    )
+      throw unexpected('field metadata_hash');
+    metadataHash = (hashOption as number[]).map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return { ...base, agentUri: uri, metadataHash };
+}
+
+export async function readAgentByExternalReferenceExt(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  publicKey: string,
+  blockHash: string,
+  namespace?: string,
+): Promise<ReadResult<AgentRecordExt>> {
+  const { read, decoded } = await readAt(reader, registry, 'agentByExternalReference', blockHash, {
+    publicKey,
+    ...(namespace !== undefined ? { namespace } : {}),
+  });
+  return { read, record: parseAgentRecordExt(decoded) };
 }
 
 export async function readAgentOf(

@@ -1,0 +1,796 @@
+{
+  "description": "Test vectors for binding proof v2 (spec/binding-proof-v2.schema.json). They are every vector of binding-proof-v1.vectors.json, unchanged, followed by the cases that concern the CAIP-2 namespace. For each vector, a checker recomputes from proof.request and proof.publicKey the canonical bytes, their sha256, the key the signature recovers to and the address, and compares them with the declared fields. The checks are named format, canonical, sha256, signature and address; expectFailing lists exactly the checks that must fail (an empty list means the proof is valid). Network and registry trust are not part of the vectors: a checker applies its own. A vector marked schemaCannotExpress is refused by a checker but not by the JSON Schema alone, because the schema cannot state a numeric limit on a decimal string. The signed vectors use the public test keys 0x01 repeated and 0x02 repeated, which hold nothing.",
+  "checks": [
+    "format",
+    "canonical",
+    "sha256",
+    "signature",
+    "address"
+  ],
+  "signedMessage": "EIP-191 personal_sign (prefix \"\\x19Ethereum Signed Message:\\n\" and the decimal length) over the canonical bytes",
+  "vectors": [
+    {
+      "name": "valid-key-0x01",
+      "note": "Signed with the public test key 0x01 repeated.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "valid-accepted-by-testnet-in-m0c",
+      "note": "A proof the Concordium testnet CIS-8 key registry accepted (M0c), converted to the v1 file format. The signature and the canonical bytes are the ones the registry verified.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "accepted by the testnet registry in M0c",
+          "createdAt": "2026-12-01T21:32:35Z"
+        },
+        "publicKey": "04dda79df55fb9043ec41da66be105c0513e763b2cb654ac070c764cbceebd8146b4ee67318ef1986870bbec7b70b6509180ca4633c0ba414044ce652220145f60",
+        "address": "0xcF0e8342f14eF2B5263fb989786A6F3566cB762c",
+        "signature": "0x8bfb3b4ef3f2b05876b5f2e6caf937e91a3be9669eaa2ee1b999b654454bfacf79bc31b1aab88f48891c03f77a0beb87fd0f9c415d7a8a7e997311d51419bde31b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d707265737365644100000004dda79df55fb9043ec41da66be105c0513e763b2cb654ac070c764cbceebd8146b4ee67318ef1986870bbec7b70b6509180ca4633c0ba414044ce652220145f6016000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "0dc09c4894c35163c592d459922142786e117a6378f53d807598f28c69bb49ce"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "valid-registry-index-above-2-pow-32",
+      "note": "Checks that the contract index and subindex are written as 64-bit little-endian integers.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "4294967296",
+            "subindex": "1"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, registry index above 2^32",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "044d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d07662a3eada2d0fe208b6d257ceb0f064284662e857f57b66b54c198bd310ded36d0",
+        "address": "0x5050A4F4b3f9338C3472dcC01A87C76A144b3c9c",
+        "signature": "0xae2c580cc82b44808112b9600c4ba72dd9a29026ab821c47b3a672e003abd53f5b8bac03213cedcbb42f10bd0fe121416fa7168e086ec9a0f40abee054c8d6f71b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616c69752406cc939fc90ca6a73b57cee109963547f942006d219144924f8485fb0d000000000100000001000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000044d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d07662a3eada2d0fe208b6d257ceb0f064284662e857f57b66b54c198bd310ded36d016000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "11676f9476320fc6217da48990696e70ad8d0d8cc1324a47d110fc8313a70fba"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "label-changed-is-still-valid",
+      "note": "The label and createdAt are not signed, so changing them changes no check. A checker must never rely on them.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "a different label",
+          "createdAt": "2030-01-01T00:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "tampered-account",
+      "note": "The account in the request was changed after signing.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "3kBx2h5Y2veb4hZgAJWPrr8RyQESKm5TjzF3ti1QQ4VSYLwK1G",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "canonical",
+        "sha256",
+        "signature"
+      ]
+    },
+    {
+      "name": "tampered-genesis-hash",
+      "note": "The genesis hash was changed after signing, as if to use the proof on another chain.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221322d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "canonical",
+        "sha256",
+        "signature"
+      ]
+    },
+    {
+      "name": "tampered-registry-subindex",
+      "note": "The registry was changed after signing.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "1"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "canonical",
+        "sha256",
+        "signature"
+      ]
+    },
+    {
+      "name": "tampered-public-key",
+      "note": "The public key was replaced by another valid key; the address still says the first.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "044d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d07662a3eada2d0fe208b6d257ceb0f064284662e857f57b66b54c198bd310ded36d0",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "canonical",
+        "sha256",
+        "signature",
+        "address"
+      ]
+    },
+    {
+      "name": "tampered-signature",
+      "note": "One bit of r was flipped.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb7cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "signature"
+      ]
+    },
+    {
+      "name": "tampered-address",
+      "note": "The address does not belong to the public key.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x5050A4F4b3f9338C3472dcC01A87C76A144b3c9c",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "address"
+      ]
+    },
+    {
+      "name": "tampered-canonical-hex",
+      "note": "The declared canonical bytes differ from what the fields give. The declared sha256 is the one of the genuine bytes.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2cecc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "canonical"
+      ]
+    },
+    {
+      "name": "tampered-sha256",
+      "note": "The declared sha256 differs from the sha256 of the canonical bytes.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8425eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "sha256"
+      ]
+    },
+    {
+      "name": "format-extra-field",
+      "note": "A field the format does not have. A proof is refused as a whole.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d",
+        "message": "0xabababababababab"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-signature-v-byte",
+      "note": "The recovery byte must be 27 or 28 (1b or 1c).",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb00",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-label-with-control-character",
+      "note": "A label may not hold control or invisible formatting characters.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "evil\u001b[2Jlabel",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-index-above-2-pow-64",
+      "note": "A registry index of 2^64 or more would wrap to a small number in a 64-bit field.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "18446744073709551616",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "format"
+      ],
+      "schemaCannotExpress": true
+    },
+    {
+      "name": "valid-caip2-base-sepolia",
+      "note": "The namespace new bindings use for Base Sepolia: eip155:84532. Same key and account as valid-legacy-namespace-in-v2-file, different signed bytes.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:84532",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "valid-caip2-largest-chain-id",
+      "note": "A chain id of 20 digits, the longest the pattern allows.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:18446744073709551615",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, largest 64-bit chain id",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0xc0f30bdfdd366e94a81ed3f0adb913014c3c7af0b7d2eb775c7ba5327bdee93e6698e9cb7f533f3e809bb2a6ed6a04f03e171fe3f010251db52977b486288fc71b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7961b0000006569703135353a31383434363734343037333730393535313631351b0000006569703135353a313834343637343430373337303935353136313516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "754a1d6c99b621a301125ba0686ca2447a9d9d17c61742f56f050fe169989c1e"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "valid-legacy-namespace-in-v2-file",
+      "note": "The bare eip155 in a version 2 file is valid (legacy). The canonical bytes equal those of the same request in a version 1 file.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, legacy namespace in a v2 file",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "valid-legacy-namespace-in-v1-file",
+      "note": "A version 1 file, written by this version of the software: valid under the v2 rules.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, legacy namespace in a v1 file",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": []
+    },
+    {
+      "name": "tampered-namespace-caip2-to-other-chain",
+      "note": "The namespace was changed from eip155:84532 to eip155:1 after signing, as if to use the proof for another chain.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:1",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "canonical",
+        "sha256",
+        "signature"
+      ]
+    },
+    {
+      "name": "tampered-namespace-caip2-to-legacy",
+      "note": "The namespace was changed from eip155:84532 to the bare eip155 after signing.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "canonical",
+        "sha256",
+        "signature"
+      ]
+    },
+    {
+      "name": "format-caip2-namespace-in-a-v1-file",
+      "note": "A version 1 file may only name the bare eip155.",
+      "proof": {
+        "v": 1,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:84532",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-namespace-other-family",
+      "note": "Only the eip155 family is accepted.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "solana:mainnet",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-namespace-leading-zero",
+      "note": "A chain id is a decimal number without leading zeros.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:084532",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-namespace-chain-id-too-long",
+      "note": "A chain id has at most 20 digits.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:123456789012345678901",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-namespace-empty-chain-id",
+      "note": "eip155: with nothing after the colon is not a namespace.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 2,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155:",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, key 0x01, Base Sepolia",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x4c0d4570db61c82a8821e25c82cf43f8c9d16b79cdc4339944c08fd2ed4fc40e035799b3d154378a759041b3d66a7501f76fcbae1c930061bcd759eeefd88e2e1c",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f7960c0000006569703135353a38343533320c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "40caa9e816ab3bd64f3d823034ccfe3ceda1ae593270937ff9753e33cf254141"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    },
+    {
+      "name": "format-proof-and-request-versions-differ",
+      "note": "The proof says version 2 and its request says version 1.",
+      "proof": {
+        "v": 2,
+        "request": {
+          "v": 1,
+          "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "namespace": "eip155",
+          "scheme": "ethereum-personal-sign",
+          "label": "test vector, legacy namespace in a v1 file",
+          "createdAt": "2026-12-02T09:00:00Z"
+        },
+        "publicKey": "041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d1",
+        "address": "0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1",
+        "signature": "0x2946f7f4cb6cff035120eaafa9c65e1af1b27ad0b57c1c00c86bdcdda95aa9c950981f07c698d82b6e50ff3ac7dcba023afd11b9b3cc9ecc4636c81e37ad2ceb1b",
+        "canonicalHex": "4349532d382f76312f63616e6f6e6963616ca08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936013200000000000000000000000000004221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796060000006569703135350600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000041b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f70beaf8f588b541507fed6a642c5ab42dfdf8120a7f639de5122d47a69a8e8d116000000657468657265756d2d706572736f6e616c2d7369676e",
+        "sha256": "8424eeddc61949464d6029319efdbf6c373f19ceb0c5cbe5722bde222282e22d"
+      },
+      "expectFailing": [
+        "format"
+      ]
+    }
+  ]
+}

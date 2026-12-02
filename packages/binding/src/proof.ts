@@ -16,24 +16,32 @@ import {
   BINDING_NAMESPACE,
   BINDING_PROOF_SCHEME,
   canonicalBindingMessage,
+  isBindingNamespace,
   type BindingRequest,
   type ContractAddress,
 } from './message.js';
 
+/**
+ * The first version of the file format. A v1 file names the legacy bare namespace `eip155` and nothing else.
+ * Version 2 has the same fields and the same byte layout and also allows `eip155:<chainId>`, so a v1 file is valid
+ * under v2 rules. New files are written as version 2.
+ */
 export const BINDING_PROOF_VERSION = 1;
+export const BINDING_PROOF_VERSION_V2 = 2;
 export const LABEL_MAX_CHARS = 80;
 /** A request or proof file is small. Readers should refuse a file above this size before parsing it. */
 export const BINDING_FILE_MAX_BYTES = 16_384;
 
 /** What the owner is asked to approve, as it travels in a file. Contract indexes are decimal strings. */
 export interface BindingRequestFile {
-  v: 1;
+  v: 1 | 2;
   /** The Concordium account that will own the key (base58). */
   concordiumAccount: string;
   /** The genesis hash of the chain, 64 lowercase hex characters. */
   genesisHash: string;
   keyRegistry: ContractAddress;
-  namespace: typeof BINDING_NAMESPACE;
+  /** `eip155:<chainId>`, or the legacy bare `eip155` (the only value a v1 file may hold). */
+  namespace: string;
   scheme: typeof BINDING_PROOF_SCHEME;
   /** For the owner's benefit. Not signed. */
   label: string;
@@ -42,7 +50,7 @@ export interface BindingRequestFile {
 }
 
 export interface BindingProofFile {
-  v: 1;
+  v: 1 | 2;
   request: BindingRequestFile;
   /** The agent's uncompressed secp256k1 public key, 130 lowercase hex characters (0x04 prefix, no 0x). */
   publicKey: string;
@@ -127,14 +135,21 @@ export function parseBindingRequestFile(value: unknown): BindingRequestFile {
     ['v', 'concordiumAccount', 'genesisHash', 'keyRegistry', 'namespace', 'scheme', 'label', 'createdAt'],
     where,
   );
-  if (o['v'] !== BINDING_PROOF_VERSION) throw new BindingFormatError('the request version must be 1');
+  const version = o['v'];
+  if (version !== BINDING_PROOF_VERSION && version !== BINDING_PROOF_VERSION_V2)
+    throw new BindingFormatError('the request version must be 1 or 2');
   const concordiumAccount = o['concordiumAccount'];
   if (typeof concordiumAccount !== 'string' || !isAccountAddress(concordiumAccount))
     throw new BindingFormatError('the request.concordiumAccount is not a valid Concordium account address');
   const genesisHash = stringField(o, 'genesisHash', HEX64, where);
   const keyRegistry = contractField(o['keyRegistry'], 'the request.keyRegistry');
-  if (o['namespace'] !== BINDING_NAMESPACE)
-    throw new BindingFormatError(`the request.namespace must be "${BINDING_NAMESPACE}"`);
+  const namespace = o['namespace'];
+  if (version === BINDING_PROOF_VERSION) {
+    if (namespace !== BINDING_NAMESPACE)
+      throw new BindingFormatError(`a version 1 request.namespace must be "${BINDING_NAMESPACE}"`);
+  } else if (typeof namespace !== 'string' || !isBindingNamespace(namespace)) {
+    throw new BindingFormatError('the request.namespace must be "eip155" or "eip155:<chainId>"');
+  }
   if (o['scheme'] !== BINDING_PROOF_SCHEME)
     throw new BindingFormatError(`the request.scheme must be "${BINDING_PROOF_SCHEME}"`);
   const label = o['label'];
@@ -149,11 +164,11 @@ export function parseBindingRequestFile(value: unknown): BindingRequestFile {
   )
     throw new BindingFormatError('the request.createdAt is not a real UTC time');
   return {
-    v: 1,
+    v: version,
     concordiumAccount,
     genesisHash,
     keyRegistry,
-    namespace: BINDING_NAMESPACE,
+    namespace: namespace as string,
     scheme: BINDING_PROOF_SCHEME,
     label,
     createdAt,
@@ -167,10 +182,14 @@ export function parseBindingProofFile(value: unknown): BindingProofFile {
     ['v', 'request', 'publicKey', 'address', 'signature', 'canonicalHex', 'sha256'],
     'the proof',
   );
-  if (o['v'] !== BINDING_PROOF_VERSION) throw new BindingFormatError('the proof version must be 1');
+  if (o['v'] !== BINDING_PROOF_VERSION && o['v'] !== BINDING_PROOF_VERSION_V2)
+    throw new BindingFormatError('the proof version must be 1 or 2');
+  const request = parseBindingRequestFile(o['request']);
+  if (request.v !== o['v'])
+    throw new BindingFormatError('the proof and its request must have the same version');
   return {
-    v: 1,
-    request: parseBindingRequestFile(o['request']),
+    v: request.v,
+    request,
     publicKey: stringField(o, 'publicKey', PUBLIC_KEY, 'the proof'),
     address: stringField(o, 'address', ADDRESS, 'the proof'),
     signature: stringField(o, 'signature', SIGNATURE, 'the proof'),
@@ -185,13 +204,17 @@ export function buildBindingRequestFile(input: {
   keyRegistry: ContractAddress;
   label: string;
   createdAt: string;
+  /** `eip155:<chainId>` (the form new bindings use) or the legacy bare `eip155`. */
+  namespace: string;
+  /** The file format version. Default 2. Version 1 files can only hold the legacy namespace. */
+  version?: 1 | 2;
 }): BindingRequestFile {
   return parseBindingRequestFile({
-    v: 1,
+    v: input.version ?? BINDING_PROOF_VERSION_V2,
     concordiumAccount: input.concordiumAccount,
     genesisHash: input.genesisHash,
     keyRegistry: { index: input.keyRegistry.index, subindex: input.keyRegistry.subindex },
-    namespace: BINDING_NAMESPACE,
+    namespace: input.namespace,
     scheme: BINDING_PROOF_SCHEME,
     label: input.label,
     createdAt: input.createdAt,
@@ -212,6 +235,7 @@ export function toBindingRequest(file: BindingRequestFile, publicKeyHex: string)
     keyRegistry: file.keyRegistry,
     genesisHash: file.genesisHash,
     publicKey: hexToBytes(publicKeyHex),
+    namespace: file.namespace,
   };
 }
 
@@ -244,7 +268,7 @@ export async function signBindingRequest(
     await signer.signMessage({ message: { raw: `0x${bytesToHex(canonical)}` } })
   ).toLowerCase();
   return parseBindingProofFile({
-    v: 1,
+    v: file.v,
     request: file,
     publicKey,
     address: getAddress(signer.address),
@@ -269,6 +293,8 @@ export interface ProofExpectations {
   keyRegistry: ContractAddress;
   /** If given, the Concordium account the proof must name. */
   account?: string;
+  /** If given, the namespace the proof must name. Without it any valid namespace passes, the legacy one noted. */
+  namespace?: string;
 }
 
 const same = (a: ContractAddress, b: ContractAddress): boolean =>
@@ -311,11 +337,18 @@ export async function checkBindingProof(value: unknown, expect: ProofExpectation
     `the key registry is the trusted one (${expect.keyRegistry.index},${expect.keyRegistry.subindex})`,
     `the key registry ${request.keyRegistry.index},${request.keyRegistry.subindex} is not the trusted ${expect.keyRegistry.index},${expect.keyRegistry.subindex}`,
   );
+  const namespaceOk =
+    isBindingNamespace(request.namespace) &&
+    (expect.namespace === undefined || request.namespace === expect.namespace);
   add(
     'namespace',
-    request.namespace === BINDING_NAMESPACE,
-    `namespace is ${BINDING_NAMESPACE}`,
-    'wrong namespace',
+    namespaceOk,
+    request.namespace === BINDING_NAMESPACE
+      ? `namespace is ${BINDING_NAMESPACE} (legacy: new bindings use eip155:<chainId>)`
+      : `namespace is ${request.namespace}`,
+    expect.namespace !== undefined && isBindingNamespace(request.namespace)
+      ? `namespace is ${request.namespace}, not the expected ${expect.namespace}`
+      : 'wrong namespace',
   );
   add('scheme', request.scheme === BINDING_PROOF_SCHEME, `scheme is ${BINDING_PROOF_SCHEME}`, 'wrong scheme');
   if (expect.account === undefined) {

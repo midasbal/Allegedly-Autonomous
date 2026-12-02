@@ -16,6 +16,7 @@ import {
   canonicalSha256,
   checkBindingProof,
   isAccountAddress,
+  isBindingNamespace,
   parseBindingProofFile,
   parseBindingRequestFile,
   proofChecksPass,
@@ -25,18 +26,23 @@ import {
 } from '@allegedly-autonomous/binding';
 import {
   ChainReadError,
-  DEFAULT_POLICY,
+  LEGACY_NAMESPACE,
   NETWORKS,
   bytesToHex,
   classifyContext,
   compressPublicKey,
-  decide,
+  decideV2,
+  defaultAcceptNamespaces,
   hexToBytes,
-  readAgentByExternalReference,
+  namespaceForChain,
+  parseAcceptNamespaces,
+  readAgentByExternalReferenceExt,
   readAgentOf,
   readOwnerOfKey,
+  referenceOwnerV2,
   type AgentRecord,
   type ChainReader,
+  type NamespaceView,
   type Hex,
   type NetworkName,
   type RegistryAddresses,
@@ -46,26 +52,31 @@ import type { CliContext } from '../context.js';
 
 const USAGE = `allegedly bind <request|sign|verify|status> [options]
 
-  allegedly bind request --account <concordium account> --label <text> [--network testnet] [--out <request.json>]
+  allegedly bind request --account <concordium account> --label <text> [--chain-id <n> | --namespace eip155:<n> | --legacy-namespace] [--network testnet] [--out <request.json>]
       Builds a binding request: which Concordium account the agent's key is to be bound to, on which network, in
-      which key registry. The file carries no key. Give it to the agent.
+      which key registry, and under which namespace. The namespace is eip155:<chain id> (CIS-8 names namespaces with
+      a CAIP-2 chain identifier): --chain-id, or the chain of AA_PAYMENT_NETWORK, or 84532 (Base Sepolia). The bare
+      "eip155" of the first bindings is legacy and needs --legacy-namespace. The file carries no key. Give it to the agent.
 
   allegedly bind sign <request.json> --out <proof.json> [--key-file <path>] [--network testnet] [--expect-account <account>] [--yes]
       The agent signs the request with its own EVM key. The key is read from --key-file or AA_AGENT_KEY_FILE (a path,
       never the key itself). It prints a summary and asks for a yes unless --yes is given. A signed proof is
-      permanent consent: whoever holds it can bind this key to the account it names, at any time, with no further
-      signature. Give it only to the owner of that account.
+      permanent consent for the account it names: the owner of that account can bind this key to it at any time, with
+      no further signature, and no other account can use the proof. Give it only to the owner of that account.
 
-  allegedly bind verify <proof.json> [--account <concordium account>] [--network testnet] [--chain] [--json]
+  allegedly bind verify <proof.json> [--account <concordium account>] [--namespace <namespace>] [--network testnet] [--chain] [--json]
       The owner's own check of a proof, made independently of any web page: recomputes the canonical bytes, their
       sha256, the key the signature recovers to and the address, and compares the network, the registry, the namespace
-      and the scheme. With --chain it also reads the registry at a finalized block and shows the key's current state.
+      and the scheme. With --chain it also reads the registry at a finalized block and shows the key's current state
+      under the proof's namespace.
 
-  allegedly bind status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--prior-token <hex>] [--expect-owner <account>] [--json]
-      Shows the key's binding and the agent that stands behind it at the last finalized block. The registry is keyed
-      by public key, so an EVM address alone is not enough. When no agent stands behind the key, --prior-token names
-      the agent that used to, and the output says whether it was revoked, transferred or unlinked; --expect-owner is the
-      owner that relationship referred to (by default the key's current owner).
+  allegedly bind status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--chain-id <n> | --namespaces <list>] [--prior-token <hex>] [--expect-owner <account>] [--json]
+      Shows the key's binding and the agent that stands behind it at the last finalized block, in every namespace it
+      checked, and the verdict the gate would reach. The namespaces are eip155:<chain id> then the legacy eip155 (the
+      chain as for bind request), or the comma-separated --namespaces list, most specific first; the namespace of a
+      --proof is added at the front if the list lacks it. The registry is keyed by public key, so an EVM address alone is not enough. When no agent
+      stands behind the key, --prior-token names the agent that used to, and the output says whether it was revoked,
+      transferred or unlinked; --expect-owner is the owner that relationship referred to (by default the key's owner).
 
 Exit code 0 means success, 1 means a check failed, 2 means bad usage or unsafe input.`;
 
@@ -173,6 +184,57 @@ export function formatChecks(checks: readonly ProofCheck[], ok: boolean): string
 
 const short = (hex: string): string => `${hex.slice(0, 12)}`;
 
+/** The chain a binding is for when none is named: Base Sepolia, the payment chain of the demo on testnet. */
+const DEFAULT_CHAIN_ID = '84532';
+
+/** The chain id from --chain-id, else the chain of AA_PAYMENT_NETWORK (eip155:<n>), else the default. */
+function chainIdFrom(chainFlag: string | undefined, env: Record<string, string | undefined>): string {
+  if (chainFlag !== undefined) {
+    if (!/^(0|[1-9][0-9]{0,19})$/.test(chainFlag))
+      throw new UsageError('--chain-id must be a decimal number');
+    return chainFlag;
+  }
+  const fromEnv = env['AA_PAYMENT_NETWORK'];
+  if (fromEnv !== undefined && fromEnv !== '') {
+    const match = /^eip155:(0|[1-9][0-9]{0,19})$/.exec(fromEnv);
+    if (match?.[1] === undefined) throw new UsageError('AA_PAYMENT_NETWORK must be eip155:<chain id>');
+    return match[1];
+  }
+  return DEFAULT_CHAIN_ID;
+}
+
+/**
+ * The namespace a new binding uses: --namespace, else eip155:<chain id>. The legacy bare eip155 is never the default
+ * and needs --legacy-namespace, so it cannot be chosen by accident.
+ */
+function bindingNamespace(
+  values: {
+    namespace?: string | undefined;
+    'chain-id'?: string | undefined;
+    'legacy-namespace'?: boolean | undefined;
+  },
+  env: Record<string, string | undefined>,
+): { namespace: string; legacy: boolean } {
+  const legacyFlag = values['legacy-namespace'] === true;
+  if (legacyFlag && (values.namespace !== undefined || values['chain-id'] !== undefined))
+    throw new UsageError('--legacy-namespace cannot be combined with --namespace or --chain-id');
+  if (legacyFlag) return { namespace: LEGACY_NAMESPACE, legacy: true };
+  if (values.namespace !== undefined) {
+    if (values['chain-id'] !== undefined) throw new UsageError('give --namespace or --chain-id, not both');
+    if (values.namespace === LEGACY_NAMESPACE)
+      throw new UsageError(
+        'the bare namespace eip155 is legacy: new bindings use eip155:<chain id>. Pass --legacy-namespace if you really need it',
+      );
+    if (!isBindingNamespace(values.namespace))
+      throw new UsageError('--namespace must be eip155:<chain id> (digits only, no leading zeros)');
+    return { namespace: values.namespace, legacy: false };
+  }
+  return { namespace: namespaceForChain(chainIdFrom(values['chain-id'], env)), legacy: false };
+}
+
+const LEGACY_NOTE =
+  'note: the namespace is the legacy bare "eip155". CIS-8 names namespaces with a CAIP-2 chain identifier, and new bindings use eip155:<chain id>.\n';
+
 // ---------------------------------------------------------------------------------------------------------------------
 
 async function requestCommand(args: string[], ctx: CliContext): Promise<number> {
@@ -181,6 +243,9 @@ async function requestCommand(args: string[], ctx: CliContext): Promise<number> 
     network: { type: 'string' },
     label: { type: 'string' },
     out: { type: 'string' },
+    namespace: { type: 'string' },
+    'chain-id': { type: 'string' },
+    'legacy-namespace': { type: 'boolean' },
   });
   if (values.help) {
     ctx.stdout(`${USAGE}\n`);
@@ -188,6 +253,7 @@ async function requestCommand(args: string[], ctx: CliContext): Promise<number> 
   }
   if (positionals.length > 0) throw new UsageError('bind request takes options only');
   const network = networkOf(values.network);
+  const { namespace, legacy } = bindingNamespace(values, ctx.env);
   const account = accountOption(values.account, '--account');
   if (account === undefined) throw new UsageError('--account is required');
   if (values.label === undefined)
@@ -201,11 +267,13 @@ async function requestCommand(args: string[], ctx: CliContext): Promise<number> 
       keyRegistry: network.registry.keyRegistry,
       label: values.label,
       createdAt: `${now.toISOString().slice(0, 19)}Z`,
+      namespace,
     });
   } catch (error) {
     throw error instanceof BindingFormatError ? new UsageError(error.message) : usageFrom(error);
   }
   const text = `${JSON.stringify(request, null, 2)}\n`;
+  if (legacy) ctx.stderr(LEGACY_NOTE);
   if (values.out === undefined) ctx.stdout(text);
   else {
     try {
@@ -213,7 +281,9 @@ async function requestCommand(args: string[], ctx: CliContext): Promise<number> 
     } catch {
       throw new UsageError('cannot write the request file (it must not exist already)');
     }
-    ctx.stderr(`wrote the binding request for ${account} on ${network.name} to ${values.out}\n`);
+    ctx.stderr(
+      `wrote the binding request for ${account} on ${network.name} under ${namespace} to ${values.out}\n`,
+    );
   }
   return EXIT.ok;
 }
@@ -260,13 +330,14 @@ async function signCommand(args: string[], ctx: CliContext): Promise<number> {
       `  Concordium account    ${request.concordiumAccount}`,
       `  network               ${network.name} (genesis ${short(request.genesisHash)}...)`,
       `  key registry          ${request.keyRegistry.index},${request.keyRegistry.subindex}`,
-      `  namespace / scheme    ${request.namespace} / ${request.scheme}`,
+      `  namespace / scheme    ${request.namespace} / ${request.scheme}${request.namespace === LEGACY_NAMESPACE ? '  (legacy namespace)' : ''}`,
       `  label (not signed)    ${request.label}`,
       `  message               ${canonical.length} bytes, sha256 ${canonicalSha256(canonical)}`,
-      '  Signing is permanent consent: whoever holds the proof can bind this key to that account at any time.',
+      '  Signing is permanent consent: the owner of that account can bind this key to it at any time.',
       '',
     ].join('\n'),
   );
+  if (request.namespace === LEGACY_NAMESPACE) ctx.stderr(LEGACY_NOTE);
   if (values.yes !== true) {
     let agreed = false;
     if (ctx.confirm === undefined)
@@ -300,20 +371,32 @@ async function signCommand(args: string[], ctx: CliContext): Promise<number> {
   return EXIT.ok;
 }
 
+/**
+ * Reads the key under every namespace in `namespaces` at one finalized block and decides over all of them, the way the
+ * gate does. `views` is in the order given, which is the policy order (most specific first).
+ */
 async function readChainState(
   reader: ChainReader,
   network: Network,
   compressedHex: string,
+  namespaces: string[],
   priorToken?: string,
   expectedOwner?: string,
 ) {
   const block = await reader.finalizedBlock();
-  const [owner, agent] = await Promise.all([
-    readOwnerOfKey(reader, network.registry, compressedHex, block.hash),
-    readAgentByExternalReference(reader, network.registry, compressedHex, block.hash),
-  ]);
-  const decision = decide({ key: owner.record, agent: agent.record, policy: DEFAULT_POLICY });
-  let explained: AgentRecord | null = agent.record;
+  const views: NamespaceView[] = await Promise.all(
+    namespaces.map(async (namespace) => {
+      const [owner, agent] = await Promise.all([
+        readOwnerOfKey(reader, network.registry, compressedHex, block.hash, namespace),
+        readAgentByExternalReferenceExt(reader, network.registry, compressedHex, block.hash, namespace),
+      ]);
+      return { namespace, key: owner.record, agent: agent.record };
+    }),
+  );
+  const decision = decideV2({ views, policy: {} });
+  // An agent that is no longer Active but is still returned is the first thing to explain; otherwise the caller's token.
+  let explained: AgentRecord | null =
+    views.find((v) => v.agent !== null && v.agent.status !== 'Active')?.agent ?? null;
   if (decision.verdict.decision === 'refuse' && explained === null && priorToken !== undefined) {
     try {
       explained = (await readAgentOf(reader, network.registry, priorToken, block.hash)).record;
@@ -326,20 +409,42 @@ async function readChainState(
       ? {
           token: explained.tokenId,
           // Which owner the relationship refers to decides between "transferred" and "unlinked": the owner the caller
-          // expects, or else the key's current owner.
+          // expects, or else the owner of the key.
           classification: classifyContext({
             record: explained,
-            referenceOwner: expectedOwner ?? owner.record?.owner ?? null,
+            referenceOwner: expectedOwner ?? referenceOwnerV2(views, {}),
           }),
           reason: explained.revocationReason,
         }
       : null;
-  return { block, key: owner.record, agent: agent.record, verdict: decision.verdict, context };
+  return { block, views, decoded: decision.decoded, verdict: decision.verdict, context };
+}
+
+/** The namespaces `bind status` and `bind verify --chain` check, most specific first, with any namespace of a proof first. */
+function namespacesToCheck(
+  values: { namespaces?: string | undefined; 'chain-id'?: string | undefined },
+  env: Record<string, string | undefined>,
+  first?: string,
+): string[] {
+  let list: string[];
+  if (values.namespaces !== undefined) {
+    if (values['chain-id'] !== undefined) throw new UsageError('give --namespaces or --chain-id, not both');
+    try {
+      list = parseAcceptNamespaces(values.namespaces.split(',').map((s) => s.trim()));
+    } catch (error) {
+      throw usageFrom(error);
+    }
+  } else {
+    list = defaultAcceptNamespaces(namespaceForChain(chainIdFrom(values['chain-id'], env)));
+  }
+  if (first !== undefined && !list.includes(first)) list = [first, ...list];
+  return list;
 }
 
 async function verifyCommand(args: string[], ctx: CliContext): Promise<number> {
   const { values, positionals } = parseOptions(args, {
     account: { type: 'string' },
+    namespace: { type: 'string' },
     network: { type: 'string' },
     chain: { type: 'boolean' },
     json: { type: 'boolean' },
@@ -353,15 +458,17 @@ async function verifyCommand(args: string[], ctx: CliContext): Promise<number> {
   if (positionals.length > 1) throw new UsageError('give exactly one proof file');
   const network = networkOf(values.network);
   const account = accountOption(values.account, '--account');
+  if (values.namespace !== undefined && !isBindingNamespace(values.namespace))
+    throw new UsageError('--namespace must be eip155 or eip155:<chain id>');
   const value = await readJson(ctx, path, 'the proof', LIMITS.bindingFileBytes);
 
   const checks = await checkBindingProof(value, {
     genesisHash: network.genesisHash,
     keyRegistry: network.registry.keyRegistry,
     ...(account === undefined ? {} : { account }),
+    ...(values.namespace === undefined ? {} : { namespace: values.namespace }),
   });
   const extra: ProofCheck[] = [];
-  let state: Awaited<ReturnType<typeof readChainState>> | undefined;
   if (values.chain === true) {
     let proof;
     try {
@@ -388,21 +495,37 @@ async function verifyCommand(args: string[], ctx: CliContext): Promise<number> {
               : 'the node is on a different network than the proof names',
         });
         const compressed = bytesToHex(compressPublicKey(hexToBytes(`0x${proof.publicKey}`)));
-        state = await readChainState(reader, network, compressed);
+        // the proof's own namespace first, then the other namespaces a gate would also look at
+        const state = await readChainState(reader, network, compressed, [
+          proof.request.namespace,
+          ...defaultAcceptNamespaces(proof.request.namespace).filter((n) => n !== proof.request.namespace),
+        ]);
         const at = `at finalized block ${short(state.block.hash)} (height ${state.block.height})`;
         const named = proof.request.concordiumAccount;
+        const ns = proof.request.namespace;
+        const key = state.views.find((v) => v.namespace === ns)?.key ?? null;
         let detail: string;
         let result: ProofCheck['result'] = 'warn';
-        if (state.key === null) detail = `the key is not bound ${at}: the proof has not been submitted`;
-        else if (state.key.owner !== named)
-          detail = `the key is ${state.key.status} and owned by ${state.key.owner}, not the named account ${at}`;
-        else if (state.key.status !== 'Active')
-          detail = `the key is bound to the named account but ${state.key.status} ${at}`;
+        if (key === null) detail = `the key is not bound under ${ns} ${at}: the proof has not been submitted`;
+        else if (key.owner !== named)
+          detail = `under ${ns} the key is ${key.status} and owned by ${key.owner}, not the named account ${at}`;
+        else if (key.status !== 'Active')
+          detail = `under ${ns} the key is bound to the named account but ${key.status} ${at}`;
         else {
           result = 'pass';
-          detail = `the key is bound and Active under the named account ${at}`;
+          detail = `under ${ns} the key is bound and Active under the named account ${at}`;
         }
         extra.push({ name: 'chain.binding', result, detail });
+        if (state.verdict.reason === 'binding_conflict') {
+          extra.push({
+            name: 'chain.conflict',
+            result: 'warn',
+            detail: `the key is held by different owners across namespaces (${state.views
+              .filter((v) => v.key !== null)
+              .map((v) => `${v.namespace}: ${v.key?.owner} ${v.key?.status}`)
+              .join('; ')}), so a gate refuses it as binding_conflict`,
+          });
+        }
       } catch (error) {
         extra.push({
           name: 'chain',
@@ -440,6 +563,8 @@ async function statusCommand(args: string[], ctx: CliContext): Promise<number> {
     network: { type: 'string' },
     'prior-token': { type: 'string' },
     'expect-owner': { type: 'string' },
+    namespaces: { type: 'string' },
+    'chain-id': { type: 'string' },
     json: { type: 'boolean' },
   });
   if (values.help) {
@@ -460,6 +585,7 @@ async function statusCommand(args: string[], ctx: CliContext): Promise<number> {
   const network = networkOf(values.network);
 
   let key: { compressed: string; uncompressed?: string };
+  let proofNamespace: string | undefined;
   if (values['public-key'] !== undefined) key = publicKeyOption(values['public-key']);
   else if (values.proof !== undefined) {
     let proof;
@@ -469,11 +595,13 @@ async function statusCommand(args: string[], ctx: CliContext): Promise<number> {
       throw usageFrom(error);
     }
     key = publicKeyOption(proof.publicKey);
+    proofNamespace = proof.request.namespace;
   } else {
     const account = await loadAgentAccount(ctx, values['key-file']);
     key = publicKeyOption(account.publicKey);
   }
   const address = key.uncompressed === undefined ? null : publicKeyToAddress(`0x${key.uncompressed}`);
+  const namespaces = namespacesToCheck(values, ctx.env, proofNamespace);
 
   let state: Awaited<ReturnType<typeof readChainState>>;
   try {
@@ -481,6 +609,7 @@ async function statusCommand(args: string[], ctx: CliContext): Promise<number> {
       ctx.makeReader(ctx.env),
       network,
       key.compressed,
+      namespaces,
       values['prior-token'],
       expectedOwner,
     );
@@ -495,8 +624,9 @@ async function statusCommand(args: string[], ctx: CliContext): Promise<number> {
     evmAddress: address,
     publicKeyCompressed: key.compressed,
     block: { height: state.block.height, hash: state.block.hash },
-    binding: state.key,
-    agent: state.agent,
+    namespaces,
+    matches: state.decoded.matches,
+    selected: state.decoded.selected,
     verdict: state.verdict,
     context: state.context,
   };
@@ -504,18 +634,29 @@ async function statusCommand(args: string[], ctx: CliContext): Promise<number> {
     ctx.stdout(`${JSON.stringify(out, null, 2)}\n`);
     return EXIT.ok;
   }
+  const describe = (v: NamespaceView): string => {
+    const binding = v.key === null ? 'not bound' : `${v.key.status}, owned by ${v.key.owner}`;
+    const agent =
+      v.agent === null
+        ? 'no agent linked'
+        : `agent token ${v.agent.tokenId}, ${v.agent.status}, owned by ${v.agent.owner}`;
+    return `${binding}; ${agent}`;
+  };
+  const width = Math.max(...namespaces.map((n) => n.length));
   const lines = [
     `key          ${address ?? '(address not shown: a compressed key was given)'}  public key ${key.compressed}`,
     `network      ${network.name}`,
     `block        height ${state.block.height}, hash ${short(state.block.hash)}... (last finalized)`,
-    `binding      ${state.key === null ? 'not bound' : `${state.key.status}, owned by ${state.key.owner}`}`,
-    `agent        ${
-      state.agent === null
-        ? 'none linked to this key'
-        : `token ${state.agent.tokenId}, ${state.agent.status}, owned by ${state.agent.owner}`
-    }`,
+    `checked      ${namespaces.length} namespace${namespaces.length === 1 ? '' : 's'}, most specific first`,
+    ...state.views.map((v) => `  ${v.namespace.padEnd(width)}  ${describe(v)}`),
+    `selected     ${state.decoded.selected === null ? 'none' : `${state.decoded.selected.namespace}, token ${state.decoded.selected.tokenId}, owner ${state.decoded.selected.keyOwner}`}`,
     `verdict      ${state.verdict.decision}: ${state.verdict.reason}`,
   ];
+  if (state.verdict.reason === 'binding_conflict') {
+    lines.push(
+      `conflict     ${state.verdict.detail.records.map((r) => `${r.namespace}: ${r.owner} (${r.status})`).join('; ')}`,
+    );
+  }
   if (state.context !== null) {
     lines.push(
       `context      token ${state.context.token} was ${state.context.classification}${state.context.reason ? ` (reason: ${state.context.reason.slice(0, 120)})` : ''}`,

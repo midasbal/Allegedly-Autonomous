@@ -39,13 +39,16 @@ export {
   TESTNET_REGISTRY,
   expectedParameterJson,
   parseAgentRecord,
+  parseAgentRecordExt,
   parseKeyRecord,
   readAgentByExternalReference,
+  readAgentByExternalReferenceExt,
   readAgentOf,
   readOwnerOfKey,
   unwrapOption,
   warmRegistryReads,
   type AgentRecord,
+  type AgentRecordExt,
   type KeyRecord,
   type NetworkName,
   type ReadResult,
@@ -62,10 +65,27 @@ export {
 } from './resolver.js';
 
 export {
+  LEGACY_NAMESPACE,
+  MAX_ACCEPT_NAMESPACES,
+  defaultAcceptNamespaces,
+  evmChainId,
+  isNamespace,
+  namespaceForChain,
+  parseAcceptNamespaces,
+} from './namespaces.js';
+export { decideV2, referenceOwnerV2, type DecisionV2, type NamespaceView } from './decide-v2.js';
+export { effectivePolicy, resolveV2, type ResolutionV2, type ResolveInputV2 } from './resolver-v2.js';
+export { parsePolicyV2 } from './policy.js';
+
+export {
   RECEIPT_VERSION,
+  RECEIPT_VERSION_V2,
   RECORDER_MESSAGE_PREFIX,
+  RECORDER_MESSAGE_PREFIX_V2,
+  assertAnyReceiptShape,
   assertReceiptShape,
   finalizeReceipt,
+  finalizeReceiptV2,
   receiptId,
   recorderFromAccount,
   recorderMessage,
@@ -76,8 +96,9 @@ export {
   type Recorder,
 } from './receipt.js';
 
-export { validateReceipt } from './receipt-validate.js';
+export { validateReceipt, validateReceiptV2 } from './receipt-validate.js';
 export { replay, type ReplayCheck, type ReplayOptions, type ReplayReport } from './replay.js';
+export { REGISTERED_READ_IDS, REPLAYABLE_READ_IDS } from './types-v2.js';
 
 export {
   AUTHORIZATION_USED_TOPIC,
@@ -90,3 +111,4 @@ export {
 } from './settlement.js';
 
 export type * from './types.js';
+export type * from './types-v2.js';

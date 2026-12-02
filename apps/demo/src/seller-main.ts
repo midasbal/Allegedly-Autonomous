@@ -8,12 +8,12 @@ import {
   TESTNET_REGISTRY,
   bytesToHex,
   compressPublicKey,
-  decide,
+  decideV2,
+  defaultAcceptNamespaces,
   hexToBytes,
-  readAgentByExternalReference,
+  readAgentByExternalReferenceExt,
   readOwnerOfKey,
   warmRegistryReads,
-  DEFAULT_POLICY,
   type ChainReader,
   type Recorder,
 } from '@allegedly-autonomous/core';
@@ -40,17 +40,24 @@ async function checkRecorder(recorder: Recorder, reader: ChainReader, log: Logge
     const uncompressed = await recoverPublicKey({ hash: hashMessage(message), signature });
     const key = bytesToHex(compressPublicKey(hexToBytes(uncompressed)));
     const block = await reader.finalizedBlock();
-    const [owner, agent] = await Promise.all([
-      readOwnerOfKey(reader, TESTNET_REGISTRY, key, block.hash),
-      readAgentByExternalReference(reader, TESTNET_REGISTRY, key, block.hash),
-    ]);
-    const decision = decide({ key: owner.record, agent: agent.record, policy: DEFAULT_POLICY });
+    // the recorder key is judged under the same namespaces the gate accepts for payments
+    const views = await Promise.all(
+      defaultAcceptNamespaces(NETWORK).map(async (namespace) => {
+        const [owner, agent] = await Promise.all([
+          readOwnerOfKey(reader, TESTNET_REGISTRY, key, block.hash, namespace),
+          readAgentByExternalReferenceExt(reader, TESTNET_REGISTRY, key, block.hash, namespace),
+        ]);
+        return { namespace, key: owner.record, agent: agent.record };
+      }),
+    );
+    const decision = decideV2({ views, policy: {} });
     log(decision.verdict.decision === 'accept' ? 'info' : 'warn', 'recorder', {
       address: recorder.address,
       accountable: decision.verdict.decision === 'accept',
       reason: decision.verdict.reason,
-      owner: decision.decoded.keyOwner ?? undefined,
-      token: decision.decoded.tokenId ?? undefined,
+      namespace: decision.decoded.selected?.namespace ?? undefined,
+      owner: decision.decoded.selected?.keyOwner ?? undefined,
+      token: decision.decoded.selected?.tokenId ?? undefined,
     });
   } catch {
     log('warn', 'recorder', { address: recorder.address, accountable: false, reason: 'check_failed' });

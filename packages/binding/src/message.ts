@@ -12,7 +12,14 @@ export interface ContractAddress {
 }
 
 export const BINDING_PROOF_SCHEME = 'ethereum-personal-sign';
+/** The bare namespace of the first bindings (binding proof v1). Still valid, now called legacy. */
 export const BINDING_NAMESPACE = 'eip155';
+const NAMESPACE = /^eip155(:(0|[1-9][0-9]{0,19}))?$/;
+
+/** Whether a string is a namespace a binding proof may name: the legacy `eip155`, or `eip155:<chainId>` (proof v2). */
+export function isBindingNamespace(value: string): boolean {
+  return NAMESPACE.test(value);
+}
 /** Keys are registered in their uncompressed form (65 bytes, 0x04 prefix); lookups use the compressed form. */
 export const BINDING_REGISTER_KEY_TYPE = 'secp256k1-uncompressed';
 
@@ -29,6 +36,8 @@ export interface BindingRequest {
   genesisHash: string;
   /** The uncompressed secp256k1 public key, 65 bytes with the 0x04 prefix. */
   publicKey: Uint8Array;
+  /** The namespace the key is bound under: `eip155:<chainId>`, or the legacy bare `eip155` (the default). */
+  namespace?: string;
 }
 
 const u32 = (n: number): Uint8Array => {
@@ -66,6 +75,8 @@ function checkRequest(request: BindingRequest): void {
     throw new Error('the genesis hash must be 64 lowercase hex characters');
   if (request.publicKey.length !== 65 || request.publicKey[0] !== 4)
     throw new Error('the public key must be 65 bytes in uncompressed form');
+  if (!isBindingNamespace(request.namespace ?? BINDING_NAMESPACE))
+    throw new Error('the namespace must be eip155 or eip155:<chainId>');
 }
 
 /**
@@ -76,14 +87,15 @@ function checkRequest(request: BindingRequest): void {
  */
 export function canonicalBindingMessage(request: BindingRequest): Uint8Array {
   checkRequest(request);
+  const namespace = request.namespace ?? BINDING_NAMESPACE;
   return concat([
     new TextEncoder().encode(CANONICAL_PREFIX),
     AccountAddress.fromBase58(request.account).decodedAddress,
     u64(request.keyRegistry.index),
     u64(request.keyRegistry.subindex),
     hexBytes(request.genesisHash),
-    text(BINDING_NAMESPACE),
-    text(BINDING_NAMESPACE),
+    text(namespace),
+    text(namespace),
     text(BINDING_REGISTER_KEY_TYPE),
     bytestring(request.publicKey),
     text(BINDING_PROOF_SCHEME),
@@ -100,7 +112,7 @@ export function registerExternalKeyParameter(request: BindingRequest, signature:
   return {
     external_key: {
       key_type: BINDING_REGISTER_KEY_TYPE,
-      namespace: BINDING_NAMESPACE,
+      namespace: request.namespace ?? BINDING_NAMESPACE,
       public_key: [...request.publicKey],
     },
     metadata: [],
@@ -112,9 +124,13 @@ export function registerExternalKeyParameter(request: BindingRequest, signature:
 export function registerAgentParameter(input: {
   keyRegistry: ContractAddress;
   publicKey: Uint8Array;
+  /** The namespace the key was bound under. Default: the legacy bare `eip155`. */
+  namespace?: string;
 }): unknown {
   if (input.publicKey.length !== 65 || input.publicKey[0] !== 4)
     throw new Error('the public key must be 65 bytes in uncompressed form');
+  if (!isBindingNamespace(input.namespace ?? BINDING_NAMESPACE))
+    throw new Error('the namespace must be eip155 or eip155:<chainId>');
   return {
     agent_uri: { None: [] },
     metadata_hash: { None: [] },
@@ -130,7 +146,7 @@ export function registerAgentParameter(input: {
             Cis8: [
               {
                 key_type: BINDING_REGISTER_KEY_TYPE,
-                namespace: BINDING_NAMESPACE,
+                namespace: input.namespace ?? BINDING_NAMESPACE,
                 public_key: [...input.publicKey],
               },
             ],
@@ -139,6 +155,49 @@ export function registerAgentParameter(input: {
       ],
     },
   };
+}
+
+const keyIdentifier = (publicKey: Uint8Array, namespace: string) => {
+  if (publicKey.length !== 65 || publicKey[0] !== 4)
+    throw new Error('the public key must be 65 bytes in uncompressed form');
+  if (!isBindingNamespace(namespace)) throw new Error('the namespace must be eip155 or eip155:<chainId>');
+  return { key_type: BINDING_REGISTER_KEY_TYPE, namespace, public_key: [...publicKey] };
+};
+
+/**
+ * The JSON parameter for CIS-8004.setExternalReference: points an agent at the key bound under `namespace`. Only the
+ * agent's owner can send it. The previous reference stops resolving to this agent once it is replaced.
+ */
+export function setExternalReferenceParameter(input: {
+  tokenId: string;
+  keyRegistry: ContractAddress;
+  publicKey: Uint8Array;
+  namespace: string;
+}): unknown {
+  if (!/^[0-9a-f]{16}$/.test(input.tokenId))
+    throw new Error('the token id must be 16 lowercase hex characters');
+  return {
+    token_id: input.tokenId,
+    external_reference: {
+      Some: [
+        {
+          contract_address: {
+            index: Number(input.keyRegistry.index),
+            subindex: Number(input.keyRegistry.subindex),
+          },
+          kind: { Cis8: [keyIdentifier(input.publicKey, input.namespace)] },
+        },
+      ],
+    },
+  };
+}
+
+/**
+ * The JSON parameter for CIS-8.revoke: revokes the binding of one key under one namespace. Other namespaces holding the
+ * same key are separate records and are not touched.
+ */
+export function revokeExternalKeyParameter(input: { publicKey: Uint8Array; namespace: string }): unknown {
+  return { identifier: keyIdentifier(input.publicKey, input.namespace) };
 }
 
 /** The JSON parameter for CIS-8004.revoke. The token id is 16 lowercase hex characters. */

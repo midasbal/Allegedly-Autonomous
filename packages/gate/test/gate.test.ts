@@ -3,8 +3,9 @@ import {
   ERC6492_MAGIC,
   replay,
   verifyRecorderSignature,
+  type AnyReceipt,
   type BlockInfo,
-  type Receipt,
+  type ReceiptV2,
 } from '@allegedly-autonomous/core';
 import { loadRecordedCase, loadRecordedCases, type RecordedCase } from '../../core/test/support/fixtures.js';
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
@@ -15,6 +16,7 @@ import {
   ScriptedReader,
   harness,
   hookContext,
+  legacyPolicy,
   recordedBlock,
   recorder,
   storedIds,
@@ -36,7 +38,7 @@ const payerOf = (c: RecordedCase): string =>
   (c.paymentPayload as { payload: { authorization: { from: string } } }).payload.authorization.from;
 
 /** Every stored receipt replays offline from the recorded responses, and is signed by the gate's recorder. */
-async function expectReplayable(h: Harness, c: RecordedCase): Promise<Receipt[]> {
+async function expectReplayable(h: Harness, c: RecordedCase): Promise<AnyReceipt[]> {
   const stored = (await h.store.list({ limit: 100 })).map((s) => s.receipt).reverse();
   for (const receipt of stored) {
     expect(schemaErrors(receipt)).toEqual([]);
@@ -419,14 +421,14 @@ describe('before settle: the recheck', () => {
     const h = await track(harness(pinOwner, { reader }));
     expect(await h.gate.beforeVerify(hookContext(pinOwner))).toBeUndefined();
     expect(await h.gate.beforeSettle(hookContext(pinOwner))).toBeUndefined();
-    const [verify, settle] = (await h.store.list({ limit: 2 })).map((s) => s.receipt).reverse();
+    const [verify, settle] = (await h.store.list({ limit: 2 })).map((s) => s.receipt as ReceiptV2).reverse();
     expect(settle!.body.settle).toEqual({ mode: 'reread', verifyReceiptId: verify!.id });
     expect(settle!.body.chain?.block.hash).toBe(blocks[1]!.hash);
     expect(settle!.body.verdict).toEqual({ decision: 'accept', reason: 'accountable' });
     // the recheck pins the owner and token seen at verify, and says so in the receipt
     expect(settle!.body.policy.pin).toEqual({
-      expectedOwner: verify!.body.decoded?.keyOwner,
-      expectedToken: verify!.body.decoded?.tokenId,
+      expectedOwner: verify!.body.decoded?.selected?.keyOwner,
+      expectedToken: verify!.body.decoded?.selected?.tokenId,
     });
     expect(settle!.body.reads.map((r) => r.id)).toEqual(['ownerOfKey', 'agentByExternalReference']);
     const report = await replay(settle!, {
@@ -465,6 +467,7 @@ describe('before settle: the recheck', () => {
         recorder,
         store,
         now: () => accountable.nowUnix * 1000,
+        policy: legacyPolicy,
       });
       expect(await gate.beforeVerify(hookContext(accountable))).toBeUndefined();
       expect(await gate.beforeSettle(hookContext(accountable))).toMatchObject({
@@ -487,6 +490,7 @@ describe('before settle: the recheck', () => {
         recorder,
         store,
         now: () => accountable.nowUnix * 1000,
+        policy: legacyPolicy,
       });
       expect(await gate.beforeVerify(hookContext(accountable))).toMatchObject({
         abort: true,

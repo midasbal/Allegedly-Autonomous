@@ -1,6 +1,8 @@
 key          0xcF0e8342f14eF2B5263fb989786A6F3566cB762c  public key 02dda79df55fb9043ec41da66be105c0513e763b2cb654ac070c764cbceebd8146
 network      testnet
-block        height 51586735, hash 0de3cec16e50... (last finalized)
-binding      Active, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
-agent        none linked to this key
+block        height 51591811, hash 42d4f3a7ef85... (last finalized)
+checked      2 namespaces, most specific first
+  eip155:84532  not bound; no agent linked
+  eip155        Active, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR; no agent linked
+selected     none
 verdict      refuse: key_bound_no_active_agent

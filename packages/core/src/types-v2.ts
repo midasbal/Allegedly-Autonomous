@@ -1,0 +1,144 @@
+// Receipt v2 types (draft). Field names mirror spec/receipt-v2.schema.json. Receipt v1 is frozen in types.ts.
+import type {
+  ContextClassification,
+  ContractId,
+  Hex,
+  PinResult,
+  Policy,
+  Receipt,
+  ReceiptChain,
+  ReceiptContext,
+  ReceiptPayment,
+  ReceiptSettleCheck,
+  Settlement,
+  Verdict,
+} from './types.js';
+
+/** The registered ids of contract reads. getMetadata, getAgentWallet and operatorOf are reserved for later passes. */
+export const REGISTERED_READ_IDS = [
+  'ownerOfKey',
+  'agentByExternalReference',
+  'agentOf',
+  'getMetadata',
+  'getAgentWallet',
+  'operatorOf',
+] as const;
+export type RegisteredReadId = (typeof REGISTERED_READ_IDS)[number];
+
+/** The read ids this software knows how to replay. The reserved ones are accepted in a receipt but skipped. */
+export const REPLAYABLE_READ_IDS = ['ownerOfKey', 'agentByExternalReference', 'agentOf'] as const;
+
+/** One contract read. Reads of ownerOfKey and agentByExternalReference say which namespace they asked about. */
+export interface ReceiptReadV2 {
+  kind: 'contract';
+  /** A registered id, or any other identifier from a later version, which a replay reports as skipped. */
+  id: string;
+  contract: ContractId;
+  contractName: 'CIS-8' | 'CIS-8004';
+  entrypoint: string;
+  moduleRef: string;
+  parameterHex: string;
+  returnHex: string;
+  namespace?: string;
+}
+
+/** The only payment kind implemented in this pass: an x402 EVM exact payment. */
+export type PaymentKindV2 = 'evm-exact-eip3009';
+
+export interface ReceiptPaymentV2 extends Omit<ReceiptPayment, 'payloadKind'> {
+  payloadKind: PaymentKindV2;
+  /** What the payload turned out to be: an EIP-3009 authorization, a Permit2 payload, or malformed. */
+  payloadForm: ReceiptPayment['payloadKind'];
+}
+
+export type PayerV2 = { kind: 'evm-key'; publicKey: string; address: string };
+
+export interface PolicyV2 extends Policy {
+  /** The namespaces accepted for this payment, most specific first. The effective list, never a default marker. */
+  acceptNamespaces: string[];
+}
+
+/** One key record, as named in a binding conflict. */
+export interface ConflictRecord {
+  namespace: string;
+  owner: string;
+  status: 'Active' | 'Revoked';
+}
+
+export interface BindingConflictDetail {
+  /** Every accepted namespace that holds a key record, in policy order. */
+  records: ConflictRecord[];
+}
+
+export type VerdictV2 =
+  Verdict | { decision: 'refuse'; reason: 'binding_conflict'; detail: BindingConflictDetail };
+
+export interface DecodedMatch {
+  namespace: string;
+  keyOwner: string | null;
+  keyStatus: 'Active' | 'Revoked' | null;
+  agentOwner: string | null;
+  agentStatus: 'Active' | 'Revoked' | null;
+  tokenId: string | null;
+}
+
+export interface SelectedMatch {
+  namespace: string;
+  keyOwner: string;
+  tokenId: string;
+}
+
+export interface DecodedV2 {
+  /** One entry per accepted namespace, in policy order. */
+  matches: DecodedMatch[];
+  /** The namespace, key owner and token the decision rests on, or null when nothing was selected. */
+  selected: SelectedMatch | null;
+  /** From the selected agent. */
+  agentUri: string | null;
+  /** Lowercase hex of the 32-byte card hash on chain, from the selected agent. */
+  metadataHash: string | null;
+  agentWallet: string | null;
+  /** Whether the selected agent's wallet is its owner's own account (a weak attribution), or null with no wallet. */
+  agentWalletIsOwner: boolean | null;
+}
+
+export interface BindingV2 {
+  keyType: 'secp256k1-compressed';
+  /** The accepted namespaces, in policy order. */
+  accepted: string[];
+  /** The namespace that was selected, or null. */
+  matched: string | null;
+}
+
+export interface ReceiptBodyV2 {
+  type: 'allegedly-autonomous/receipt';
+  kind: 'resolution';
+  notice: 'Resolution receipt. Not proof of payment.';
+  observedAtUnix: string;
+  payment: ReceiptPaymentV2;
+  payer: PayerV2 | null;
+  chain: ReceiptChain | null;
+  binding: BindingV2;
+  reads: ReceiptReadV2[];
+  decoded: DecodedV2 | null;
+  policy: PolicyV2;
+  policyHash: string;
+  pin: PinResult;
+  verdict: VerdictV2;
+  context?: ReceiptContext;
+  settle?: ReceiptSettleCheck;
+  recorder?: { address: string };
+}
+
+export interface ReceiptV2 {
+  v: '2';
+  id: string;
+  body: ReceiptBodyV2;
+  recorderSignature?: Hex;
+  settlement?: Settlement;
+}
+
+/** A receipt of any version this software reads. */
+export type AnyReceipt = Receipt | ReceiptV2;
+
+export type { ContextClassification };

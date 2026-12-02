@@ -126,11 +126,11 @@ describe('bind request', () => {
       await run(['bind', 'request', '--account', ACCOUNT, '--label', 'prod agent', '--out', path], h.ctx),
     ).toBe(EXIT.ok);
     expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual({
-      v: 1,
+      v: 2,
       concordiumAccount: ACCOUNT,
       genesisHash: GENESIS,
       keyRegistry: { index: '12801', subindex: '0' },
-      namespace: 'eip155',
+      namespace: 'eip155:84532',
       scheme: 'ethereum-personal-sign',
       label: 'prod agent',
       createdAt: '2026-12-02T09:30:15Z',
@@ -171,6 +171,137 @@ describe('bind request', () => {
   it('requires an account and a label', async () => {
     expect(await run(['bind', 'request', '--label', 'x'], harness().ctx)).toBe(EXIT.usage);
     expect(await run(['bind', 'request', '--account', ACCOUNT], harness().ctx)).toBe(EXIT.usage);
+  });
+});
+
+describe('bind: the namespace', () => {
+  const requestWith = async (extra: string[], env: Record<string, string> = {}) => {
+    const h = harness({ env });
+    const code = await run(['bind', 'request', '--account', ACCOUNT, '--label', 'ns', ...extra], h.ctx);
+    return {
+      code,
+      h,
+      json: code === EXIT.ok && h.out() !== '' ? (JSON.parse(h.out()) as Record<string, any>) : undefined,
+    };
+  };
+
+  it('defaults to eip155:<chain id>, never to the legacy bare namespace', async () => {
+    const r = await requestWith([]);
+    expect(r.json).toMatchObject({ v: 2, namespace: 'eip155:84532' });
+    expect(r.h.err()).toBe('');
+  });
+
+  it.each([
+    ['--chain-id', ['--chain-id', '8453'], {}, 'eip155:8453'],
+    ['--namespace', ['--namespace', 'eip155:1'], {}, 'eip155:1'],
+    ['AA_PAYMENT_NETWORK', [], { AA_PAYMENT_NETWORK: 'eip155:8453' }, 'eip155:8453'],
+    [
+      '--chain-id over AA_PAYMENT_NETWORK',
+      ['--chain-id', '10'],
+      { AA_PAYMENT_NETWORK: 'eip155:8453' },
+      'eip155:10',
+    ],
+  ])('takes the namespace from %s', async (_name, flags, env, expected) => {
+    const r = await requestWith(flags, env);
+    expect(r.code).toBe(EXIT.ok);
+    expect(r.json?.['namespace']).toBe(expected);
+  });
+
+  it('writes the legacy bare namespace only with --legacy-namespace, and says it is legacy', async () => {
+    const r = await requestWith(['--legacy-namespace']);
+    expect(r.json).toMatchObject({ v: 2, namespace: 'eip155' });
+    expect(r.h.err()).toContain('legacy');
+    expect(r.h.err()).toContain('eip155:<chain id>');
+  });
+
+  it.each([
+    ['the bare namespace given as --namespace', ['--namespace', 'eip155'], {}, 'legacy'],
+    [
+      '--legacy-namespace with --chain-id',
+      ['--legacy-namespace', '--chain-id', '1'],
+      {},
+      'cannot be combined',
+    ],
+    [
+      '--legacy-namespace with --namespace',
+      ['--legacy-namespace', '--namespace', 'eip155:1'],
+      {},
+      'cannot be combined',
+    ],
+    ['--namespace with --chain-id', ['--namespace', 'eip155:1', '--chain-id', '1'], {}, 'not both'],
+    ['a non-numeric chain id', ['--chain-id', 'base'], {}, 'decimal number'],
+    ['a chain id with a leading zero', ['--chain-id', '084532'], {}, 'decimal number'],
+    ['a malformed namespace', ['--namespace', 'eip155:01'], {}, 'eip155:<chain id>'],
+    ['another namespace family', ['--namespace', 'solana:mainnet'], {}, 'eip155:<chain id>'],
+    ['a malformed AA_PAYMENT_NETWORK', [], { AA_PAYMENT_NETWORK: 'base-sepolia' }, 'AA_PAYMENT_NETWORK'],
+  ])('refuses %s with exit 2', async (_name, flags, env, message) => {
+    const r = await requestWith(flags, env);
+    expect(r.code).toBe(EXIT.usage);
+    expect(r.h.err()).toContain(message);
+  });
+
+  it('sign shows the namespace, and its consent line names the owner of the account, not whoever holds the proof', async () => {
+    const request = await makeRequest(['--chain-id', '8453']);
+    const h = harness();
+    expect(
+      await run(['bind', 'sign', request, '--key-file', keyFile(), '--out', fresh('p.json'), '--yes'], h.ctx),
+    ).toBe(EXIT.ok);
+    expect(h.out()).toContain('eip155:8453 / ethereum-personal-sign');
+    expect(h.out()).toContain('the owner of that account can bind this key to it at any time');
+    expect(h.out()).not.toContain('whoever holds');
+    expect(h.out()).not.toContain('legacy namespace');
+  });
+
+  it('sign marks a legacy request as legacy, and the proof it writes still verifies', async () => {
+    const request = await makeRequest(['--legacy-namespace']);
+    const proofPath = fresh('p.json');
+    const h = harness();
+    expect(
+      await run(['bind', 'sign', request, '--key-file', keyFile(), '--out', proofPath, '--yes'], h.ctx),
+    ).toBe(EXIT.ok);
+    expect(h.out()).toContain('(legacy namespace)');
+    expect(h.err()).toContain('legacy');
+    const verify = harness();
+    expect(await run(['bind', 'verify', proofPath], verify.ctx)).toBe(EXIT.ok);
+    expect(verify.out()).toMatch(/PASS\s+namespace\s+namespace is eip155 \(legacy/);
+  });
+
+  it('verify passes a CAIP-2 proof, and fails it against another expected namespace', async () => {
+    const { path } = await makeProof();
+    const ok = harness();
+    expect(await run(['bind', 'verify', path, '--namespace', 'eip155:84532'], ok.ctx)).toBe(EXIT.ok);
+    expect(ok.out()).toMatch(/PASS\s+namespace\s+namespace is eip155:84532/);
+    const other = harness();
+    expect(await run(['bind', 'verify', path, '--namespace', 'eip155:1'], other.ctx)).toBe(EXIT.refused);
+    expect(other.out()).toMatch(/FAIL\s+namespace\s+namespace is eip155:84532, not the expected eip155:1/);
+    expect(await run(['bind', 'verify', path, '--namespace', 'nope'], harness().ctx)).toBe(EXIT.usage);
+  });
+
+  it('a CAIP-2 proof whose namespace was edited after signing fails the signature', async () => {
+    const { value } = await makeProof();
+    const edited = rewrite(value, (v) => void (v['request'].namespace = 'eip155:1'));
+    const h = harness();
+    expect(await run(['bind', 'verify', edited, '--json'], h.ctx)).toBe(EXIT.refused);
+    const report = JSON.parse(h.out()) as { checks: { name: string; result: string }[] };
+    expect(report.checks.find((c) => c.name === 'signature')?.result).toBe('fail');
+    expect(report.checks.find((c) => c.name === 'canonical')?.result).toBe('fail');
+  });
+
+  it('status refuses a malformed or repeated --namespaces list, and --namespaces together with --chain-id', async () => {
+    const key = `02${'11'.repeat(32)}`;
+    for (const extra of [
+      ['--namespaces', 'eip155:01'],
+      ['--namespaces', 'eip155:1,eip155:1'],
+      ['--namespaces', ''],
+      ['--namespaces', 'eip155:1,eip155:2,eip155:3,eip155:4,eip155:5,eip155:6,eip155:7'],
+      ['--namespaces', 'eip155', '--chain-id', '1'],
+      ['--chain-id', 'x'],
+    ]) {
+      const h = harness();
+      expect(await run(['bind', 'status', '--public-key', key, ...extra], h.ctx), extra.join(' ')).toBe(
+        EXIT.usage,
+      );
+    }
   });
 });
 
@@ -622,17 +753,33 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
     const h = harness({ reader: recorded('m0c-verify-chain') });
     expect(await run(['bind', 'verify', m0c, '--chain'], h.ctx)).toBe(EXIT.ok);
     expect(h.out()).toBe(output('m0c-verify-chain'));
-    expect(h.out()).toMatch(/PASS\s+chain\.binding\s+the key is bound and Active under the named account/);
+    expect(h.out()).toMatch(
+      /PASS\s+chain\.binding\s+under eip155 the key is bound and Active under the named account/,
+    );
     expect(h.out()).toMatch(/PASS\s+chain\.genesis/);
   });
 
-  it('status from a proof file shows the binding, the missing agent and the verdict', async () => {
+  it('status reports every namespace it checked, the binding in each, and the verdict', async () => {
     const h = harness({ reader: recorded('m0c-status') });
     expect(await run(['bind', 'status', '--proof', m0c], h.ctx)).toBe(EXIT.ok);
     expect(h.out()).toBe(output('m0c-status'));
-    expect(h.out()).toContain(`Active, owned by ${ACCOUNT}`);
-    expect(h.out()).toContain('none linked to this key');
+    expect(h.out()).toContain('checked      2 namespaces, most specific first');
+    expect(h.out()).toMatch(/eip155:84532\s+not bound; no agent linked/);
+    expect(h.out()).toMatch(new RegExp(`eip155\\s+Active, owned by ${ACCOUNT}; no agent linked`));
+    expect(h.out()).toContain('selected     none');
     expect(h.out()).toContain('key_bound_no_active_agent');
+  });
+
+  it('status with --json lists the namespaces and one match for each, in order', async () => {
+    const h = harness({ reader: recorded('m0c-status') });
+    expect(await run(['bind', 'status', '--proof', m0c, '--json'], h.ctx)).toBe(EXIT.ok);
+    const json = JSON.parse(h.out()) as {
+      namespaces: string[];
+      matches: { namespace: string; keyOwner: string | null }[];
+    };
+    expect(json.namespaces).toEqual(['eip155:84532', 'eip155']);
+    expect(json.matches.map((m) => m.namespace)).toEqual(['eip155:84532', 'eip155']);
+    expect(json.matches.map((m) => m.keyOwner)).toEqual([null, ACCOUNT]);
   });
 
   it('status from a public key, in either form, gives the same answer as from the proof', async () => {
@@ -642,10 +789,11 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
       const h = harness({ reader: recorded('m0c-status') });
       expect(await run(['bind', 'status', '--public-key', key, '--json'], h.ctx)).toBe(EXIT.ok);
       const json = JSON.parse(h.out()) as {
-        binding: { owner: string; status: string };
+        matches: { namespace: string; keyOwner: string | null; keyStatus: string | null }[];
         verdict: { reason: string };
       };
-      expect(json.binding).toEqual({ owner: ACCOUNT, status: 'Active' });
+      const bare = json.matches.find((m) => m.namespace === 'eip155');
+      expect(bare).toMatchObject({ keyOwner: ACCOUNT, keyStatus: 'Active' });
       expect(json.verdict.reason).toBe('key_bound_no_active_agent');
     }
   });
@@ -678,8 +826,9 @@ describe('bind status, from the resolver recorded cases', () => {
   const status = async (name: string, extra: string[] = []) => {
     const recorded = loadRecordedCase(name);
     const h = harness({ reader: new RecordedChainReader(recorded.calls) });
+    // the recorded cases hold reads under the legacy bare namespace only
     const code = await run(
-      ['bind', 'status', '--public-key', keyOf(recorded.calls), '--json', ...extra],
+      ['bind', 'status', '--public-key', keyOf(recorded.calls), '--namespaces', 'eip155', '--json', ...extra],
       h.ctx,
     );
     return { code, json: JSON.parse(h.out()) as Record<string, any>, text: h };
@@ -694,13 +843,23 @@ describe('bind status, from the resolver recorded cases', () => {
 
   it('a key that is not bound', async () => {
     const { json } = await status('key-not-bound');
-    expect(json['binding']).toBeNull();
+    expect(json['matches']).toEqual([
+      {
+        namespace: 'eip155',
+        keyOwner: null,
+        keyStatus: null,
+        agentOwner: null,
+        agentStatus: null,
+        tokenId: null,
+      },
+    ]);
+    expect(json['selected']).toBeNull();
     expect(json['verdict'].reason).toBe('key_not_bound');
   });
 
   it('a revoked key', async () => {
     const { json } = await status('key-revoked');
-    expect(json['binding'].status).toBe('Revoked');
+    expect(json['matches'][0].keyStatus).toBe('Revoked');
     expect(json['verdict'].reason).toBe('key_revoked');
   });
 
@@ -708,7 +867,7 @@ describe('bind status, from the resolver recorded cases', () => {
     // Observed on testnet: the registry's lookup by external reference does not return a revoked agent.
     const { json } = await status('agent-revoked');
     expect(json['verdict'].reason).toBe('key_bound_no_active_agent');
-    expect(json['agent']).toBeNull();
+    expect(json['matches'][0].tokenId).toBeNull();
     expect(json['context']).toBeNull();
   });
 
@@ -736,7 +895,16 @@ describe('bind status, from the resolver recorded cases', () => {
     const recorded = loadRecordedCase('context-revoked');
     const h = harness({ reader: new RecordedChainReader(recorded.calls) });
     await run(
-      ['bind', 'status', '--public-key', keyOf(recorded.calls), '--prior-token', '5406000000000000'],
+      [
+        'bind',
+        'status',
+        '--public-key',
+        keyOf(recorded.calls),
+        '--namespaces',
+        'eip155',
+        '--prior-token',
+        '5406000000000000',
+      ],
       h.ctx,
     );
     expect(h.out()).toMatch(/context\s+token 5406000000000000 was revoked/);

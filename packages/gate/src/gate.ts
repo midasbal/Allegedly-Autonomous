@@ -2,21 +2,23 @@ import {
   DEFAULT_POLICY,
   TESTNET_REGISTRY,
   evaluatePayment,
-  finalizeReceipt,
+  finalizeReceiptV2,
+  parseAcceptNamespaces,
   parseRequirements,
-  resolve,
+  resolveV2,
   type Admission,
+  type AnyReceipt,
   type BlockInfo,
   type ChainReader,
   type Pin,
   type Policy,
   type RateLimitDetail,
-  type Receipt,
-  type ReceiptBody,
+  type ReceiptBodyV2,
+  type ReceiptV2,
   type Recorder,
   type RegistryAddresses,
   type Settlement,
-  type Verdict,
+  type VerdictV2,
   type X402Requirements,
 } from '@allegedly-autonomous/core';
 import { ConcurrencyLimiter, KeyedTokenBuckets, type BucketOptions, type Take } from './limits.js';
@@ -101,14 +103,14 @@ export interface GateOptions {
 }
 
 interface Pending {
-  verify: Receipt;
+  verify: ReceiptV2;
   requirements: X402Requirements;
   policy: Policy;
   priorToken: string | undefined;
   payer: string;
   expiresAtMs: number;
   /** The receipt that stands for this payment after the settle step. */
-  final: Receipt | undefined;
+  final: ReceiptV2 | undefined;
 }
 
 const MAX_PENDING = 10_000;
@@ -132,8 +134,10 @@ function paymentKey(payload: unknown): string | null {
 }
 
 /** The abort reason for a refusal: aa_not_accountable:<reason>, with the detail when there is one. */
-function refusalReason(verdict: Verdict): string {
+function refusalReason(verdict: VerdictV2): string {
   if (verdict.reason === 'rate_limited') return `aa_throttled:${verdict.detail}`;
+  // A binding conflict names owners and namespaces in its receipt, not in the response a stranger sees.
+  if (verdict.reason === 'binding_conflict') return 'aa_not_accountable:binding_conflict';
   const detail = 'detail' in verdict && typeof verdict.detail === 'string' ? `:${verdict.detail}` : '';
   const field = 'detail' in verdict && typeof verdict.detail === 'object' ? `:${verdict.detail.field}` : '';
   return `aa_not_accountable:${verdict.reason}${detail}${field}`;
@@ -144,7 +148,7 @@ function refusalReason(verdict: Verdict): string {
  * submit on chain until it is settled or expires. So a receipt is public only once it has a settlement, or its
  * authorization has expired (with a minute of margin), or it holds no authorization.
  */
-export function isPublishable(receipt: Receipt, nowUnix: number): boolean {
+export function isPublishable(receipt: AnyReceipt, nowUnix: number): boolean {
   if (receipt.settlement !== undefined) return true;
   const authorization = receipt.body.payment.authorization;
   if (authorization === null) return true;
@@ -174,6 +178,8 @@ export class AccountabilityGate {
 
   constructor(private readonly options: GateOptions) {
     this.policy = options.policy ?? DEFAULT_POLICY;
+    // A bad namespace list is a configuration error, found when the gate is built, not on the first payment.
+    if (this.policy.acceptNamespaces !== undefined) parseAcceptNamespaces(this.policy.acceptNamespaces);
     this.registry = options.registry ?? TESTNET_REGISTRY;
     this.now = options.now ?? Date.now;
     const limits: GateLimits = { ...DEFAULT_LIMITS, ...options.limits };
@@ -262,7 +268,7 @@ export class AccountabilityGate {
       return { ok: true, release };
     };
 
-    const resolution = await resolve({
+    const resolution = await resolveV2({
       paymentPayload: ctx.paymentPayload,
       requirements,
       policy,
@@ -302,7 +308,7 @@ export class AccountabilityGate {
       return abort(refusalReason(verdict), `The payment was refused (${verdict.reason}).`);
     }
 
-    let receipt: Receipt;
+    let receipt: ReceiptV2;
     try {
       // A refusal is low priority in the store: it must not use up the room that accepted payments need.
       receipt = await this.seal(resolution.body, verdict.decision === 'refuse');
@@ -410,7 +416,7 @@ export class AccountabilityGate {
     }
 
     let mode: 'reused' | 'reread';
-    let body: ReceiptBody;
+    let body: ReceiptBodyV2;
     if (
       latest !== undefined &&
       latest.finalized &&
@@ -421,12 +427,12 @@ export class AccountabilityGate {
       body = { ...verifyBody, settle: { mode, verifyReceiptId: pending.verify.id } };
     } else {
       mode = 'reread';
-      const decoded = verifyBody.decoded;
+      const selected = verifyBody.decoded?.selected;
       const pin: Pin = {
-        ...(decoded?.keyOwner ? { expectedOwner: decoded.keyOwner } : {}),
-        ...(decoded?.tokenId ? { expectedToken: decoded.tokenId } : {}),
+        ...(selected?.keyOwner ? { expectedOwner: selected.keyOwner } : {}),
+        ...(selected?.tokenId ? { expectedToken: selected.tokenId } : {}),
       };
-      const resolution = await resolve({
+      const resolution = await resolveV2({
         paymentPayload: ctx.paymentPayload,
         requirements: pending.requirements,
         policy: { ...this.policy, pin },
@@ -440,7 +446,7 @@ export class AccountabilityGate {
       body = resolution.body;
     }
 
-    let receipt: Receipt;
+    let receipt: ReceiptV2;
     try {
       receipt = await this.seal(body);
     } catch {
@@ -542,33 +548,34 @@ export class AccountabilityGate {
   /** Trust on first use: remember the owner and token of the first accepted receipt, and track the latest token. */
   private async recordPin(
     signer: string,
-    body: ReceiptBody,
+    body: ReceiptBodyV2,
     receiptId: string,
     nowUnix: number,
     fromStatic: boolean,
   ): Promise<void> {
     const tofu = this.options.tofu;
-    const decoded = body.decoded;
-    if (tofu === undefined || fromStatic || decoded?.keyOwner == null || decoded.tokenId == null) return;
+    // Pins stay keyed by the signer key. The owner and token they hold are those of the selected match.
+    const selected = body.decoded?.selected;
+    if (tofu === undefined || fromStatic || selected == null) return;
     const existing = tofu.book.get(signer);
     if (existing === undefined) {
       await tofu.book.put(signer, {
-        owner: decoded.keyOwner,
-        token: decoded.tokenId,
+        owner: selected.keyOwner,
+        token: selected.tokenId,
         firstReceiptId: receiptId,
         firstSeenUnix: nowUnix,
         updatedUnix: nowUnix,
       });
-    } else if (existing.owner !== decoded.keyOwner) {
+    } else if (existing.owner !== selected.keyOwner) {
       // A pin appeared for another owner while this payment was being checked. Do not accept it under the old pin.
       throw new Error('the pin changed while the payment was being checked');
-    } else if (existing.token !== decoded.tokenId) {
-      await tofu.book.put(signer, { ...existing, token: decoded.tokenId, updatedUnix: nowUnix });
+    } else if (existing.token !== selected.tokenId) {
+      await tofu.book.put(signer, { ...existing, token: selected.tokenId, updatedUnix: nowUnix });
     }
   }
 
-  private async seal(body: ReceiptBody, lowPriority = false): Promise<Receipt> {
-    const receipt = await finalizeReceipt(body, { recorder: this.options.recorder });
+  private async seal(body: ReceiptBodyV2, lowPriority = false): Promise<ReceiptV2> {
+    const receipt = await finalizeReceiptV2(body, { recorder: this.options.recorder });
     await this.options.store.appendReceipt(receipt, Math.floor(this.now() / 1000), { lowPriority });
     return receipt;
   }

@@ -35,6 +35,8 @@ const base = await signBindingRequest(
     keyRegistry: { index: '12801', subindex: '0' },
     label: 'test vector, key 0x01',
     createdAt: '2026-12-02T09:00:00Z',
+    namespace: 'eip155',
+    version: 1,
   }),
   signer,
 );
@@ -46,6 +48,8 @@ const bigIndex = await signBindingRequest(
     keyRegistry: { index: '4294967296', subindex: '1' },
     label: 'test vector, registry index above 2^32',
     createdAt: '2026-12-02T09:00:00Z',
+    namespace: 'eip155',
+    version: 1,
   }),
   signer2,
 );
@@ -70,6 +74,8 @@ const accepted = {
     },
     label: 'accepted by the testnet registry in M0c',
     createdAt: `${statSync(m0cPath).mtime.toISOString().slice(0, 19)}Z`,
+    namespace: 'eip155',
+    version: 1,
   }),
   publicKey: old.publicKey,
   address: old.address,

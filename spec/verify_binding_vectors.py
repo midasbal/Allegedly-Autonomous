@@ -191,13 +191,22 @@ def _label_ok(label):
     return not any(unicodedata.category(ch) in ("Cc", "Cf", "Zl", "Zp") for ch in label)
 
 
+def namespace_ok(version, namespace) -> bool:
+    """Version 1 files name the legacy bare namespace only. Version 2 also allows eip155:<chainId> (decimal, no leading zeros)."""
+    if not isinstance(namespace, str):
+        return False
+    if version == 1:
+        return namespace == "eip155"
+    return re.fullmatch(r"eip155(:(0|[1-9][0-9]{0,19}))?", namespace) is not None
+
+
 def format_ok(proof) -> bool:
     keys = ["v", "request", "publicKey", "address", "signature", "canonicalHex", "sha256"]
-    if not _is_object(proof, keys) or proof["v"] != 1:
+    if not _is_object(proof, keys) or proof["v"] not in (1, 2) or isinstance(proof["v"], bool):
         return False
     request = proof["request"]
     request_keys = ["v", "concordiumAccount", "genesisHash", "keyRegistry", "namespace", "scheme", "label", "createdAt"]
-    if not _is_object(request, request_keys) or request["v"] != 1:
+    if not _is_object(request, request_keys) or request["v"] != proof["v"] or isinstance(request["v"], bool):
         return False
     try:
         account_bytes(request["concordiumAccount"])
@@ -207,7 +216,7 @@ def format_ok(proof) -> bool:
     checks = [
         re.fullmatch(r"[0-9a-f]{64}", str(request["genesisHash"])) is not None,
         _is_object(registry, ["index", "subindex"]) and _is_u64(registry["index"]) and _is_u64(registry["subindex"]),
-        request["namespace"] == "eip155",
+        namespace_ok(proof["v"], request["namespace"]),
         request["scheme"] == "ethereum-personal-sign",
         _label_ok(request["label"]),
         re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", str(request["createdAt"])) is not None,

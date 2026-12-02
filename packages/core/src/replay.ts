@@ -5,6 +5,7 @@ import { evaluatePayment } from './payment.js';
 import { DEFAULT_POLICY, policyHash } from './policy.js';
 import { receiptId, recoverRecorderPublicKey, verifyRecorderSignature } from './receipt.js';
 import { validateReceipt } from './receipt-validate.js';
+import { replayValidatedV2 } from './replay-v2.js';
 import { classifyContext, decide } from './resolver.js';
 import {
   READ_TARGETS,
@@ -17,6 +18,7 @@ import {
   type ReadId,
 } from './registry.js';
 import type { SettlementChecker } from './settlement.js';
+import type { ReceiptV2 } from './types-v2.js';
 import type {
   Receipt,
   ReceiptBody,
@@ -125,6 +127,8 @@ export async function replay(receipt: unknown, options: ReplayOptions): Promise<
     };
   }
   try {
+    // Dispatch on the receipt version: each version has its own schema, recorder prefix and decision rules.
+    if ((receipt as { v?: unknown }).v === '2') return await replayValidatedV2(receipt as ReceiptV2, options);
     return await replayValidated(receipt as Receipt, options);
   } catch (error) {
     // Fail closed: an unexpected error never turns into a pass.

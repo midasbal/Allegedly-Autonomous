@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { finalizeReceipt, type Receipt } from '@allegedly-autonomous/core';
+import { finalizeReceipt, type AnyReceipt, type Receipt } from '@allegedly-autonomous/core';
 import { loadRecordedCase } from '../../core/test/support/fixtures.js';
 import { receiptFor } from '../../core/test/support/receipts.js';
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
@@ -20,6 +20,7 @@ import {
   ScriptedReader,
   harness,
   hookContext,
+  legacyPolicy,
   recordedBlock,
   recorder,
   tempDir,
@@ -58,7 +59,7 @@ async function distinct(n: number): Promise<Receipt[]> {
     ),
   );
 }
-const lineBytes = (r: Receipt): number => JSON.stringify({ t: 1, kind: 'receipt', receipt: r }).length + 1;
+const lineBytes = (r: AnyReceipt): number => JSON.stringify({ t: 1, kind: 'receipt', receipt: r }).length + 1;
 
 describe('the receipt store cannot be filled by strangers', () => {
   it('turns away refusals at three quarters full, and still takes accepted payments up to the cap', async () => {
@@ -109,6 +110,7 @@ describe('the receipt store cannot be filled by strangers', () => {
       recorder,
       store,
       now: () => revoked.nowUnix * 1000,
+      policy: legacyPolicy,
       log: (e) => void events.push(e.event + ':' + (e.reason ?? '')),
     });
     const scope: RequestScope = {};
@@ -123,6 +125,7 @@ describe('the receipt store cannot be filled by strangers', () => {
       recorder,
       store,
       now: () => accountable.nowUnix * 1000,
+      policy: legacyPolicy,
     });
     expect(await open.beforeVerify(hookContext(accountable))).toBeUndefined();
   });

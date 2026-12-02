@@ -61,6 +61,11 @@ export interface Policy {
   /** CAIP-2 identifiers of the payment networks the seller accepts, for example eip155:84532. */
   allowedNetworks: string[];
   pin?: Pin;
+  /**
+   * Receipt v2 only: the namespaces under which an EVM key may be bound, most specific first. Absent means the default
+   * for the payment's chain (see namespaces.ts). Receipt v1 never carries it and its validator rejects it.
+   */
+  acceptNamespaces?: string[];
 }
 
 // ---------------------------------------------------------------------------------------------

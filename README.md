@@ -67,17 +67,17 @@ Settings come from environment variables. Values are paths or URLs, never keys. 
 An agent's EVM key becomes accountable when its Concordium owner binds it to their account in the CIS-8 key registry. The binding needs the key's consent: a signature, by the agent's key, over bytes that name the account, the registry and the chain. `allegedly bind` does the agent's side of that and gives the owner a way to check the result without trusting any web page. Everything runs against the Concordium testnet; there is no mainnet deployment of the registries, and `--network mainnet` is refused.
 
 ```
-allegedly bind request --account <concordium account> --label <text> [--network testnet] [--out <request.json>]
+allegedly bind request --account <concordium account> --label <text> [--network testnet] [--chain-id <n> | --namespace eip155:<n> | --legacy-namespace] [--out <request.json>]
 allegedly bind sign <request.json> --out <proof.json> [--key-file <path>] [--expect-account <account>] [--yes]
-allegedly bind verify <proof.json> [--account <concordium account>] [--chain] [--json]
-allegedly bind status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--prior-token <hex>] [--expect-owner <account>] [--json]
+allegedly bind verify <proof.json> [--account <concordium account>] [--namespace <namespace>] [--chain] [--json]
+allegedly bind status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--chain-id <n> | --namespaces <list>] [--prior-token <hex>] [--expect-owner <account>] [--json]
 ```
 
-1. **request** (the owner, or the owner console) writes a request file: the account, the network's genesis hash, the key registry (the trusted one for the network, from the build's configuration), the namespace `eip155`, the scheme `ethereum-personal-sign`, a label and a creation time. It carries no key.
+1. **request** (the owner, or the owner console) writes a request file: the account, the network's genesis hash, the key registry (the trusted one for the network, from the build's configuration), the namespace, the scheme `ethereum-personal-sign`, a label and a creation time. It carries no key. The namespace is `eip155:<chain id>`, by default `eip155:84532` (or the chain of `AA_PAYMENT_NETWORK`, or `--chain-id`). The bare `eip155` of the first deployments is legacy: it is written only with an explicit `--legacy-namespace`, and the command prints that it is legacy.
 2. **sign** (the agent) reads the agent's EVM key from a file (`--key-file` or `AA_AGENT_KEY_FILE`; never the key itself on the command line), builds the canonical bytes itself from the structured request, prints a summary and waits for a typed `yes` (or `--yes`), signs with a standard `personal_sign` and writes the proof file. It refuses a request for another chain or for any registry other than the trusted one, it takes no raw bytes or hex to sign, and it never prints the key. `--expect-account` makes it refuse a request that names any other account.
 3. **verify** (the owner) recomputes everything from the fields: the canonical bytes, their sha256, the key the signature recovers to, and the address, and compares the network, the registry, the namespace and the scheme with what this build trusts. A declared value in the file is never taken on trust. With `--chain` it also reads the registry at the last finalized block and shows whether the key is bound yet (a `WARN` before the owner submits it is normal).
 4. The owner **submits** the proof from their own account. The demo operator tool does it: `pnpm --filter @allegedly-autonomous/demo ops submit-proof <proof.json>`. It runs the same checks first, and needs no key of the agent's.
-5. **status** shows the key's binding and the agent behind it at the last finalized block, with the verdict the gate would reach. The registry is keyed by public key, so `status` takes a public key, a proof file or the agent's key file. An EVM address alone cannot be looked up (observed: the registry does not index keys by address), and the command says so. When an agent used to stand behind the key, `--prior-token` names it and the output says whether it was revoked, transferred or unlinked; `--expect-owner` is the owner that relationship referred to.
+5. **status** shows the key's binding and the agent behind it at the last finalized block, with the verdict the gate would reach. The registry is keyed by public key, so `status` takes a public key, a proof file or the agent's key file. An EVM address alone cannot be looked up, and the command says so (inferred, not observed directly: the CIS-8 key types are public key encodings, and an `ownerOfKey` probe with address-style key types failed). It reports every namespace it checked (by default `eip155:<chain id>` and the legacy `eip155`, read at one finalized block), the key and agent found under each, the namespace the gate would select, and the verdict, which can be `binding_conflict`. When an agent used to stand behind the key, `--prior-token` names it and the output says whether it was revoked, transferred or unlinked; `--expect-owner` is the owner that relationship referred to.
 
 Unsafe input fails closed with exit code 2: an unknown network, a request that names another chain or an untrusted registry, a missing or extra field, a file that is not a regular file or is larger than 16 KiB, malformed JSON, a key given where a path belongs. An exit code of 1 means a check failed, or the agent said no.
 
@@ -93,7 +93,7 @@ BINDING SUMMARY (read this before signing)
   namespace / scheme    eip155 / ethereum-personal-sign
   label (not signed)    live test
   message               239 bytes, sha256 beb132607f0e7a59ecb553aa3c9aab46d18957b19c2bf677a4e34c2f00c04ca2
-  Signing is permanent consent: whoever holds the proof can bind this key to that account at any time.
+  Signing is permanent consent: the owner of that account can bind this key to it at any time.
 Type "yes" to sign this binding: yes
 wrote the proof to proof.json
 
@@ -118,6 +118,8 @@ verdict      refuse: key_bound_no_active_agent
 ```
 
 The last verdict is correct: the key is bound, and the owner has not registered an agent for it yet.
+
+That run predates the CAIP-2 default. Its namespace line shows the legacy `eip155`, and its status output lists one binding where the current one lists every namespace it checked (`eip155:84532`, then `eip155`) with the key and agent found under each. A request made now shows `eip155:84532`.
 
 **A signed proof is permanent consent.** It has no nonce and no expiry, and nothing on chain consumes it. Whoever holds it can submit it again, from the account it names, whenever the key is not bound to that account, with no further signature from the key. This happened in the M0c testnet run: in transaction `635980e893f1fe92e028ed02c14e2a93989f8719e771faacb643053adc8e5458`, an owner re-registered a key that had been displaced, from its stored proof, without the key. (The chain shows that transaction to be a finalized `CIS-8.registerExternalKey` call on the key registry; that it reused a stored proof is the run's own record.) That is useful to an owner and a risk to an agent. Give a proof only to the owner of the account it names, and treat a proof as sensitive as the permission it is.
 
@@ -223,9 +225,20 @@ The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call.
 
 `apps/demo/scripts/latency.ts` measures how long a revocation takes to turn into a refusal, using real revokes and no payments. It prints the timeline of each run: when the revoke was submitted, when its block was produced, when the client saw it finalized, when an independent poller did, and each of the gate's reads with the finalized block it used.
 
+### Namespaces and receipt v2 (a draft)
+
+The key registry names a key by `{key type, namespace, public key}`, and two namespaces are two independent keys. The first deployments used the bare namespace `eip155`; CIS-8 names chains with CAIP-2, so new bindings use `eip155:<chain id>`. A gate therefore accepts an ordered list of namespaces (policy field `acceptNamespaces`, default `["eip155:<payment chain id>", "eip155"]`; more entries are opt-in) and reads every one of them at one pinned finalized block. It decides in this order:
+
+1. If any two accepted namespaces hold key records (of any status) with different owners and at least one is Active, it refuses `binding_conflict`. The detail names each namespace, owner and status.
+2. Otherwise it selects the most specific namespace that has an Active key and an Active agent with the same owner as the key. That namespace is the matched one.
+3. Records of the same owner in other namespaces (a key with no agent, a revoked legacy binding, a second agent) are recorded and are not a conflict.
+4. Otherwise the existing reasons keep their meaning: `key_not_bound`, `key_revoked`, `key_bound_no_active_agent`, `owner_mismatch`.
+
+The gate now emits receipt v2 only. v2 (`spec/receipt-v2.schema.json`, `spec/vectors/receipt-v2.vectors.json`) records the accepted list, the matched namespace, one decoded match per namespace and the reads of each; its recorder message prefix is `allegedly-autonomous/receipt/v2:`, and the id is still the SHA-256 of the RFC 8785 body. Receipt v1 is frozen: its schema, vectors and fixtures are unchanged, and `validateReceipt` and `replay` read `v` and apply that version's rules. A read id a verifier does not know is reported as `skip`, not `fail`. v2 is a draft until the later passes extend it. `allegedly resolve --receipt-version 2` makes a v2 receipt from the command line; the default is still 1. Binding proof v2 (`spec/binding-proof-v2.schema.json`) only widens the namespace to `eip155` or `eip155:<digits>`; v1 proof files stay valid.
+
 ## Verifying receipts independently
 
-A receipt does not have to be trusted. Everything needed to check one is public and documented in `spec/`.
+A receipt does not have to be trusted. The text below describes version 1; version 2 differs as described above. Everything needed to check one is public and documented in `spec/`.
 
 - **Schema.** `spec/receipt-v1.schema.json` is a JSON Schema (draft 2020-12) for the receipt document: `v`, `id`, `body`, an optional `recorderSignature` and an optional `settlement` addendum. Numbers are strings throughout.
 - **Id.** The id is the lowercase hex SHA-256 of the RFC 8785 canonical JSON of `body`, encoded as UTF-8. The settlement addendum is outside the hashed body, so adding it does not change the id.
@@ -236,15 +249,19 @@ A receipt does not have to be trusted. Everything needed to check one is public 
 
   ```
   python3 -I spec/verify_vectors.py spec/vectors/receipt-v1.vectors.json
+  python3 -I spec/verify_vectors.py spec/vectors/receipt-v2.vectors.json
   ```
 
-  It checks the canonical form and the hashing. It does not check signatures or the chain reads.
+  It checks the canonical form and the hashing, the recorder message prefix, and (for v2) that each verdict follows from the recorded per-namespace matches by the decision order above. It does not check signatures or the chain reads.
 
 - **Binding proofs.** `spec/binding-proof-v1.schema.json` describes the binding proof file (and, at `#/$defs/request`, the request file), including the exact layout of the canonical bytes that are signed. `spec/vectors/binding-proof-v1.vectors.json` has 16 vectors: valid proofs (one of them a proof the testnet key registry accepted in an earlier run), tampered ones, malformed ones, and one that shows the label is not signed. Each vector lists the checks that must fail. `spec/verify_binding_vectors.py` checks them with no code shared with the TypeScript implementation, using only the Python standard library (it implements Keccak-256, secp256k1 key recovery, the base58 account address and the EIP-55 checksum itself):
 
   ```
   python3 -I spec/verify_binding_vectors.py spec/vectors/binding-proof-v1.vectors.json
+  python3 -I spec/verify_binding_vectors.py spec/vectors/binding-proof-v2.vectors.json
   ```
+
+  Binding proof v2 (`spec/binding-proof-v2.schema.json`, 28 vectors: the 16 above plus 12 CAIP-2 cases) widens only the namespace to `eip155` or `eip155:<digits>`. The byte layout is unchanged, and the namespace is in the signed bytes twice (as its own field and inside the key id).
 
 To check a receipt fully, a verifier recomputes the payment digest and signer, then re-runs each recorded contract read at the recorded finalized block on any Concordium node and compares the return bytes, and finally re-derives the verdict from those bytes. `allegedly replay` does exactly this.
 
@@ -256,7 +273,7 @@ A receipt is a resolution record. It shows that, at one finalized Concordium blo
 - A stolen key is accepted as the agent until its owner revokes the agent. Revocation shows up on the next read of a finalized block.
 - The default registry addresses are the testnet deployment.
 - A binding proof is permanent consent for the account it names (see `allegedly bind`), and its label and creation time are not signed. The agent should give a proof only to the owner of that account, and a checker must never decide anything from the label.
-- The registry cannot be queried by EVM address, only by public key, so `allegedly bind status` cannot answer for an address alone.
+- The registry is keyed by public key, so `allegedly bind status` cannot answer for an address alone (inferred, see above).
 - `allegedly bind sign` does not check the permissions of the key file. Keep it mode 600 in a private directory.
 - The public testnet node rate-limits bursts. The reader spaces its calls and backs off on HTTP 429, and it refuses when it cannot read the chain.
 - A replay shows that a receipt is consistent with the registries it names, not that those registries are the right ones. It reports `chain.registry` as a pass only for the registries the verifier trusts (the testnet deployment by default) and as a warning for any others.

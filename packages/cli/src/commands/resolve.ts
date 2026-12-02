@@ -3,10 +3,13 @@ import { privateKeyToAccount } from 'viem/accounts';
 import {
   DEFAULT_POLICY,
   finalizeReceipt,
+  finalizeReceiptV2,
   parsePolicy,
+  parsePolicyV2,
   parseRequirements,
   recorderFromAccount,
   resolve,
+  resolveV2,
   type Hex,
   type Policy,
   type Recorder,
@@ -15,9 +18,11 @@ import {
 import { EXIT, LIMITS, UsageError, readJson, readLimited, type Command } from '../command.js';
 import type { CliContext } from '../context.js';
 
-const USAGE = `allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>]
+const USAGE = `allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>] [--receipt-version 1|2]
 
 Resolves the accountable Concordium agent behind an x402 EVM payment and prints a receipt.
+--receipt-version 2 (a draft) reads every namespace of the policy's acceptNamespaces (default: eip155:<chain id> and
+the legacy eip155) and makes a receipt v2. The default is still version 1, which reads the legacy eip155 only.
 payment.json is the decoded x402 PaymentPayload, or the base64 PAYMENT-SIGNATURE header text.
 If AA_RECORDER_KEY_FILE names a key file, the receipt is signed by that recorder key.
 Exit code 0 means accepted, 1 means refused, 2 means bad usage.`;
@@ -82,6 +87,7 @@ export const resolveCommand: Command = {
           out: { type: 'string' },
           'prior-token': { type: 'string' },
           now: { type: 'string' },
+          'receipt-version': { type: 'string' },
           help: { type: 'boolean' },
         },
       });
@@ -102,6 +108,9 @@ export const resolveCommand: Command = {
     if (values.now !== undefined && !/^[0-9]{1,15}$/.test(values.now)) {
       throw new UsageError('--now must be unix seconds (up to 15 digits)');
     }
+    const receiptVersion = values['receipt-version'] ?? '1';
+    if (receiptVersion !== '1' && receiptVersion !== '2')
+      throw new UsageError('--receipt-version must be 1 or 2');
 
     const paymentPayload = decodePaymentText(
       await readLimited(ctx, paymentPath, 'the payment', LIMITS.inputBytes),
@@ -112,13 +121,38 @@ export const resolveCommand: Command = {
       requirements = parseRequirements(
         await readJson(ctx, values.requirements, 'requirements', LIMITS.inputBytes),
       );
-      policy = values.policy
-        ? parsePolicy(await readJson(ctx, values.policy, 'the policy', LIMITS.inputBytes))
-        : DEFAULT_POLICY;
+      const raw = values.policy
+        ? await readJson(ctx, values.policy, 'the policy', LIMITS.inputBytes)
+        : undefined;
+      // acceptNamespaces belongs to receipt v2: a v1 receipt cannot carry it, so a v1 run rejects it
+      policy =
+        raw === undefined ? DEFAULT_POLICY : receiptVersion === '2' ? parsePolicyV2(raw) : parsePolicy(raw);
     } catch (error) {
       throw asUsageError(error);
     }
     const recorder = await loadRecorder(ctx);
+
+    if (receiptVersion === '2') {
+      const resolutionV2 = await resolveV2({
+        paymentPayload,
+        requirements,
+        policy,
+        reader: ctx.makeReader(ctx.env),
+        ...(recorder ? { recorder: { address: recorder.address } } : {}),
+        ...(values['prior-token'] !== undefined ? { priorToken: values['prior-token'] } : {}),
+        ...(values.now !== undefined ? { nowUnix: Number(values.now) } : {}),
+      });
+      const receiptV2 = await finalizeReceiptV2(resolutionV2.body, recorder ? { recorder } : {});
+      const textV2 = `${JSON.stringify(receiptV2, null, 2)}\n`;
+      if (values.out) await ctx.writeText(values.out, textV2);
+      else ctx.stdout(textV2);
+      const verdict = resolutionV2.verdict;
+      const matched = resolutionV2.body.binding.matched;
+      ctx.stderr(
+        `${verdict.decision}: ${verdict.reason}${matched !== null ? ` (matched ${matched})` : ''}\nreceipt id ${receiptV2.id}, version 2${recorder ? `, signed by ${recorder.address}` : ', unsigned'}\n`,
+      );
+      return verdict.decision === 'accept' ? EXIT.ok : EXIT.refused;
+    }
 
     const resolution = await resolve({
       paymentPayload,

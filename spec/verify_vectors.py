@@ -1,11 +1,18 @@
-"""Independent check of spec/vectors/receipt-v1.vectors.json using only the Python standard library.
+"""Independent check of spec/vectors/receipt-v1.vectors.json and spec/vectors/receipt-v2.vectors.json using only the
+Python standard library.
 
 For string, boolean, null, object and array values (the only kinds a receipt body contains), RFC 8785
 canonical JSON equals json.dumps with sorted keys, no whitespace and ensure_ascii disabled, provided that
 property names stay inside the Basic Multilingual Plane (Python sorts by code point, RFC 8785 sorts by
 UTF-16 code unit, and the two orders agree there). The vectors respect that limit.
 
+Version 2 vectors get two more checks. The recorder message uses the v2 prefix, and the verdict of every accept or
+conflict decision is recomputed from the recorded per-namespace matches by a second implementation of the decision
+order (conflict, then the most specific namespace with an Active key and an Active agent of the same owner, then the
+four older reasons), so the rule is not defined only by the TypeScript code.
+
 Usage: python3 -I spec/verify_vectors.py spec/vectors/receipt-v1.vectors.json
+       python3 -I spec/verify_vectors.py spec/vectors/receipt-v2.vectors.json
 """
 
 import hashlib
@@ -17,25 +24,72 @@ def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def decide_v2(matches):
+    """The v2 decision over matches in policy order. Returns (reason, matched namespace or None)."""
+    keyed = [m for m in matches if m["keyOwner"] is not None]
+    owners = {m["keyOwner"] for m in keyed}
+    if len(owners) > 1 and any(m["keyStatus"] == "Active" for m in keyed):
+        return "binding_conflict", None
+    for m in matches:
+        if (
+            m["keyStatus"] == "Active"
+            and m["agentStatus"] == "Active"
+            and m["agentOwner"] == m["keyOwner"]
+        ):
+            return "accountable", m["namespace"]
+    active = [m for m in matches if m["keyStatus"] == "Active"]
+    if not keyed:
+        return "key_not_bound", None
+    if not active:
+        return "key_revoked", None
+    if any(m["agentStatus"] == "Active" and m["agentOwner"] != m["keyOwner"] for m in active):
+        return "owner_mismatch", None
+    return "key_bound_no_active_agent", None
+
+
+def check_v2_body(vector):
+    body = vector["body"]
+    decoded = body.get("decoded")
+    if decoded is None:
+        return {}
+    reason, matched = decide_v2(decoded["matches"])
+    verdict = body["verdict"]
+    checks = {
+        "decision.reason": verdict["reason"] == reason,
+        "decision.matched": body["binding"]["matched"] == matched,
+        "decision.accepted": body["binding"]["accepted"] == [m["namespace"] for m in decoded["matches"]],
+    }
+    # A pin can turn an otherwise accountable resolution into pin_mismatch; no vector here carries a pin.
+    if body["pin"]["result"] != "none":
+        checks = {k: v for k, v in checks.items() if k != "decision.reason"}
+    return checks
+
+
 def main(path):
     with open(path, encoding="utf8") as fh:
         doc = json.load(fh)
+    version = "2" if doc["recorderMessagePrefix"].endswith("/v2:") else "1"
     failures = 0
-    for vector in doc["vectors"]:
+    entries = list(doc["vectors"])
+    for case in doc.get("dispatch", {}).get("cases", []):
+        entries.append(case)
+    for vector in entries:
         text = canonical(vector["body"])
         raw = text.encode("utf8")
-        checks = {
-            "canonicalJson": text == vector["canonicalJson"],
-            "canonicalUtf8Hex": raw.hex() == vector["canonicalUtf8Hex"],
-            "id": hashlib.sha256(raw).hexdigest() == vector["id"],
-        }
+        checks = {"id": hashlib.sha256(raw).hexdigest() == vector["id"]}
+        if "canonicalJson" in vector:
+            checks["canonicalJson"] = text == vector["canonicalJson"]
+            checks["canonicalUtf8Hex"] = raw.hex() == vector["canonicalUtf8Hex"]
+        if version == "2" and vector in doc["vectors"]:
+            checks.update(check_v2_body(vector))
         status = "ok" if all(checks.values()) else "FAIL " + ",".join(k for k, v in checks.items() if not v)
         failures += 0 if all(checks.values()) else 1
         print(f"{vector['name']}: {status}")
     recorder = doc["recorderVector"]
+    prefix_ok = doc["recorderMessagePrefix"] == f"allegedly-autonomous/receipt/v{version}:"
     expected_message = doc["recorderMessagePrefix"] + next(v["id"] for v in doc["vectors"] if v["name"] == recorder["vector"])
-    message_ok = expected_message == recorder["message"]
-    print(f"recorder message string: {'ok' if message_ok else 'FAIL'}")
+    message_ok = prefix_ok and expected_message == recorder["message"]
+    print(f"recorder message string (v{version} prefix): {'ok' if message_ok else 'FAIL'}")
     failures += 0 if message_ok else 1
     return failures
 

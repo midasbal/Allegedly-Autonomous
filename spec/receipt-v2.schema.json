@@ -1,0 +1,550 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://allegedly-autonomous.invalid/spec/receipt-v2.schema.json",
+  "title": "Allegedly Autonomous resolution receipt, version 2 (draft)",
+  "description": "DRAFT: this version will be extended by later passes and frozen before submission. A resolution receipt records what a counterparty resolved for an x402 EVM payment at one finalized Concordium block, over every namespace its policy accepts. It is not proof of payment. The id is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of body. If a recorder is present in the body, recorderSignature is an EIP-191 personal_sign signature by that address over the UTF-8 string 'allegedly-autonomous/receipt/v2:' followed by the id (version 1 used the prefix 'allegedly-autonomous/receipt/v1:', so a signature cannot move between versions). The settlement addendum is outside the hashed body and is unsigned. Receipt version 1 is frozen and unchanged: its schema is receipt-v1.schema.json, and a verifier picks the schema, the recorder prefix and the decision rules from `v`. Differences from version 1: reads[] is a union on kind (only contract exists) with a registered id set and a namespace on the key lookups; payment.payloadKind names the payment rail and the old structural kind moves to payloadForm; `recovered` is replaced by `payer`; `binding` records the accepted and the matched namespace; `decoded` holds one match per accepted namespace plus the selection; the policy carries acceptNamespaces; and the reason binding_conflict exists.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "id", "body"],
+  "properties": {
+    "v": { "const": "2" },
+    "id": { "$ref": "#/$defs/hex64" },
+    "body": { "$ref": "#/$defs/body" },
+    "recorderSignature": { "$ref": "#/$defs/signature65" },
+    "settlement": { "$ref": "#/$defs/settlement" }
+  },
+  "if": { "properties": { "recorderSignature": true }, "required": ["recorderSignature"] },
+  "then": {
+    "properties": {
+      "body": { "type": "object", "properties": { "recorder": true }, "required": ["recorder"] }
+    }
+  },
+  "$defs": {
+    "hex64": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "hex": { "type": "string", "pattern": "^([0-9a-f]{2})*$" },
+    "hex32Prefixed": { "type": "string", "pattern": "^0x[0-9a-fA-F]{64}$" },
+    "address": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" },
+    "signature65": { "type": "string", "pattern": "^0x[0-9a-fA-F]{130}$" },
+    "uint": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+    "ccdAccount": { "type": "string", "pattern": "^[1-9A-HJ-NP-Za-km-z]{50}$" },
+    "tokenId": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "compressedKey": { "type": "string", "pattern": "^0[23][0-9a-f]{64}$" },
+    "caip2": { "type": "string", "pattern": "^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$" },
+    "namespace": {
+      "description": "The legacy bare namespace of the first bindings, or the CAIP-2 namespace of an EVM chain.",
+      "type": "string",
+      "pattern": "^eip155(:(0|[1-9][0-9]{0,19}))?$"
+    },
+    "status": { "enum": ["Active", "Revoked"] },
+    "contractAddress": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "subindex"],
+      "properties": { "index": { "$ref": "#/$defs/uint" }, "subindex": { "$ref": "#/$defs/uint" } }
+    },
+    "settlement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["network", "transactionHash"],
+      "properties": {
+        "network": { "$ref": "#/$defs/caip2" },
+        "transactionHash": { "$ref": "#/$defs/hex32Prefixed" }
+      }
+    },
+    "policy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version", "allowedNetworks", "acceptNamespaces"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "allowedNetworks": { "type": "array", "items": { "$ref": "#/$defs/caip2" }, "minItems": 1 },
+        "acceptNamespaces": {
+          "description": "The namespaces accepted for this payment, most specific first: the effective list, never a default marker.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/namespace" },
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true
+        },
+        "pin": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "expectedOwner": { "$ref": "#/$defs/ccdAccount" },
+            "expectedToken": { "$ref": "#/$defs/tokenId" }
+          }
+        }
+      }
+    },
+    "read": {
+      "description": "One chain read, a union on kind. Only contract exists. A replay reports an id it does not know, or one that is reserved, as skipped, not failed. Reads of ownerOfKey and agentByExternalReference say which namespace they asked about.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "contract",
+        "contractName",
+        "entrypoint",
+        "moduleRef",
+        "parameterHex",
+        "returnHex"
+      ],
+      "properties": {
+        "kind": { "const": "contract" },
+        "id": {
+          "description": "A registered id: ownerOfKey, agentByExternalReference, agentOf, and the reserved getMetadata, getAgentWallet and operatorOf. Any other identifier is allowed so that later versions can add reads.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]{0,63}$"
+        },
+        "contract": { "$ref": "#/$defs/contractAddress" },
+        "contractName": { "enum": ["CIS-8", "CIS-8004"] },
+        "entrypoint": { "type": "string", "minLength": 1 },
+        "moduleRef": { "$ref": "#/$defs/hex64" },
+        "parameterHex": { "$ref": "#/$defs/hex" },
+        "returnHex": { "$ref": "#/$defs/hex" },
+        "namespace": { "$ref": "#/$defs/namespace" }
+      }
+    },
+    "match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["namespace", "keyOwner", "keyStatus", "agentOwner", "agentStatus", "tokenId"],
+      "properties": {
+        "namespace": { "$ref": "#/$defs/namespace" },
+        "keyOwner": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
+        "keyStatus": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/status" }] },
+        "agentOwner": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
+        "agentStatus": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/status" }] },
+        "tokenId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/tokenId" }] }
+      }
+    },
+    "body": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "kind",
+        "notice",
+        "observedAtUnix",
+        "payment",
+        "payer",
+        "chain",
+        "binding",
+        "reads",
+        "decoded",
+        "policy",
+        "policyHash",
+        "pin",
+        "verdict"
+      ],
+      "properties": {
+        "type": { "const": "allegedly-autonomous/receipt" },
+        "kind": { "const": "resolution" },
+        "notice": { "const": "Resolution receipt. Not proof of payment." },
+        "observedAtUnix": { "$ref": "#/$defs/uint" },
+        "payment": {
+          "description": "A union on payloadKind. Only evm-exact-eip3009 (an x402 EVM exact payment) is implemented.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "requirements",
+            "payloadKind",
+            "payloadForm",
+            "accepted",
+            "authorization",
+            "signature",
+            "eip712"
+          ],
+          "properties": {
+            "payloadKind": { "const": "evm-exact-eip3009" },
+            "payloadForm": {
+              "enum": ["eip3009", "permit2", "malformed"],
+              "description": "What the received payload turned out to be (version 1 called this payloadKind). A receipt records what was received even when it was refused before any chain read, so authorization fields are plain strings."
+            },
+            "requirements": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["scheme", "network", "asset", "amount", "payTo", "assetTransferMethod", "domain"],
+              "properties": {
+                "scheme": { "type": "string" },
+                "network": { "type": "string" },
+                "asset": { "type": "string" },
+                "amount": { "type": "string" },
+                "payTo": { "type": "string" },
+                "assetTransferMethod": { "type": "string" },
+                "domain": {
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["name", "version"],
+                      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+                    }
+                  ]
+                }
+              }
+            },
+            "authorization": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["from", "to", "value", "validAfter", "validBefore", "nonce"],
+                  "properties": {
+                    "from": { "type": "string" },
+                    "to": { "type": "string" },
+                    "value": { "type": "string" },
+                    "validAfter": { "type": "string" },
+                    "validBefore": { "type": "string" },
+                    "nonce": { "type": "string" }
+                  }
+                }
+              ]
+            },
+            "accepted": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["network", "asset", "payTo", "amount"],
+                  "properties": {
+                    "network": { "type": ["string", "null"] },
+                    "asset": { "type": ["string", "null"] },
+                    "payTo": { "type": ["string", "null"] },
+                    "amount": { "type": ["string", "null"] }
+                  }
+                }
+              ]
+            },
+            "signature": { "oneOf": [{ "type": "null" }, { "type": "string" }] },
+            "eip712": {
+              "oneOf": [
+                { "type": "null" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["chainId", "digest"],
+                  "properties": {
+                    "chainId": { "$ref": "#/$defs/uint" },
+                    "digest": { "$ref": "#/$defs/hex32Prefixed" }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "payer": {
+          "description": "Who signed the payment. Only the evm-key kind exists: the key recovered from the payment signature.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "publicKey", "address"],
+              "properties": {
+                "kind": { "const": "evm-key" },
+                "publicKey": { "$ref": "#/$defs/compressedKey" },
+                "address": { "$ref": "#/$defs/address" }
+              }
+            }
+          ]
+        },
+        "chain": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["network", "genesisHash", "block", "keyRegistry", "agentRegistry"],
+              "properties": {
+                "network": { "$ref": "#/$defs/caip2" },
+                "genesisHash": { "$ref": "#/$defs/hex64" },
+                "block": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["hash", "height", "slotTime"],
+                  "properties": {
+                    "hash": { "$ref": "#/$defs/hex64" },
+                    "height": { "$ref": "#/$defs/uint" },
+                    "slotTime": { "type": "string", "format": "date-time" }
+                  }
+                },
+                "keyRegistry": { "$ref": "#/$defs/contractAddress" },
+                "agentRegistry": { "$ref": "#/$defs/contractAddress" }
+              }
+            }
+          ]
+        },
+        "binding": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["keyType", "accepted", "matched"],
+          "properties": {
+            "keyType": { "const": "secp256k1-compressed" },
+            "accepted": {
+              "description": "The accepted namespaces in policy order. Equal to policy.acceptNamespaces.",
+              "type": "array",
+              "items": { "$ref": "#/$defs/namespace" },
+              "minItems": 1,
+              "maxItems": 6,
+              "uniqueItems": true
+            },
+            "matched": {
+              "description": "The namespace the decision selected, one of accepted, or null.",
+              "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/namespace" }]
+            }
+          }
+        },
+        "reads": { "type": "array", "items": { "$ref": "#/$defs/read" }, "maxItems": 24 },
+        "decoded": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "matches",
+                "selected",
+                "agentUri",
+                "metadataHash",
+                "agentWallet",
+                "agentWalletIsOwner"
+              ],
+              "properties": {
+                "matches": {
+                  "description": "One entry per accepted namespace, in policy order.",
+                  "type": "array",
+                  "items": { "$ref": "#/$defs/match" },
+                  "minItems": 1,
+                  "maxItems": 6
+                },
+                "selected": {
+                  "description": "The namespace, key owner and token the decision rests on, or null when nothing was selected.",
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["namespace", "keyOwner", "tokenId"],
+                      "properties": {
+                        "namespace": { "$ref": "#/$defs/namespace" },
+                        "keyOwner": { "$ref": "#/$defs/ccdAccount" },
+                        "tokenId": { "$ref": "#/$defs/tokenId" }
+                      }
+                    }
+                  ]
+                },
+                "agentUri": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 4096 }] },
+                "metadataHash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex64" }] },
+                "agentWallet": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
+                "agentWalletIsOwner": { "oneOf": [{ "type": "null" }, { "type": "boolean" }] }
+              }
+            }
+          ]
+        },
+        "policy": { "$ref": "#/$defs/policy" },
+        "policyHash": { "$ref": "#/$defs/hex64" },
+        "pin": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["result"],
+          "properties": {
+            "result": { "enum": ["none", "pass", "fail"] },
+            "field": { "enum": ["owner", "token"] },
+            "expected": { "type": "string" },
+            "got": { "type": "string" }
+          }
+        },
+        "verdict": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["decision", "reason"],
+          "properties": {
+            "decision": { "enum": ["accept", "refuse"] },
+            "reason": {
+              "enum": [
+                "accountable",
+                "precheck_failed",
+                "unsupported_signature",
+                "signature_mismatch",
+                "key_not_bound",
+                "key_revoked",
+                "key_bound_no_active_agent",
+                "owner_mismatch",
+                "pin_mismatch",
+                "chain_read_failed",
+                "rate_limited",
+                "binding_conflict"
+              ]
+            },
+            "detail": {
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["field", "expected", "got"],
+                  "properties": {
+                    "field": { "enum": ["owner", "token"] },
+                    "expected": { "type": "string" },
+                    "got": { "type": "string" }
+                  }
+                },
+                {
+                  "description": "binding_conflict: every accepted namespace that holds a key record, in policy order, with its owner and status.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["records"],
+                  "properties": {
+                    "records": {
+                      "type": "array",
+                      "minItems": 2,
+                      "maxItems": 6,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["namespace", "owner", "status"],
+                        "properties": {
+                          "namespace": { "$ref": "#/$defs/namespace" },
+                          "owner": { "$ref": "#/$defs/ccdAccount" },
+                          "status": { "$ref": "#/$defs/status" }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "reason": { "const": "accountable" } }, "required": ["reason"] },
+              "then": {
+                "properties": { "decision": { "const": "accept" } },
+                "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
+              },
+              "else": { "properties": { "decision": { "const": "refuse" } } }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "precheck_failed" } }, "required": ["reason"] },
+              "then": {
+                "required": ["detail"],
+                "properties": {
+                  "detail": {
+                    "enum": [
+                      "malformed_payload",
+                      "scheme_unsupported",
+                      "network_not_allowed",
+                      "network_mismatch",
+                      "asset_mismatch",
+                      "pay_to_mismatch",
+                      "amount_mismatch",
+                      "not_yet_valid",
+                      "expired",
+                      "nonce_shape",
+                      "address_shape",
+                      "missing_eip712_domain"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": { "reason": { "const": "unsupported_signature" } },
+                "required": ["reason"]
+              },
+              "then": {
+                "required": ["detail"],
+                "properties": { "detail": { "enum": ["permit2", "erc6492", "non_ecdsa_length"] } }
+              }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "pin_mismatch" } }, "required": ["reason"] },
+              "then": { "required": ["detail"], "properties": { "detail": { "type": "object" } } }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "binding_conflict" } }, "required": ["reason"] },
+              "then": { "required": ["detail"], "properties": { "detail": { "type": "object" } } }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "chain_read_failed" } }, "required": ["reason"] },
+              "then": {
+                "required": ["detail"],
+                "properties": {
+                  "detail": {
+                    "enum": [
+                      "rate_limited",
+                      "network",
+                      "block_unavailable",
+                      "schema_unavailable",
+                      "invoke_failed",
+                      "unexpected_shape"
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "rate_limited" } }, "required": ["reason"] },
+              "then": {
+                "required": ["detail"],
+                "properties": { "detail": { "enum": ["client", "payer", "capacity"] } }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "reason": {
+                    "enum": [
+                      "signature_mismatch",
+                      "key_not_bound",
+                      "key_revoked",
+                      "key_bound_no_active_agent",
+                      "owner_mismatch"
+                    ]
+                  }
+                },
+                "required": ["reason"]
+              },
+              "then": {
+                "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
+              }
+            }
+          ]
+        },
+        "context": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["token", "classification"],
+          "properties": {
+            "token": { "$ref": "#/$defs/tokenId" },
+            "classification": { "enum": ["revoked", "transferred", "unlinked", "unknown"] }
+          }
+        },
+        "settle": {
+          "description": "Present only on a receipt made when the seller re-checked a verified payment just before settling it. reused: the finalized block had not moved since the verify step, so that result was carried over. reread: the registries were read again at a newer finalized block.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "verifyReceiptId"],
+          "properties": {
+            "mode": { "enum": ["reused", "reread"] },
+            "verifyReceiptId": { "$ref": "#/$defs/hex64" }
+          }
+        },
+        "recorder": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["address"],
+          "properties": { "address": { "$ref": "#/$defs/address" } }
+        }
+      }
+    }
+  }
+}

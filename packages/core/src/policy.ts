@@ -1,4 +1,5 @@
 import { canonicalHash } from './canonical-json.js';
+import { parseAcceptNamespaces } from './namespaces.js';
 import type { Policy } from './types.js';
 
 const CAIP2 = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/;
@@ -58,6 +59,21 @@ export function parsePolicy(input: unknown): Policy {
     if (Object.keys(out).length === 0) throw new Error('policy.pin must set expectedOwner or expectedToken');
     policy.pin = out;
   }
+  return policy;
+}
+
+/**
+ * Validates a policy that may carry `acceptNamespaces` (receipt v2 and the gate). With `requireAcceptNamespaces`, the
+ * list must be present, as in a v2 receipt, where the effective list is always written out. Throws with a readable
+ * message. parsePolicy itself still rejects the property, which keeps the v1 receipt validator exact.
+ */
+export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces?: boolean } = {}): Policy {
+  if (typeof input !== 'object' || input === null || Array.isArray(input))
+    throw new Error('policy must be an object');
+  const { acceptNamespaces, ...rest } = input as Record<string, unknown>;
+  const policy = parsePolicy(rest);
+  if (acceptNamespaces !== undefined) policy.acceptNamespaces = parseAcceptNamespaces(acceptNamespaces);
+  else if (options.requireAcceptNamespaces === true) throw new Error('policy.acceptNamespaces is required');
   return policy;
 }
 

@@ -1,7 +1,7 @@
   PASS  format         all fields present, in form, and no others
   PASS  network        the genesis hash is the expected network's
   PASS  registry       the key registry is the trusted one (12801,0)
-  PASS  namespace      namespace is eip155
+  PASS  namespace      namespace is eip155 (legacy: new bindings use eip155:<chainId>)
   PASS  scheme         scheme is ethereum-personal-sign
   SKIP  account        names 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR; no expected account was given
   PASS  canonical      the 239 canonical bytes recomputed from the fields equal the file's
@@ -9,5 +9,5 @@
   PASS  signature      the signature over the recomputed bytes recovers to the declared public key
   PASS  address        the address is the one the public key hashes to (0xcF0e8342f14eF2B5263fb989786A6F3566cB762c)
   PASS  chain.genesis  the node is on the network the proof names
-  PASS  chain.binding  the key is bound and Active under the named account at finalized block c4488c3fb1b2 (height 51586740)
+  PASS  chain.binding  under eip155 the key is bound and Active under the named account at finalized block c3fa47e01ec9 (height 51591812)
 result: PASS

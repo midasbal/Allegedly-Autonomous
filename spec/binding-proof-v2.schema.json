@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://allegedly-autonomous.invalid/spec/binding-proof-v2.schema.json",
+  "title": "Allegedly Autonomous key binding proof, version 2",
+  "description": "Version 2 of the binding proof file. It differs from version 1 (binding-proof-v1.schema.json, unchanged) in one thing only: the namespace may also be the CAIP-2 form eip155:<chainId>, which is the form CIS-8 names, instead of only the bare eip155 of the first bindings. The byte layout that is signed is unchanged: the namespace is written as the same length-prefixed text, twice, so a proof for eip155:84532 signs different bytes from one for eip155 and cannot be used for the other. A version 1 file is valid under these rules (a file with v 1 may only name the bare namespace), and new files are written as version 2. A proof is the agent's consent to have its EVM key bound to a Concordium account in the CIS-8 key registry. It is a request (what is to be bound) plus the agent key's signature over the CIS-8 canonical bytes built from that request and the key. The root of this schema is the proof file. A request file validates against #/$defs/request. THE SIGNATURE COVERS the account, the key registry, the genesis hash, the namespace, the key and the scheme, and nothing else: label and createdAt are for the owner's benefit and are NOT signed, so anyone holding a proof can change them without invalidating it. No decision may rest on them. A signed proof is permanent consent for the account it names: it has no nonce and no expiry, and the registry does not consume it, so the owner of that account can submit it again whenever the key is not bound to that account. No one else can use it, because the canonical bytes contain the account and the registry rejects a proof submitted by another account. CANONICAL BYTES, in order: the ASCII text 'CIS-8/v1/canonical' (18 bytes); the account, as the 32 bytes of its address (base58check with a leading version byte 1 and a 4-byte checksum, both dropped); the key registry index and then its subindex, each an unsigned 64-bit little-endian integer; the genesis hash (32 bytes); the namespace; the external key namespace (the same text again); the key type 'secp256k1-uncompressed'; the public key as a byte string (65 bytes); the scheme. Every text above is a 4-byte unsigned little-endian length followed by its UTF-8 bytes, and the public key's length is written the same way. The signature is an EIP-191 personal_sign over those bytes: secp256k1 over keccak256('\\x19Ethereum Signed Message:\\n' + the decimal length of the bytes + the bytes), written as r, s and v (v is 27 or 28). Checkers must recompute canonicalHex, sha256, the recovered key and the address from the fields, and never trust the declared values.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "request", "publicKey", "address", "signature", "canonicalHex", "sha256"],
+  "properties": {
+    "v": { "enum": [1, 2] },
+    "request": { "$ref": "#/$defs/request" },
+    "publicKey": {
+      "description": "The agent's uncompressed secp256k1 public key: the 0x04 prefix and 64 bytes, as 130 lowercase hex characters without 0x.",
+      "type": "string",
+      "pattern": "^04[0-9a-f]{128}$"
+    },
+    "address": {
+      "description": "The agent's EVM address, derived from publicKey. A mixed-case address must carry a valid EIP-55 checksum.",
+      "type": "string",
+      "pattern": "^0x[0-9a-fA-F]{40}$"
+    },
+    "signature": {
+      "description": "r (32 bytes), s (32 bytes) and v (1 byte, 27 or 28) of the EIP-191 personal_sign signature over the canonical bytes.",
+      "type": "string",
+      "pattern": "^0x[0-9a-f]{128}(1b|1c)$"
+    },
+    "canonicalHex": {
+      "description": "The canonical bytes that were signed, in lowercase hex. A convenience: a checker recomputes them from request and publicKey and compares.",
+      "type": "string",
+      "pattern": "^([0-9a-f]{2}){1,1024}$"
+    },
+    "sha256": {
+      "description": "The lowercase hex SHA-256 of the canonical bytes. A convenience for showing the owner a short fingerprint of what was signed.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "allOf": [
+    {
+      "description": "The proof and its request carry the same version.",
+      "if": { "properties": { "v": { "const": 1 } }, "required": ["v"] },
+      "then": {
+        "properties": { "request": { "type": "object", "properties": { "v": { "const": 1 } } } }
+      },
+      "else": {
+        "properties": { "request": { "type": "object", "properties": { "v": { "const": 2 } } } }
+      }
+    }
+  ],
+  "$defs": {
+    "request": {
+      "description": "What is to be bound. It carries no key: the agent supplies its own key when it signs.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "v",
+        "concordiumAccount",
+        "genesisHash",
+        "keyRegistry",
+        "namespace",
+        "scheme",
+        "label",
+        "createdAt"
+      ],
+      "properties": {
+        "v": { "enum": [1, 2] },
+        "concordiumAccount": {
+          "description": "The Concordium account that will own the key, in its canonical base58 form (50 characters).",
+          "type": "string",
+          "pattern": "^[1-9A-HJ-NP-Za-km-z]{50}$"
+        },
+        "genesisHash": {
+          "description": "The genesis hash of the chain, so a proof made for one network cannot be used on another.",
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "keyRegistry": {
+          "description": "The CIS-8 key registry contract the binding is made in. A checker accepts only a registry it trusts for the network.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["index", "subindex"],
+          "properties": {
+            "index": { "$ref": "#/$defs/u64" },
+            "subindex": { "$ref": "#/$defs/u64" }
+          }
+        },
+        "namespace": {
+          "description": "eip155:<chainId> (decimal, no leading zeros), the CAIP-2 form that new bindings use, or the bare eip155 of the first bindings (legacy). A request with v 1 may only name the bare form.",
+          "type": "string",
+          "pattern": "^eip155(:(0|[1-9][0-9]{0,19}))?$"
+        },
+        "scheme": { "const": "ethereum-personal-sign" },
+        "label": {
+          "description": "A short human name for the owner to recognise the request by. NOT SIGNED. 1 to 80 characters, with no leading or trailing space and no control, line-separator or invisible formatting characters (a checker rejects them, so that a label cannot disturb a terminal or reorder text).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\s]([^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]*[^\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}\\s])?$"
+        },
+        "createdAt": {
+          "description": "When the request was made, in UTC, as YYYY-MM-DDTHH:MM:SSZ. NOT SIGNED.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        }
+      },
+      "if": { "properties": { "v": { "const": 1 } }, "required": ["v"] },
+      "then": { "properties": { "namespace": { "const": "eip155" } } }
+    },
+    "u64": {
+      "description": "An unsigned 64-bit integer as a decimal string with no leading zeros. A checker also rejects a value of 2^64 or more.",
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,19})$"
+    }
+  }
+}

@@ -1,0 +1,429 @@
+import { canonicalJson } from './canonical-json.js';
+import { ChainReadError } from './chain/pacer.js';
+import type { ChainReader } from './chain/reader.js';
+import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
+import { evaluatePayment } from './payment.js';
+import { policyHash } from './policy.js';
+import { receiptId, recoverRecorderPublicKey, verifyRecorderSignature } from './receipt.js';
+import type { ReplayCheck, ReplayOptions, ReplayReport } from './replay.js';
+import { classifyContext } from './resolver.js';
+import {
+  READ_TARGETS,
+  TESTNET_REGISTRY,
+  expectedParameterJson,
+  parseAgentRecord,
+  parseAgentRecordExt,
+  parseKeyRecord,
+  readAgentByExternalReferenceExt,
+  readOwnerOfKey,
+  type ReadId,
+} from './registry.js';
+import type { ReceiptPayment, RegistryAddresses, X402Requirements } from './types.js';
+import { REPLAYABLE_READ_IDS, type ReceiptBodyV2, type ReceiptReadV2, type ReceiptV2 } from './types-v2.js';
+
+type Add = (name: string, result: ReplayCheck['result'], detail: string) => void;
+const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
+const PAYMENT_LEVEL_REASONS = new Set(['precheck_failed', 'unsupported_signature', 'signature_mismatch']);
+const isReplayable = (id: string): id is ReadId => (REPLAYABLE_READ_IDS as readonly string[]).includes(id);
+
+/** The v1-shaped payment that evaluatePayment produces, rebuilt from a v2 payment. */
+function toV1Payment(p: ReceiptBodyV2['payment']): ReceiptPayment {
+  const { payloadKind: _kind, payloadForm, ...rest } = p;
+  return { ...rest, payloadKind: payloadForm };
+}
+
+function reconstructRequirements(p: ReceiptPayment): X402Requirements {
+  const r = p.requirements;
+  return {
+    scheme: r.scheme,
+    network: r.network,
+    asset: r.asset,
+    amount: r.amount,
+    payTo: r.payTo,
+    extra: {
+      assetTransferMethod: r.assetTransferMethod,
+      ...(r.domain ? { name: r.domain.name, version: r.domain.version } : {}),
+    },
+  };
+}
+
+function reconstructPayload(p: ReceiptPayment): unknown {
+  const accepted =
+    p.accepted === null
+      ? {}
+      : { accepted: Object.fromEntries(Object.entries(p.accepted).filter(([, value]) => value !== null)) };
+  switch (p.payloadKind) {
+    case 'eip3009':
+      return {
+        x402Version: 2,
+        ...accepted,
+        payload: { authorization: p.authorization, signature: p.signature },
+      };
+    case 'permit2':
+      return {
+        x402Version: 2,
+        ...accepted,
+        payload: { permit2Authorization: {}, ...(p.signature ? { signature: p.signature } : {}) },
+      };
+    case 'malformed':
+      return { x402Version: 2, ...accepted, payload: {} };
+  }
+}
+
+const errorText = (error: unknown): string =>
+  error instanceof ChainReadError
+    ? `${error.kind}: ${error.message}`
+    : error instanceof Error
+      ? error.message
+      : String(error);
+
+export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptions): Promise<ReplayReport> {
+  const checks: ReplayCheck[] = [];
+  const add: Add = (name, result, detail) => void checks.push({ name, result, detail });
+  const body = receipt.body;
+  const v1Payment = toV1Payment(body.payment);
+
+  // 1. integrity
+  const id = receiptId(body);
+  add(
+    'receipt.id',
+    id === receipt.id ? 'pass' : 'fail',
+    id === receipt.id ? 'id matches the canonical body' : `computed ${id}`,
+  );
+  const hash = policyHash(body.policy);
+  add(
+    'policy.hash',
+    hash === body.policyHash ? 'pass' : 'fail',
+    hash === body.policyHash ? 'policy hash matches' : `computed ${hash}`,
+  );
+
+  // 2. the payment: prechecks, signature rule, digest, key recovery
+  const evaluation = await evaluatePayment(
+    reconstructPayload(v1Payment),
+    reconstructRequirements(v1Payment),
+    {
+      policy: body.policy,
+      nowUnix: Number(body.observedAtUnix),
+    },
+  );
+  const snapshotOk = same(evaluation.payment, v1Payment);
+  add(
+    'payment.snapshot',
+    snapshotOk ? 'pass' : 'fail',
+    snapshotOk
+      ? 'the recorded payment reproduces, including the EIP-712 digest'
+      : 'the recorded payment does not reproduce',
+  );
+  const payerOk = same(
+    evaluation.recovered === null ? null : { kind: 'evm-key', ...evaluation.recovered },
+    body.payer,
+  );
+  add(
+    'payment.signer',
+    payerOk ? 'pass' : 'fail',
+    payerOk ? 'the recovered key and address match' : 'the recovered key differs from the receipt',
+  );
+  const paymentLevel = PAYMENT_LEVEL_REASONS.has(body.verdict.reason);
+  const paymentVerdictOk = paymentLevel
+    ? same(evaluation.verdict, body.verdict)
+    : evaluation.verdict === null;
+  add(
+    'payment.verdict',
+    paymentVerdictOk ? 'pass' : 'fail',
+    paymentVerdictOk
+      ? 'the payment-level outcome reproduces'
+      : `re-evaluation gave ${JSON.stringify(evaluation.verdict)}`,
+  );
+  const expectedAccepted = body.policy.acceptNamespaces;
+  add(
+    'binding.accepted',
+    same(body.binding.accepted, expectedAccepted) ? 'pass' : 'fail',
+    same(body.binding.accepted, expectedAccepted)
+      ? `the accepted namespaces are those of the policy: ${expectedAccepted.join(', ')}`
+      : 'binding.accepted differs from policy.acceptNamespaces',
+  );
+
+  // 3. the chain
+  if (body.chain === null) {
+    if (body.verdict.reason === 'chain_read_failed') {
+      add('chain', 'skip', 'the receipt records a chain read failure, so there are no reads to replay');
+    } else if (paymentLevel) {
+      add('chain', 'skip', 'the payment was refused before any chain read');
+    } else if (body.verdict.reason === 'rate_limited') {
+      add(
+        'chain',
+        'skip',
+        'the seller throttled the request before any chain read; the verdict is a seller decision',
+      );
+    } else {
+      add('chain', 'fail', 'the verdict needs chain reads but the receipt records none');
+    }
+  } else {
+    const named = { keyRegistry: body.chain.keyRegistry, agentRegistry: body.chain.agentRegistry };
+    const trusted = options.trustedRegistry ?? TESTNET_REGISTRY;
+    add(
+      'chain.registry',
+      same(named, trusted) ? 'pass' : 'warn',
+      same(named, trusted)
+        ? 'the receipt reads the registry contracts this verifier trusts'
+        : 'the receipt reads registry contracts this verifier does not trust, so its verdict only holds for those contracts',
+    );
+    await replayChainV2(body, evaluation.recovered?.publicKey, options.reader, add);
+  }
+
+  // 4. the recorder
+  const signature = await verifyRecorderSignature(receipt);
+  add('recorder.signature', signature.present ? (signature.ok ? 'pass' : 'fail') : 'skip', signature.detail);
+  if (options.recorderAccountability !== false) {
+    await replayRecorderAccountabilityV2(
+      receipt,
+      signature.present && signature.ok,
+      options.reader,
+      add,
+      options.trustedRegistry ?? TESTNET_REGISTRY,
+    );
+  }
+
+  // 5. the settlement addendum (outside the hashed body)
+  if (receipt.settlement === undefined) {
+    add('settlement', 'skip', 'no settlement addendum');
+  } else if (options.settlementChecker === undefined) {
+    add('settlement', 'skip', 'no EVM endpoint was supplied to confirm the settlement transaction');
+  } else if (body.payment.authorization === null) {
+    add('settlement', 'fail', 'the receipt holds no authorization to match against the settlement');
+  } else {
+    const result = await options.settlementChecker(receipt.settlement, {
+      asset: body.payment.requirements.asset,
+      from: body.payment.authorization.from,
+      nonce: body.payment.authorization.nonce,
+    });
+    add('settlement', result.ok ? 'pass' : 'fail', result.detail);
+  }
+
+  return { receiptId: receipt.id, ok: checks.every((c) => c.result !== 'fail'), checks };
+}
+
+async function replayRecorderAccountabilityV2(
+  receipt: ReceiptV2,
+  signatureOk: boolean,
+  reader: ChainReader,
+  add: Add,
+  trusted: RegistryAddresses,
+): Promise<void> {
+  const name = 'recorder.accountable';
+  const chain = receipt.body.chain;
+  if (receipt.recorderSignature === undefined) return add(name, 'skip', 'the receipt is not signed');
+  if (!signatureOk)
+    return add(name, 'skip', 'the recorder signature did not verify, so there is no key to resolve');
+  if (chain === null) return add(name, 'skip', 'the receipt pins no block to resolve the recorder at');
+  if (!same({ keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry }, trusted)) {
+    return add(
+      name,
+      'warn',
+      'the receipt names registry contracts this verifier does not trust, so the recorder was not resolved',
+    );
+  }
+  const publicKey = await recoverRecorderPublicKey(receipt);
+  if (publicKey === null) return add(name, 'fail', 'the recorder key could not be recovered');
+  const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
+  try {
+    const views: NamespaceView[] = await Promise.all(
+      receipt.body.binding.accepted.map(async (namespace) => {
+        const [owner, agent] = await Promise.all([
+          readOwnerOfKey(reader, registry, publicKey, chain.block.hash, namespace),
+          readAgentByExternalReferenceExt(reader, registry, publicKey, chain.block.hash, namespace),
+        ]);
+        return { namespace, key: owner.record, agent: agent.record };
+      }),
+    );
+    const decision = decideV2({ views, policy: {} });
+    if (decision.verdict.decision === 'accept') {
+      add(
+        name,
+        'pass',
+        `the recorder key is bound to an active agent (token ${decision.decoded.selected?.tokenId}) owned by ${decision.decoded.selected?.keyOwner} at block height ${chain.block.height}, under ${decision.decoded.selected?.namespace}`,
+      );
+    } else {
+      add(
+        name,
+        'warn',
+        `the recorder key was not an accountable agent at block height ${chain.block.height}: ${decision.verdict.reason}`,
+      );
+    }
+  } catch (error) {
+    add(name, 'fail', `could not resolve the recorder key: ${errorText(error)}`);
+  }
+}
+
+async function replayChainV2(
+  body: ReceiptBodyV2,
+  publicKey: string | undefined,
+  reader: ChainReader,
+  add: Add,
+): Promise<void> {
+  const chain = body.chain!;
+  const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
+  const attempt = async (name: string, fn: () => Promise<{ ok: boolean; detail: string }>): Promise<void> => {
+    try {
+      const { ok, detail } = await fn();
+      add(name, ok ? 'pass' : 'fail', detail);
+    } catch (error) {
+      add(name, 'fail', `could not read the node: ${errorText(error)}`);
+    }
+  };
+
+  await attempt('chain.genesis', async () => {
+    const genesis = await reader.genesisHash();
+    const ok = genesis === chain.genesisHash && chain.network === `ccd:${genesis.slice(0, 32)}`;
+    return { ok, detail: ok ? 'genesis hash and network id match' : `the node reports genesis ${genesis}` };
+  });
+  await attempt('chain.block', async () => {
+    const info = await reader.blockInfo(chain.block.hash);
+    const ok = info.finalized && info.height === chain.block.height && info.slotTime === chain.block.slotTime;
+    return {
+      ok,
+      detail: ok
+        ? 'the block is finalized and its height and slot time match'
+        : `finalized=${info.finalized} height=${info.height} slotTime=${info.slotTime}`,
+    };
+  });
+
+  const label = (read: ReceiptReadV2): string =>
+    `read.${read.id}${read.namespace !== undefined ? `[${read.namespace}]` : ''}`;
+  const replayable: ReceiptReadV2[] = [];
+  for (const read of body.reads) {
+    if (!isReplayable(read.id)) {
+      add(label(read), 'skip', `the read id ${read.id} is not one this verifier replays`);
+      continue;
+    }
+    replayable.push(read);
+  }
+
+  for (const read of replayable) {
+    const readId = read.id as ReadId;
+    const target = READ_TARGETS[readId];
+    const name = label(read);
+    const token = readId === 'agentOf' ? body.context?.token : undefined;
+    await attempt(`${name}.target`, async () => {
+      const expected = registry[target.which];
+      const ok =
+        read.kind === 'contract' &&
+        same(read.contract, expected) &&
+        read.contractName === target.contractName &&
+        read.entrypoint === target.entrypoint;
+      return {
+        ok,
+        detail: ok
+          ? 'the read targets the registry entrypoint the receipt names'
+          : "the read does not target the receipt's own registry entrypoint",
+      };
+    });
+    await attempt(`${name}.module`, async () => {
+      const moduleRef = await reader.moduleRefAt(read.contract, chain.block.hash);
+      return {
+        ok: moduleRef === read.moduleRef,
+        detail:
+          moduleRef === read.moduleRef ? 'module reference matches' : `the instance ran module ${moduleRef}`,
+      };
+    });
+    await attempt(`${name}.parameter`, async () => {
+      if (readId !== 'agentOf' && publicKey === undefined)
+        return { ok: false, detail: 'no recovered key to rebuild the parameter from' };
+      if (readId !== 'agentOf' && read.namespace === undefined)
+        return { ok: false, detail: 'the read names no namespace to rebuild the parameter from' };
+      if (readId === 'agentOf' && token === undefined)
+        return { ok: false, detail: 'the receipt has no context token for this read' };
+      const json = expectedParameterJson(readId, {
+        registry,
+        ...(publicKey !== undefined ? { publicKey } : {}),
+        ...(token !== undefined ? { token } : {}),
+        ...(read.namespace !== undefined ? { namespace: read.namespace } : {}),
+      });
+      const hex = await reader.encodeParameter({
+        moduleRef: read.moduleRef,
+        contractName: target.contractName,
+        entrypoint: target.entrypoint,
+        blockHash: chain.block.hash,
+        json,
+      });
+      return {
+        ok: hex === read.parameterHex,
+        detail:
+          hex === read.parameterHex
+            ? 'the read was about the recovered key (or the context token)'
+            : `rebuilt parameter is ${hex}`,
+      };
+    });
+    await attempt(`${name}.return`, async () => {
+      const returnHex = await reader.invoke({
+        contract: read.contract,
+        contractName: target.contractName,
+        entrypoint: target.entrypoint,
+        parameterHex: read.parameterHex,
+        blockHash: chain.block.hash,
+      });
+      return {
+        ok: returnHex === read.returnHex,
+        detail:
+          returnHex === read.returnHex
+            ? 'return bytes are identical'
+            : 'return bytes differ from the receipt',
+      };
+    });
+  }
+
+  // every accepted namespace must have been read, both ways, or the verdict is not about the policy it names
+  const find = (id: string, namespace: string): ReceiptReadV2 | undefined =>
+    replayable.find((r) => r.id === id && r.namespace === namespace);
+  const missing = body.binding.accepted.filter(
+    (ns) => find('ownerOfKey', ns) === undefined || find('agentByExternalReference', ns) === undefined,
+  );
+  add(
+    'reads.coverage',
+    missing.length === 0 ? 'pass' : 'fail',
+    missing.length === 0
+      ? `ownerOfKey and agentByExternalReference were read for every accepted namespace (${body.binding.accepted.join(', ')})`
+      : `no recorded reads for ${missing.join(', ')}`,
+  );
+  if (missing.length > 0) return;
+
+  // re-evaluate the verdict from the recorded return bytes
+  await attempt('verdict.reevaluated', async () => {
+    const decode = (read: ReceiptReadV2) =>
+      reader.decodeReturn({
+        moduleRef: read.moduleRef,
+        contractName: read.contractName,
+        entrypoint: read.entrypoint,
+        blockHash: chain.block.hash,
+        returnHex: read.returnHex,
+      });
+    const views: NamespaceView[] = [];
+    for (const namespace of body.binding.accepted) {
+      views.push({
+        namespace,
+        key: parseKeyRecord(await decode(find('ownerOfKey', namespace)!)),
+        agent: parseAgentRecordExt(await decode(find('agentByExternalReference', namespace)!)),
+      });
+    }
+    const decision = decideV2({ views, policy: body.policy });
+    const ok =
+      same(decision.verdict, body.verdict) &&
+      same(decision.pin, body.pin) &&
+      same(decision.decoded, body.decoded) &&
+      same(decision.decoded.selected?.namespace ?? null, body.binding.matched);
+    let detail = ok
+      ? 'the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes'
+      : 'the recorded verdict does not follow from the recorded bytes';
+    const prior = replayable.find((r) => r.id === 'agentOf');
+    if (ok && prior !== undefined) {
+      const classification = classifyContext({
+        record: parseAgentRecord(await decode(prior)),
+        referenceOwner: referenceOwnerV2(views, body.policy),
+      });
+      const contextOk = body.context?.classification === classification;
+      detail += contextOk ? `; context is ${classification}` : `; context should be ${classification}`;
+      return { ok: contextOk, detail };
+    }
+    return { ok, detail };
+  });
+}

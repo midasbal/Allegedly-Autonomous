@@ -7,6 +7,7 @@ import { mnemonicToSeedSync } from '@scure/bip39';
 import {
   AccountAddress,
   AccountTransactionType,
+  BlockHash,
   CcdAmount,
   ConcordiumHdWallet,
   ContractAddress,
@@ -21,6 +22,7 @@ import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   GrpcWebChainReader,
+  LEGACY_NAMESPACE,
   TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
   bytesToHex,
@@ -40,6 +42,8 @@ import {
   registerAgentParameter,
   registerExternalKeyParameter,
   revokeAgentParameter,
+  revokeExternalKeyParameter,
+  setExternalReferenceParameter,
   toBindingRequest,
 } from '@allegedly-autonomous/binding';
 
@@ -75,6 +79,13 @@ export interface TxResult {
   finalizedSeenAtMs: number;
 }
 
+/** What a simulated update (an invoke from the owner account, not sent) answered. */
+export interface DryRunResult {
+  dryRun: true;
+  outcome: 'success' | 'rejected';
+  detail: string;
+}
+
 const registry = TESTNET_REGISTRY;
 
 export function createOps(config: OpsConfig) {
@@ -91,14 +102,16 @@ export function createOps(config: OpsConfig) {
     return { evm: account, uncompressed, compressedHex: bytesToHex(compressPublicKey(uncompressed)) };
   }
 
-  async function status(): Promise<KeyStatus> {
+  /** What the registries hold for the key under one namespace (default: the legacy bare eip155). */
+  async function status(namespace: string = LEGACY_NAMESPACE): Promise<KeyStatus & { namespace: string }> {
     const { evm, compressedHex } = keyed();
     const block = await reader.finalizedBlock();
     const [owner, agent] = await Promise.all([
-      readOwnerOfKey(reader, registry, compressedHex, block.hash),
-      readAgentByExternalReference(reader, registry, compressedHex, block.hash),
+      readOwnerOfKey(reader, registry, compressedHex, block.hash, namespace),
+      readAgentByExternalReference(reader, registry, compressedHex, block.hash, namespace),
     ]);
     return {
+      namespace,
       evmAddress: evm.address,
       block: { height: block.height, hash: block.hash },
       key: owner.record,
@@ -110,7 +123,20 @@ export function createOps(config: OpsConfig) {
     contractName: 'CIS-8' | 'CIS-8004',
     entrypoint: string,
     json: unknown,
-  ): Promise<TxResult> {
+    dryRun?: false,
+  ): Promise<TxResult>;
+  async function send(
+    contractName: 'CIS-8' | 'CIS-8004',
+    entrypoint: string,
+    json: unknown,
+    dryRun: boolean,
+  ): Promise<TxResult | DryRunResult>;
+  async function send(
+    contractName: 'CIS-8' | 'CIS-8004',
+    entrypoint: string,
+    json: unknown,
+    dryRun = false,
+  ): Promise<TxResult | DryRunResult> {
     if (!config.seedFile || !config.ownerAccount)
       throw new Error('sending a transaction needs the seed file and the owner account');
     const contract = contractName === 'CIS-8' ? registry.keyRegistry : registry.agentRegistry;
@@ -123,12 +149,30 @@ export function createOps(config: OpsConfig) {
       blockHash: block.hash,
       json,
     });
+    const node = new ConcordiumGRPCNodeClient('grpc.testnet.concordium.com', 20000, credentials.createSsl());
+    const sender = AccountAddress.fromBase58(config.ownerAccount);
+    if (dryRun) {
+      // an update run on the node as the owner account, at the last finalized block: nothing is signed or sent
+      const simulated = await node.invokeContract(
+        {
+          contract: ContractAddress.create(BigInt(contract.index), BigInt(contract.subindex)),
+          method: ReceiveName.fromString(`${contractName}.${entrypoint}`),
+          parameter: Parameter.fromHexString(parameterHex),
+          invoker: sender,
+        },
+        BlockHash.fromHexString(block.hash),
+      );
+      if (simulated.tag === 'success')
+        return { dryRun: true, outcome: 'success', detail: 'the node would accept it' };
+      const why = JSON.stringify(simulated.reason, (_key, value: unknown) =>
+        typeof value === 'bigint' ? value.toString() : value,
+      );
+      return { dryRun: true, outcome: 'rejected', detail: why };
+    }
     const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(config.seedFile, 'utf8').trim()));
     const signingKey = ConcordiumHdWallet.fromHex(seedHex, 'Testnet')
       .getAccountSigningKey(0, 0, config.ownerCred ?? 0)
       .toString('hex');
-    const node = new ConcordiumGRPCNodeClient('grpc.testnet.concordium.com', 20000, credentials.createSsl());
-    const sender = AccountAddress.fromBase58(config.ownerAccount);
     const nonce = await node.getNextAccountNonce(sender);
     const transaction = {
       type: AccountTransactionType.Update,
@@ -189,8 +233,11 @@ export function createOps(config: OpsConfig) {
   }
 
   /** Revokes the active agent that stands behind the key. Returns the revoked token. */
-  async function revoke(reason = 'revoked by the operator'): Promise<TxResult & { revokedToken: string }> {
-    const current = await status();
+  async function revoke(
+    reason = 'revoked by the operator',
+    namespace: string = LEGACY_NAMESPACE,
+  ): Promise<TxResult & { revokedToken: string }> {
+    const current = await status(namespace);
     if (current.agent === null || current.agent.status !== 'Active')
       throw new Error('no active agent stands behind this key');
     const result = await send(
@@ -199,6 +246,82 @@ export function createOps(config: OpsConfig) {
       revokeAgentParameter({ tokenId: current.agent.tokenId, reason }),
     );
     return { ...result, revokedToken: current.agent.tokenId };
+  }
+
+  /**
+   * Points an agent at the key bound under `namespace` (CIS-8004.setExternalReference). It is sent from the agent's
+   * owner account. Without `tokenId` it acts on the agent that stands behind the key today under `from` (default: the
+   * legacy bare namespace), and refuses unless that agent is Active, owned by the sending account, and the key is
+   * already Active under the target namespace for the same owner, so the move cannot orphan the agent or point it at a
+   * key its owner does not hold.
+   */
+  async function setExternalReference(
+    namespace: string,
+    options: { tokenId?: string; from?: string } = {},
+  ): Promise<TxResult & { token: string; namespace: string }> {
+    const { uncompressed } = keyed();
+    if (!config.ownerAccount) throw new Error('this operation needs the owner account');
+    const target = await status(namespace);
+    if (target.key === null || target.key.status !== 'Active' || target.key.owner !== config.ownerAccount)
+      throw new Error(
+        `the key is not Active under ${namespace} for the owner account, so the agent is not repointed`,
+      );
+    let tokenId = options.tokenId;
+    if (tokenId === undefined) {
+      const current = await status(options.from ?? LEGACY_NAMESPACE);
+      if (
+        current.agent === null ||
+        current.agent.status !== 'Active' ||
+        current.agent.owner !== config.ownerAccount
+      )
+        throw new Error(
+          'no Active agent of the owner account stands behind the key under the source namespace',
+        );
+      tokenId = current.agent.tokenId;
+    }
+    const result = await send(
+      'CIS-8004',
+      'setExternalReference',
+      setExternalReferenceParameter({
+        tokenId,
+        keyRegistry: registry.keyRegistry,
+        publicKey: uncompressed,
+        namespace,
+      }),
+    );
+    return { ...result, token: tokenId, namespace };
+  }
+
+  /**
+   * Revokes the binding of the key under one namespace (CIS-8.revoke). Other namespaces are separate records and are
+   * untouched. It never touches an agent. It refuses unless the key is Active under that namespace for the sending
+   * owner account.
+   */
+  async function revokeKey(
+    namespace: string,
+    options?: { dryRun?: false },
+  ): Promise<TxResult & { namespace: string }>;
+  async function revokeKey(
+    namespace: string,
+    options: { dryRun: boolean },
+  ): Promise<(TxResult | DryRunResult) & { namespace: string }>;
+  async function revokeKey(
+    namespace: string,
+    options: { dryRun?: boolean } = {},
+  ): Promise<(TxResult | DryRunResult) & { namespace: string }> {
+    const { uncompressed } = keyed();
+    const current = await status(namespace);
+    if (current.key === null || current.key.status !== 'Active')
+      throw new Error(`the key is not Active under ${namespace}`);
+    if (current.key.owner !== config.ownerAccount)
+      throw new Error(`the key under ${namespace} belongs to another account than the owner account`);
+    const result = await send(
+      'CIS-8',
+      'revoke',
+      revokeExternalKeyParameter({ publicKey: uncompressed, namespace }),
+      options.dryRun === true,
+    );
+    return { ...result, namespace };
   }
 
   /**
@@ -227,5 +350,14 @@ export function createOps(config: OpsConfig) {
     return { ...result, boundKeyAddress: proof.address };
   }
 
-  return { evmAddress: account?.address, status, bind, register, revoke, submitProof };
+  return {
+    evmAddress: account?.address,
+    status,
+    bind,
+    register,
+    revoke,
+    setExternalReference,
+    revokeKey,
+    submitProof,
+  };
 }

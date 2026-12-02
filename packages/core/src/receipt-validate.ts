@@ -1,8 +1,11 @@
-import { parsePolicy } from './policy.js';
+import { isNamespace } from './namespaces.js';
+import { parsePolicyV2 } from './policy.js';
+import { validateReceiptV1 } from './receipt-validate-v1.js';
 
-// A strict structural validator for receipts read from untrusted JSON. It mirrors spec/receipt-v1.schema.json
-// but is written by hand, because validating with a schema compiler would mean generating code at run time.
-// It never throws: it returns a list of problems, and an empty list means the structure is sound.
+// Validation of receipts read from untrusted JSON. validateReceipt dispatches on the receipt's `v`: version 1 is the
+// frozen validator in receipt-validate-v1.ts, version 2 is validateReceiptV2 below, which mirrors
+// spec/receipt-v2.schema.json by hand (a schema compiler would mean generating code at run time).
+// Neither throws: each returns a list of problems, and an empty list means the structure is sound.
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX_BYTES = /^([0-9a-f]{2})*$/;
@@ -15,16 +18,17 @@ const TOKEN_ID = /^[0-9a-f]{16}$/;
 const HEX32_PREFIXED = /^0x[0-9a-fA-F]{64}$/;
 const SIGNATURE_65 = /^0x[0-9a-fA-F]{130}$/;
 const NETWORK = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/;
+const READ_ID = /^[A-Za-z][A-Za-z0-9]{0,63}$/;
 
 const MAX_TEXT = 1024;
+const MAX_URI = 4096;
 const MAX_SIGNATURE_TEXT = 16_384;
 const MAX_HEX_CHARS = 131_072;
-const MAX_READS = 8;
+const MAX_READS = 24;
 
-const READ_IDS = ['ownerOfKey', 'agentByExternalReference', 'agentOf'];
 const CONTRACT_NAMES = ['CIS-8', 'CIS-8004'];
 const STATUSES = ['Active', 'Revoked'];
-const PAYLOAD_KINDS = ['eip3009', 'permit2', 'malformed'];
+const PAYLOAD_FORMS = ['eip3009', 'permit2', 'malformed'];
 const CLASSIFICATIONS = ['revoked', 'transferred', 'unlinked', 'unknown'];
 const PRECHECK_DETAILS = [
   'malformed_payload',
@@ -62,7 +66,13 @@ const REASONS_WITHOUT_DETAIL = [
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** Validates a receipt of any supported version. An unsupported `v` is reported as a problem. */
 export function validateReceipt(value: unknown): string[] {
+  if (isRec(value) && value['v'] === '2') return validateReceiptV2(value);
+  return validateReceiptV1(value);
+}
+
+export function validateReceiptV2(value: unknown): string[] {
   const problems: string[] = [];
   const bad = (path: string, why: string): void => void problems.push(`${path} ${why}`);
 
@@ -98,6 +108,13 @@ export function validateReceipt(value: unknown): string[] {
   const nullable = (v: unknown, check: (v: unknown) => void): void => {
     if (v !== null) check(v);
   };
+  const namespace = (v: unknown, path: string): v is string => {
+    if (typeof v !== 'string' || !isNamespace(v)) {
+      bad(path, 'is not a namespace (eip155 or eip155:<chainId>)');
+      return false;
+    }
+    return true;
+  };
   const contract = (v: unknown, path: string): void => {
     const o = obj(v, path, ['index', 'subindex'], ['index', 'subindex']);
     if (o) {
@@ -113,7 +130,7 @@ export function validateReceipt(value: unknown): string[] {
     ['v', 'id', 'body'],
   );
   if (!doc) return problems;
-  if (doc['v'] !== '1') bad('receipt.v', 'must be "1"');
+  if (doc['v'] !== '2') bad('receipt.v', 'must be "2"');
   text(doc['id'], 'receipt.id', HEX64);
   if ('recorderSignature' in doc) text(doc['recorderSignature'], 'receipt.recorderSignature', SIGNATURE_65);
   if ('settlement' in doc) {
@@ -129,58 +146,40 @@ export function validateReceipt(value: unknown): string[] {
     }
   }
 
-  const body = obj(
-    doc['body'],
-    'body',
-    [
-      'type',
-      'kind',
-      'notice',
-      'observedAtUnix',
-      'payment',
-      'recovered',
-      'chain',
-      'binding',
-      'reads',
-      'decoded',
-      'policy',
-      'policyHash',
-      'pin',
-      'verdict',
-      'context',
-      'settle',
-      'recorder',
-    ],
-    [
-      'type',
-      'kind',
-      'notice',
-      'observedAtUnix',
-      'payment',
-      'recovered',
-      'chain',
-      'binding',
-      'reads',
-      'decoded',
-      'policy',
-      'policyHash',
-      'pin',
-      'verdict',
-    ],
-  );
+  const allBodyKeys = [
+    'type',
+    'kind',
+    'notice',
+    'observedAtUnix',
+    'payment',
+    'payer',
+    'chain',
+    'binding',
+    'reads',
+    'decoded',
+    'policy',
+    'policyHash',
+    'pin',
+    'verdict',
+  ];
+  const body = obj(doc['body'], 'body', [...allBodyKeys, 'context', 'settle', 'recorder'], allBodyKeys);
   if (!body) return problems;
   if (body['type'] !== 'allegedly-autonomous/receipt') bad('body.type', 'is wrong');
   if (body['kind'] !== 'resolution') bad('body.kind', 'is wrong');
   if (body['notice'] !== 'Resolution receipt. Not proof of payment.') bad('body.notice', 'is wrong');
   text(body['observedAtUnix'], 'body.observedAtUnix', UNIX);
 
-  // payment
-  const payment = obj(
-    body['payment'],
-    'body.payment',
-    ['requirements', 'payloadKind', 'accepted', 'authorization', 'signature', 'eip712'],
-    ['requirements', 'payloadKind', 'accepted', 'authorization', 'signature', 'eip712'],
-  );
+  // payment: only the EVM exact rail is implemented
+  const paymentKeys = [
+    'requirements',
+    'payloadKind',
+    'payloadForm',
+    'accepted',
+    'authorization',
+    'signature',
+    'eip712',
+  ];
+  const payment = obj(body['payment'], 'body.payment', paymentKeys, paymentKeys);
   if (payment) {
     const req = obj(
       payment['requirements'],
@@ -200,7 +199,8 @@ export function validateReceipt(value: unknown): string[] {
         }
       });
     }
-    oneOf(payment['payloadKind'], 'body.payment.payloadKind', PAYLOAD_KINDS);
+    oneOf(payment['payloadKind'], 'body.payment.payloadKind', ['evm-exact-eip3009']);
+    oneOf(payment['payloadForm'], 'body.payment.payloadForm', PAYLOAD_FORMS);
     nullable(payment['accepted'], (a) => {
       const o = obj(
         a,
@@ -230,11 +230,12 @@ export function validateReceipt(value: unknown): string[] {
     });
   }
 
-  nullable(body['recovered'], (r) => {
-    const o = obj(r, 'body.recovered', ['publicKey', 'address'], ['publicKey', 'address']);
+  nullable(body['payer'], (p) => {
+    const o = obj(p, 'body.payer', ['kind', 'publicKey', 'address'], ['kind', 'publicKey', 'address']);
     if (o) {
-      text(o['publicKey'], 'body.recovered.publicKey', COMPRESSED_KEY);
-      text(o['address'], 'body.recovered.address', ADDRESS);
+      oneOf(o['kind'], 'body.payer.kind', ['evm-key']);
+      text(o['publicKey'], 'body.payer.publicKey', COMPRESSED_KEY);
+      text(o['address'], 'body.payer.address', ADDRESS);
     }
   });
 
@@ -263,42 +264,134 @@ export function validateReceipt(value: unknown): string[] {
     contract(o['agentRegistry'], 'body.chain.agentRegistry');
   });
 
-  const binding = obj(body['binding'], 'body.binding', ['namespace', 'keyType'], ['namespace', 'keyType']);
-  if (binding && (binding['namespace'] !== 'eip155' || binding['keyType'] !== 'secp256k1-compressed'))
-    bad('body.binding', 'is wrong');
+  // binding
+  let accepted: string[] | null = null;
+  let matched: string | null | undefined;
+  const binding = obj(
+    body['binding'],
+    'body.binding',
+    ['keyType', 'accepted', 'matched'],
+    ['keyType', 'accepted', 'matched'],
+  );
+  if (binding) {
+    if (binding['keyType'] !== 'secp256k1-compressed') bad('body.binding.keyType', 'is wrong');
+    const list = binding['accepted'];
+    if (!Array.isArray(list) || list.length < 1 || list.length > 6) {
+      bad('body.binding.accepted', 'must be an array of 1 to 6 namespaces');
+    } else {
+      let ok = true;
+      list.forEach((n: unknown, i: number) => {
+        if (!namespace(n, `body.binding.accepted[${i}]`)) ok = false;
+      });
+      if (new Set(list).size !== list.length) {
+        bad('body.binding.accepted', 'repeats a namespace');
+        ok = false;
+      }
+      if (ok) accepted = list as string[];
+    }
+    matched =
+      binding['matched'] === null
+        ? null
+        : namespace(binding['matched'], 'body.binding.matched')
+          ? (binding['matched'] as string)
+          : undefined;
+    if (accepted !== null && typeof matched === 'string' && !accepted.includes(matched))
+      bad('body.binding.matched', 'is not one of the accepted namespaces');
+  }
 
+  // reads: a union on kind, only "contract" exists. An unknown id is allowed here and skipped by a replay.
   if (!Array.isArray(body['reads']) || body['reads'].length > MAX_READS) {
     bad('body.reads', `must be an array of at most ${MAX_READS} reads`);
   } else {
     body['reads'].forEach((r: unknown, i: number) => {
       const path = `body.reads[${i}]`;
-      const keys = ['id', 'contract', 'contractName', 'entrypoint', 'moduleRef', 'parameterHex', 'returnHex'];
-      const o = obj(r, path, keys, keys);
+      const keys = [
+        'kind',
+        'id',
+        'contract',
+        'contractName',
+        'entrypoint',
+        'moduleRef',
+        'parameterHex',
+        'returnHex',
+        'namespace',
+      ];
+      const o = obj(
+        r,
+        path,
+        keys,
+        keys.filter((k) => k !== 'namespace'),
+      );
       if (!o) return;
-      oneOf(o['id'], `${path}.id`, READ_IDS);
+      oneOf(o['kind'], `${path}.kind`, ['contract']);
+      text(o['id'], `${path}.id`, READ_ID, 64);
       contract(o['contract'], `${path}.contract`);
       oneOf(o['contractName'], `${path}.contractName`, CONTRACT_NAMES);
       text(o['entrypoint'], `${path}.entrypoint`, undefined, 128);
       text(o['moduleRef'], `${path}.moduleRef`, HEX64);
       text(o['parameterHex'], `${path}.parameterHex`, HEX_BYTES, MAX_HEX_CHARS);
       text(o['returnHex'], `${path}.returnHex`, HEX_BYTES, MAX_HEX_CHARS);
+      if ('namespace' in o) namespace(o['namespace'], `${path}.namespace`);
     });
   }
 
+  // decoded
   nullable(body['decoded'], (d) => {
-    const keys = ['keyOwner', 'keyStatus', 'agentOwner', 'agentStatus', 'tokenId', 'agentWallet'];
+    const keys = ['matches', 'selected', 'agentUri', 'metadataHash', 'agentWallet', 'agentWalletIsOwner'];
     const o = obj(d, 'body.decoded', keys, keys);
     if (!o) return;
-    nullable(o['keyOwner'], (v) => void text(v, 'body.decoded.keyOwner', CCD_ACCOUNT));
-    nullable(o['keyStatus'], (v) => void oneOf(v, 'body.decoded.keyStatus', STATUSES));
-    nullable(o['agentOwner'], (v) => void text(v, 'body.decoded.agentOwner', CCD_ACCOUNT));
-    nullable(o['agentStatus'], (v) => void oneOf(v, 'body.decoded.agentStatus', STATUSES));
-    nullable(o['tokenId'], (v) => void text(v, 'body.decoded.tokenId', TOKEN_ID));
+    const matches = o['matches'];
+    if (!Array.isArray(matches) || matches.length < 1 || matches.length > 6) {
+      bad('body.decoded.matches', 'must be an array of 1 to 6 entries');
+    } else {
+      const names: unknown[] = [];
+      matches.forEach((m: unknown, i: number) => {
+        const path = `body.decoded.matches[${i}]`;
+        const mk = ['namespace', 'keyOwner', 'keyStatus', 'agentOwner', 'agentStatus', 'tokenId'];
+        const mo = obj(m, path, mk, mk);
+        if (!mo) return;
+        namespace(mo['namespace'], `${path}.namespace`);
+        names.push(mo['namespace']);
+        nullable(mo['keyOwner'], (v) => void text(v, `${path}.keyOwner`, CCD_ACCOUNT));
+        nullable(mo['keyStatus'], (v) => void oneOf(v, `${path}.keyStatus`, STATUSES));
+        nullable(mo['agentOwner'], (v) => void text(v, `${path}.agentOwner`, CCD_ACCOUNT));
+        nullable(mo['agentStatus'], (v) => void oneOf(v, `${path}.agentStatus`, STATUSES));
+        nullable(mo['tokenId'], (v) => void text(v, `${path}.tokenId`, TOKEN_ID));
+      });
+      if (accepted !== null && JSON.stringify(names) !== JSON.stringify(accepted))
+        bad('body.decoded.matches', 'must list the accepted namespaces in policy order');
+    }
+    let selectedNamespace: string | null = null;
+    nullable(o['selected'], (s) => {
+      const so = obj(
+        s,
+        'body.decoded.selected',
+        ['namespace', 'keyOwner', 'tokenId'],
+        ['namespace', 'keyOwner', 'tokenId'],
+      );
+      if (so) {
+        if (namespace(so['namespace'], 'body.decoded.selected.namespace'))
+          selectedNamespace = so['namespace'] as string;
+        text(so['keyOwner'], 'body.decoded.selected.keyOwner', CCD_ACCOUNT);
+        text(so['tokenId'], 'body.decoded.selected.tokenId', TOKEN_ID);
+      }
+    });
+    if (matched !== undefined && matched !== selectedNamespace)
+      bad('body.binding.matched', 'must equal the selected namespace');
+    nullable(o['agentUri'], (v) => void text(v, 'body.decoded.agentUri', undefined, MAX_URI));
+    nullable(o['metadataHash'], (v) => void text(v, 'body.decoded.metadataHash', HEX64));
     nullable(o['agentWallet'], (v) => void text(v, 'body.decoded.agentWallet', CCD_ACCOUNT));
+    nullable(o['agentWalletIsOwner'], (v) => {
+      if (typeof v !== 'boolean') bad('body.decoded.agentWalletIsOwner', 'must be a boolean or null');
+    });
   });
+  if (body['decoded'] === null && matched !== undefined && matched !== null)
+    bad('body.binding.matched', 'must be null when nothing was decoded');
 
   try {
-    parsePolicy(body['policy']);
+    const policy = parsePolicyV2(body['policy'], { requireAcceptNamespaces: true });
+    if (accepted !== null && JSON.stringify(policy.acceptNamespaces) !== JSON.stringify(accepted))
+      bad('body.policy.acceptNamespaces', 'must equal body.binding.accepted');
   } catch (error) {
     bad('body.policy', `is invalid: ${error instanceof Error ? error.message : 'unreadable'}`);
   }
@@ -326,6 +419,7 @@ export function validateReceipt(value: unknown): string[] {
       'pin_mismatch',
       'chain_read_failed',
       'rate_limited',
+      'binding_conflict',
     ];
     if (
       oneOf(verdict['decision'], 'body.verdict.decision', ['accept', 'refuse']) &&
@@ -343,6 +437,22 @@ export function validateReceipt(value: unknown): string[] {
         oneOf(verdict['detail'], 'body.verdict.detail', CHAIN_FAILURE_DETAILS);
       } else if (reason === 'rate_limited') {
         oneOf(verdict['detail'], 'body.verdict.detail', RATE_LIMIT_DETAILS);
+      } else if (reason === 'binding_conflict') {
+        const d = obj(verdict['detail'], 'body.verdict.detail', ['records'], ['records']);
+        const records = d?.['records'];
+        if (d && (!Array.isArray(records) || records.length < 2 || records.length > 6)) {
+          bad('body.verdict.detail.records', 'must be an array of 2 to 6 records');
+        } else if (Array.isArray(records)) {
+          records.forEach((r: unknown, i: number) => {
+            const path = `body.verdict.detail.records[${i}]`;
+            const ro = obj(r, path, ['namespace', 'owner', 'status'], ['namespace', 'owner', 'status']);
+            if (ro) {
+              namespace(ro['namespace'], `${path}.namespace`);
+              text(ro['owner'], `${path}.owner`, CCD_ACCOUNT);
+              oneOf(ro['status'], `${path}.status`, STATUSES);
+            }
+          });
+        }
       } else {
         const d = obj(
           verdict['detail'],

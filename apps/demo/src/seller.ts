@@ -109,13 +109,19 @@ export function openCursor(key: Buffer, cursor: string): string | null {
 function summary(stored: StoredReceipt) {
   const { receipt } = stored;
   const body = receipt.body;
+  // The store holds receipts of both versions: v2 names the payer and the selected match differently from v1.
+  const payer = receipt.v === '2' ? receipt.body.payer?.address : receipt.body.recovered?.address;
+  const keyOwner =
+    receipt.v === '2' ? receipt.body.decoded?.selected?.keyOwner : receipt.body.decoded?.keyOwner;
   return {
     id: receipt.id,
+    version: receipt.v,
     recordedAtUnix: stored.recordedAtUnix,
     verdict: body.verdict,
     phase: body.settle?.mode === undefined ? 'verify' : 'settle',
-    payer: body.recovered?.address ?? null,
-    keyOwner: body.decoded?.keyOwner ?? null,
+    payer: payer ?? null,
+    keyOwner: keyOwner ?? null,
+    matchedNamespace: receipt.v === '2' ? receipt.body.binding.matched : null,
     block: body.chain?.block.height ?? null,
     settled: receipt.settlement !== undefined,
     transaction: receipt.settlement?.transactionHash ?? null,

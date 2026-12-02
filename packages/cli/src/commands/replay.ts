@@ -1,6 +1,6 @@
 import { parseArgs } from 'node:util';
 import {
-  assertReceiptShape,
+  assertAnyReceiptShape,
   createSettlementChecker,
   replay,
   type ReplayReport,
@@ -71,7 +71,7 @@ export const replayCommand: Command = {
     if (!path) throw new UsageError('a receipt file is required');
     const receipt = await readJson(ctx, path, 'the receipt', LIMITS.receiptBytes);
     try {
-      assertReceiptShape(receipt);
+      assertAnyReceiptShape(receipt);
     } catch (error) {
       throw new UsageError(error instanceof Error ? error.message : String(error));
     }

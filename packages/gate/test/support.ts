@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
+  DEFAULT_POLICY,
   recorderFromAccount,
   type BlockInfo,
   type ChainReader,
@@ -18,6 +19,9 @@ import {
 import type { RecordedCase } from '../../core/test/support/fixtures.js';
 import { RecordedChainReader, type RecordedCall } from '../../core/test/support/recorded-reader.js';
 import { FileReceiptStore, type GateOptions, AccountabilityGate, type GateEvent } from '../src/index.js';
+
+/** The recorded cases hold reads under the legacy bare namespace only, so tests that build a gate accept just that. */
+export const legacyPolicy: Policy = { ...DEFAULT_POLICY, acceptNamespaces: ['eip155'] };
 
 export const recorderAccount = privateKeyToAccount(generatePrivateKey());
 export const recorder: Recorder = recorderFromAccount(recorderAccount);
@@ -85,6 +89,10 @@ export async function harness(
   const temp = tempDir();
   const store = await FileReceiptStore.open({ dir: join(temp.dir, 'data') });
   const events: GateEvent[] = [];
+  // The recorded cases hold reads under the legacy bare namespace only (they predate CAIP-2 bindings), so the gate is
+  // told to accept just that namespace unless a test says otherwise.
+  const policy: Policy = { ...(options.policy ?? DEFAULT_POLICY) };
+  policy.acceptNamespaces ??= ['eip155'];
   const gate = new AccountabilityGate({
     reader: options.reader ?? new RecordedChainReader(c.calls),
     recorder,
@@ -92,6 +100,7 @@ export async function harness(
     now: () => c.nowUnix * 1000,
     log: (event) => void events.push(event),
     ...options,
+    policy,
   });
   return {
     gate,

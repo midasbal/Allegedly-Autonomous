@@ -1,9 +1,9 @@
 import { mkdir, open, readFile, truncate, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
-import { receiptId, validateReceipt, type Receipt, type Settlement } from '@allegedly-autonomous/core';
+import { receiptId, validateReceipt, type AnyReceipt, type Settlement } from '@allegedly-autonomous/core';
 
 export interface StoredReceipt {
-  receipt: Receipt;
+  receipt: AnyReceipt;
   /** When the gate stored it, in unix seconds. */
   recordedAtUnix: number;
 }
@@ -11,7 +11,7 @@ export interface StoredReceipt {
 /** Where a gate keeps the receipts it makes. An implementation must make a receipt durable before append resolves. */
 export interface ReceiptStore {
   /** `lowPriority` marks a refusal: it may be turned away when the store is nearly full, so accepted payments still fit. */
-  appendReceipt(receipt: Receipt, atUnix: number, options?: { lowPriority?: boolean }): Promise<void>;
+  appendReceipt(receipt: AnyReceipt, atUnix: number, options?: { lowPriority?: boolean }): Promise<void>;
   /** Attaches the settlement addendum to a receipt that is already stored. The addendum is outside the receipt id. */
   appendSettlement(receiptId: string, settlement: Settlement, atUnix: number): Promise<void>;
   get(id: string): Promise<StoredReceipt | undefined>;
@@ -33,7 +33,7 @@ export interface FileReceiptStoreOptions {
 }
 
 type Line =
-  | { t: number; kind: 'receipt'; receipt: Receipt }
+  | { t: number; kind: 'receipt'; receipt: AnyReceipt }
   | { t: number; kind: 'settlement'; id: string; settlement: Settlement };
 
 interface Entry {
@@ -135,7 +135,7 @@ export class FileReceiptStore implements ReceiptStore {
     await this.handle.close();
   }
 
-  appendReceipt(receipt: Receipt, atUnix: number, options: { lowPriority?: boolean } = {}): Promise<void> {
+  appendReceipt(receipt: AnyReceipt, atUnix: number, options: { lowPriority?: boolean } = {}): Promise<void> {
     const problems = validateReceipt(receipt);
     if (problems.length > 0 || !HEX64.test(receipt.id) || receiptId(receipt.body) !== receipt.id) {
       return Promise.reject(new Error('refusing to store a malformed receipt'));

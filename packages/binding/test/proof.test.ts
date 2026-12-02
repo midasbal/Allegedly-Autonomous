@@ -58,6 +58,8 @@ const request = buildBindingRequestFile({
   keyRegistry: REGISTRY,
   label: 'test',
   createdAt: '2026-12-02T09:00:00Z',
+  namespace: 'eip155',
+  version: 1, // this file tests the version 1 behaviour; proof-v2.test.ts covers version 2
 });
 const trusted = { genesisHash: GENESIS, keyRegistry: REGISTRY };
 
@@ -152,7 +154,12 @@ describe('the request format', () => {
   it('is strict: every field, no others, each in its exact form', () => {
     expect(parseBindingRequestFile(request)).toEqual(request);
     const bad: unknown[] = [
-      { ...request, v: 2 },
+      { ...request, v: 3 },
+      { ...request, v: 1, namespace: 'eip155:84532' },
+      { ...request, namespace: 'eip155:' },
+      { ...request, namespace: 'eip155:0123' },
+      { ...request, namespace: 'eip155:123456789012345678901' },
+      { ...request, namespace: 'solana:mainnet' },
       { ...request, concordiumAccount: 'not-an-account' },
       { ...request, genesisHash: GENESIS.toUpperCase() },
       { ...request, keyRegistry: { index: '12801x', subindex: '0' } },
