@@ -43,6 +43,11 @@ describe('the live receipt fixture', () => {
     const report = await replay(receipt as Receipt, { reader: new RecordedChainReader(replayCalls.calls) });
     expect(report.checks.filter((c) => c.result === 'fail')).toEqual([]);
     expect(report.ok).toBe(true);
+    // The throwaway recorder that signed this receipt was never registered, so the check warns and does not fail.
+    expect(report.checks.find((c) => c.name === 'recorder.accountable')).toMatchObject({
+      result: 'warn',
+      detail: expect.stringContaining('key_not_bound'),
+    });
   });
 
   it('matches the output the CLI printed when it replayed the receipt live', () => {

@@ -4,6 +4,7 @@ receipt f5f0361e6f61f207d0e8ef66f8fd34fbf51dda4600dd0f7d4041772b88f3262d
   PASS  payment.snapshot                         the recorded payment reproduces, including the EIP-712 digest
   PASS  payment.signer                           the recovered key and address match
   PASS  payment.verdict                          the payment-level outcome reproduces
+  PASS  chain.registry                           the receipt reads the registry contracts this verifier trusts
   PASS  chain.genesis                            genesis hash and network id match
   PASS  chain.block                              the block is finalized and its height and slot time match
   PASS  read.ownerOfKey.module                   module reference matches
@@ -14,5 +15,6 @@ receipt f5f0361e6f61f207d0e8ef66f8fd34fbf51dda4600dd0f7d4041772b88f3262d
   PASS  read.agentByExternalReference.return     return bytes are identical
   PASS  verdict.reevaluated                      the verdict, pin result and decoded fields reproduce from the recorded bytes
   PASS  recorder.signature                       signed by 0x0fb88eece95F21eD9cca3CeAc23B9b0531cb1618
+  WARN  recorder.accountable                     the recorder key was not an accountable agent at block height 51551759: key_not_bound
   SKIP  settlement                               no settlement addendum
 result: PASS

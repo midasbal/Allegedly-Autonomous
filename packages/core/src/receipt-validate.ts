@@ -49,6 +49,7 @@ const CHAIN_FAILURE_DETAILS = [
   'invoke_failed',
   'unexpected_shape',
 ];
+const RATE_LIMIT_DETAILS = ['client', 'payer', 'capacity'];
 const REASONS_WITHOUT_DETAIL = [
   'accountable',
   'signature_mismatch',
@@ -147,6 +148,7 @@ export function validateReceipt(value: unknown): string[] {
       'pin',
       'verdict',
       'context',
+      'settle',
       'recorder',
     ],
     [
@@ -323,6 +325,7 @@ export function validateReceipt(value: unknown): string[] {
       'unsupported_signature',
       'pin_mismatch',
       'chain_read_failed',
+      'rate_limited',
     ];
     if (
       oneOf(verdict['decision'], 'body.verdict.decision', ['accept', 'refuse']) &&
@@ -338,6 +341,8 @@ export function validateReceipt(value: unknown): string[] {
         oneOf(verdict['detail'], 'body.verdict.detail', UNSUPPORTED_DETAILS);
       } else if (reason === 'chain_read_failed') {
         oneOf(verdict['detail'], 'body.verdict.detail', CHAIN_FAILURE_DETAILS);
+      } else if (reason === 'rate_limited') {
+        oneOf(verdict['detail'], 'body.verdict.detail', RATE_LIMIT_DETAILS);
       } else {
         const d = obj(
           verdict['detail'],
@@ -359,6 +364,13 @@ export function validateReceipt(value: unknown): string[] {
     if (o) {
       text(o['token'], 'body.context.token', TOKEN_ID);
       oneOf(o['classification'], 'body.context.classification', CLASSIFICATIONS);
+    }
+  }
+  if ('settle' in body) {
+    const o = obj(body['settle'], 'body.settle', ['mode', 'verifyReceiptId'], ['mode', 'verifyReceiptId']);
+    if (o) {
+      oneOf(o['mode'], 'body.settle.mode', ['reused', 'reread']);
+      text(o['verifyReceiptId'], 'body.settle.verifyReceiptId', HEX64);
     }
   }
   if ('recorder' in body) {

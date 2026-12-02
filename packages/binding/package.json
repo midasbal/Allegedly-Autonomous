@@ -1,7 +1,8 @@
 {
   "name": "@allegedly-autonomous/binding",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "Builds the CIS-8 key binding proof and the registry contract parameters for binding an EVM key to a Concordium account and registering an agent.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -17,5 +18,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@concordium/web-sdk": "12.1.0"
+  },
+  "devDependencies": {
+    "viem": "2.58.8"
   }
 }

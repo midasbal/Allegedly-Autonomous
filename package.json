@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:chain": "AA_CHAIN_TESTS=1 vitest run",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:live": "AA_LIVE_TESTS=1 vitest run apps/demo/test/live.test.ts"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

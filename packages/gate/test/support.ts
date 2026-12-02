@@ -1,0 +1,116 @@
+// Test support for the gate. Nothing here is product code. Chain responses come from the RECORDED fixtures in
+// packages/core/test/fixtures, made against the live Concordium testnet.
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import {
+  recorderFromAccount,
+  type BlockInfo,
+  type ChainReader,
+  type DecodeArgs,
+  type EncodeArgs,
+  type InvokeArgs,
+  type Policy,
+  type Receipt,
+  type Recorder,
+} from '@allegedly-autonomous/core';
+import type { RecordedCase } from '../../core/test/support/fixtures.js';
+import { RecordedChainReader, type RecordedCall } from '../../core/test/support/recorded-reader.js';
+import { FileReceiptStore, type GateOptions, AccountabilityGate, type GateEvent } from '../src/index.js';
+
+export const recorderAccount = privateKeyToAccount(generatePrivateKey());
+export const recorder: Recorder = recorderFromAccount(recorderAccount);
+
+export function tempDir(): { dir: string; cleanup(): void } {
+  const dir = mkdtempSync(join(tmpdir(), 'allegedly-gate-test-'));
+  return { dir, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/** Counts every call that reaches the chain, so a test can prove that a throttled payment never touched it. */
+export class CountingReader implements ChainReader {
+  count = 0;
+  constructor(private readonly inner: ChainReader) {}
+  genesisHash = () => (this.count++, this.inner.genesisHash());
+  finalizedBlock = () => (this.count++, this.inner.finalizedBlock());
+  blockInfo = (hash: string) => (this.count++, this.inner.blockInfo(hash));
+  moduleRefAt = (...args: Parameters<ChainReader['moduleRefAt']>) => (
+    this.count++,
+    this.inner.moduleRefAt(...args)
+  );
+  encodeParameter = (args: EncodeArgs) => (this.count++, this.inner.encodeParameter(args));
+  invoke = (args: InvokeArgs) => (this.count++, this.inner.invoke(args));
+  decodeReturn = (args: DecodeArgs) => (this.count++, this.inner.decodeReturn(args));
+}
+
+/**
+ * Plays recorded responses, but answers finalizedBlock from a script, one entry per call (the last entry repeats).
+ * That is how a test moves the chain forward between verify and settle while every read still returns a response
+ * that was recorded at that block.
+ */
+export class ScriptedReader implements ChainReader {
+  private next = 0;
+  private readonly inner: RecordedChainReader;
+  constructor(
+    calls: readonly RecordedCall[],
+    private readonly blocks: readonly BlockInfo[],
+  ) {
+    this.inner = new RecordedChainReader(calls);
+  }
+  finalizedBlock = async () => this.blocks[Math.min(this.next++, this.blocks.length - 1)]!;
+  genesisHash = () => this.inner.genesisHash();
+  blockInfo = (hash: string): Promise<BlockInfo> => this.inner.blockInfo(hash);
+  moduleRefAt = (...args: Parameters<ChainReader['moduleRefAt']>) => this.inner.moduleRefAt(...args);
+  encodeParameter = (args: EncodeArgs) => this.inner.encodeParameter(args);
+  invoke = (args: InvokeArgs) => this.inner.invoke(args);
+  decodeReturn = (args: DecodeArgs) => this.inner.decodeReturn(args);
+}
+
+export const recordedBlock = (c: RecordedCase): BlockInfo =>
+  c.calls.find((call) => call.method === 'finalizedBlock')!.result as BlockInfo;
+
+export interface Harness {
+  gate: AccountabilityGate;
+  store: FileReceiptStore;
+  events: GateEvent[];
+  dir: string;
+  cleanup(): Promise<void>;
+}
+
+/** A gate wired to a real file store in a temporary directory, with the clock fixed to a recorded case. */
+export async function harness(
+  c: RecordedCase,
+  options: Partial<Omit<GateOptions, 'store' | 'recorder'>> & { reader?: ChainReader; policy?: Policy } = {},
+): Promise<Harness> {
+  const temp = tempDir();
+  const store = await FileReceiptStore.open({ dir: join(temp.dir, 'data') });
+  const events: GateEvent[] = [];
+  const gate = new AccountabilityGate({
+    reader: options.reader ?? new RecordedChainReader(c.calls),
+    recorder,
+    store,
+    now: () => c.nowUnix * 1000,
+    log: (event) => void events.push(event),
+    ...options,
+  });
+  return {
+    gate,
+    store,
+    events,
+    dir: temp.dir,
+    cleanup: async () => {
+      await store.close();
+      temp.cleanup();
+    },
+  };
+}
+
+export const hookContext = (c: RecordedCase): { paymentPayload: unknown; requirements: unknown } => ({
+  paymentPayload: c.paymentPayload,
+  requirements: c.requirements,
+});
+
+export const storedIds = async (store: FileReceiptStore): Promise<string[]> =>
+  (await store.list({ limit: 100 })).map((s) => s.receipt.id);
+
+export type { Receipt };

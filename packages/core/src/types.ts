@@ -90,6 +90,9 @@ export type ChainReadFailureDetail =
   | 'invoke_failed'
   | 'unexpected_shape';
 
+/** Why a seller throttled a request before reading the chain. It is an operator decision, not a finding. */
+export type RateLimitDetail = 'client' | 'payer' | 'capacity';
+
 export interface PinMismatchDetail {
   field: PinField;
   expected: string;
@@ -110,7 +113,8 @@ export type Verdict =
         | 'owner_mismatch';
     }
   | { decision: 'refuse'; reason: 'pin_mismatch'; detail: PinMismatchDetail }
-  | { decision: 'refuse'; reason: 'chain_read_failed'; detail: ChainReadFailureDetail };
+  | { decision: 'refuse'; reason: 'chain_read_failed'; detail: ChainReadFailureDetail }
+  | { decision: 'refuse'; reason: 'rate_limited'; detail: RateLimitDetail };
 
 export type VerdictReason = Verdict['reason'];
 
@@ -179,6 +183,17 @@ export interface ReceiptContext {
   classification: ContextClassification;
 }
 
+/**
+ * Present only on a receipt made when a seller re-checked a verified payment just before settling it.
+ * `reused` means the finalized block had not moved since the verify step, so the verify result was carried
+ * over. `reread` means the registries were read again at a newer finalized block.
+ */
+export interface ReceiptSettleCheck {
+  mode: 'reused' | 'reread';
+  /** The id of the receipt made at the verify step. */
+  verifyReceiptId: string;
+}
+
 export interface ReceiptBody {
   type: 'allegedly-autonomous/receipt';
   kind: 'resolution';
@@ -196,6 +211,7 @@ export interface ReceiptBody {
   pin: PinResult;
   verdict: Verdict;
   context?: ReceiptContext;
+  settle?: ReceiptSettleCheck;
   recorder?: { address: string };
 }
 

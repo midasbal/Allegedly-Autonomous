@@ -1,5 +1,5 @@
 import { classifyChainError, ChainReadError } from './chain/pacer.js';
-import type { ChainReader } from './chain/reader.js';
+import type { BlockInfo, ChainReader } from './chain/reader.js';
 import { evaluatePayment } from './payment.js';
 import { DEFAULT_POLICY, policyHash } from './policy.js';
 import {
@@ -16,10 +16,12 @@ import type {
   ContextClassification,
   Policy,
   PinResult,
+  RateLimitDetail,
   ReceiptBody,
   ReceiptContext,
   ReceiptDecoded,
   ReceiptRead,
+  ReceiptSettleCheck,
   RegistryAddresses,
   Verdict,
   X402Requirements,
@@ -103,12 +105,28 @@ export function classifyContext(input: {
   return 'unknown';
 }
 
+/**
+ * A seller's decision to admit or throttle a payment after the signer is known and before any chain read.
+ * An admitted call holds a slot until release() is called, which resolve() does when it is done.
+ */
+export type Admission = { ok: true; release(): void } | { ok: false; detail: RateLimitDetail };
+
 export interface ResolveInput {
   /** The decoded x402 PaymentPayload (not the base64 header). */
   paymentPayload: unknown;
   requirements: X402Requirements;
   policy?: Policy;
   reader: ChainReader;
+  /**
+   * Called once the payment has passed every pre-check and its signer has been recovered, and before any
+   * chain read. Keying throttles on this recovered signer, not on the `from` field the payer claims, stops
+   * one party from using up another party's allowance.
+   */
+  admission?: (signer: { address: string; publicKey: string }) => Admission | Promise<Admission>;
+  /** A finalized block the caller already fetched. Without it the resolver asks the node for the latest. */
+  block?: BlockInfo;
+  /** Marks the receipt as the settle-phase re-check of an earlier verify receipt. */
+  settle?: ReceiptSettleCheck;
   registry?: RegistryAddresses;
   /** The counterparty clock in unix seconds. Defaults to the current time. */
   nowUnix?: number;
@@ -160,6 +178,7 @@ export async function resolve(input: ResolveInput): Promise<Resolution> {
       pin: parts.pin,
       verdict: parts.verdict,
       ...(parts.context ? { context: parts.context } : {}),
+      ...(input.settle ? { settle: input.settle } : {}),
       ...(input.recorder ? { recorder: { address: input.recorder.address } } : {}),
     };
     return { verdict: parts.verdict, body };
@@ -171,9 +190,30 @@ export async function resolve(input: ResolveInput): Promise<Resolution> {
   }
   const publicKey = evaluation.recovered.publicKey;
 
+  let release: (() => void) | undefined;
+  if (input.admission !== undefined) {
+    let admission: Admission;
+    try {
+      admission = await input.admission({ address: evaluation.recovered.address, publicKey });
+    } catch {
+      // A broken admission check must never let a payment through to the chain unchecked.
+      admission = { ok: false, detail: 'capacity' };
+    }
+    if (!admission.ok) {
+      return assemble({
+        verdict: { decision: 'refuse', reason: 'rate_limited', detail: admission.detail },
+        chain: null,
+        reads: [],
+        decoded: null,
+        pin: { result: 'none' },
+      });
+    }
+    release = admission.release;
+  }
+
   try {
     const genesisHash = await input.reader.genesisHash();
-    const block = await input.reader.finalizedBlock();
+    const block = input.block ?? (await input.reader.finalizedBlock());
     if (!block.finalized)
       throw new ChainReadError('block_unavailable', 'the reader returned a block that is not finalized');
 
@@ -224,5 +264,7 @@ export async function resolve(input: ResolveInput): Promise<Resolution> {
       decoded: null,
       pin: { result: 'none' },
     });
+  } finally {
+    release?.();
   }
 }

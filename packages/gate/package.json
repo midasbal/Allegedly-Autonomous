@@ -1,7 +1,8 @@
 {
   "name": "@allegedly-autonomous/gate",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "A seller-side accountability gate for x402 payments: resolve the payer, throttle, sign and store receipts.",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -17,5 +18,9 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@allegedly-autonomous/core": "workspace:*",
+    "viem": "2.58.8"
   }
 }

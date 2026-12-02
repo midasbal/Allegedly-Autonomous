@@ -10,7 +10,7 @@ A hackathon entry in progress for the Concordium Trusted Agents Hackathon. It ru
 
 The testnet identity is self-asserted. The testnet identity provider issues an identity from a form filled with made-up attributes and checks no document, so on testnet "identity-backed owner" says nothing about a real person.
 
-What exists today is the core library and the command line tool. The gate, binding, web and demo packages are placeholders.
+What exists today is the core library, the command line tool, a seller-side gate, the key binding helpers, and a demo seller with a minimal paying agent. The web app is a placeholder.
 
 ## What is in the repo
 
@@ -18,10 +18,10 @@ What exists today is the core library and the command line tool. The gate, bindi
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core`    | The library: x402 payment checks, key recovery, the chain reader, the resolver, receipts and replay. Runs in Node and in browsers. |
 | `packages/cli`     | The `allegedly` command line tool: `resolve` and `replay`. Node only.                                                              |
-| `packages/binding` | Placeholder for building the key binding.                                                                                          |
-| `packages/gate`    | Placeholder for the seller-side payment gate.                                                                                      |
+| `packages/binding` | Builds the CIS-8 key binding proof and the registry contract parameters. Pure functions: it signs and sends nothing.               |
+| `packages/gate`    | The seller-side gate for x402 payments: x402 resource server hooks, throttling, trust on first use, signed receipts and a store.   |
 | `apps/web`         | Placeholder for the web app.                                                                                                       |
-| `apps/demo`        | Placeholder for the demo.                                                                                                          |
+| `apps/demo`        | A demo seller on Base Sepolia that uses the gate, a minimal headless paying agent, and an operator tool for the Concordium side.   |
 | `spec/`            | The receipt JSON Schema, test vectors and a Python verifier.                                                                       |
 
 ## Quick start
@@ -45,12 +45,12 @@ Build first, then run the tool from the repository root with `pnpm allegedly <co
 
 ```
 allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>]
-allegedly replay <receipt.json> [--evm-rpc <url>] [--json]
+allegedly replay <receipt.json> [--evm-rpc <url>] [--json] [--no-recorder-check]
 ```
 
 `resolve` takes the decoded x402 payment payload (or the base64 text of the `PAYMENT-SIGNATURE` header) and the seller's payment requirements. It prints a receipt, or writes it to `--out`. The exit code is 0 if the payment is accepted, 1 if it is refused and 2 for bad usage.
 
-`replay` recomputes everything in a receipt that can be recomputed, re-reads every chain read at the pinned block, and prints a pass, fail or skip for each check. The exit code is 0 if no check failed.
+`replay` recomputes everything in a receipt that can be recomputed, re-reads every chain read at the pinned block, and prints a pass, fail, skip or warn for each check. The exit code is 0 if no check failed. For a signed receipt it also looks up the recorder's own key at the same block (`recorder.accountable`): pass means the key that signed the receipt was a registered, active agent then, and warn means it was not. A warn does not fail the replay. This costs about 300 ms and four node requests more per replay; `--no-recorder-check` leaves it out.
 
 Settings come from environment variables. Values are paths or URLs, never keys. See `.env.example`.
 
@@ -75,6 +75,7 @@ receipt f5f0361e6f61f207d0e8ef66f8fd34fbf51dda4600dd0f7d4041772b88f3262d
   PASS  payment.snapshot                         the recorded payment reproduces, including the EIP-712 digest
   PASS  payment.signer                           the recovered key and address match
   PASS  payment.verdict                          the payment-level outcome reproduces
+  PASS  chain.registry                           the receipt reads the registry contracts this verifier trusts
   PASS  chain.genesis                            genesis hash and network id match
   PASS  chain.block                              the block is finalized and its height and slot time match
   PASS  read.ownerOfKey.module                   module reference matches
@@ -85,9 +86,12 @@ receipt f5f0361e6f61f207d0e8ef66f8fd34fbf51dda4600dd0f7d4041772b88f3262d
   PASS  read.agentByExternalReference.return     return bytes are identical
   PASS  verdict.reevaluated                      the verdict, pin result and decoded fields reproduce from the recorded bytes
   PASS  recorder.signature                       signed by 0x0fb88eece95F21eD9cca3CeAc23B9b0531cb1618
+  WARN  recorder.accountable                     the recorder key was not an accountable agent at block height 51551759: key_not_bound
   SKIP  settlement                               no settlement addendum
 result: PASS
 ```
+
+The warning is expected here. This receipt was signed by a throwaway recorder key that was never registered, so the replay says so and still passes.
 
 The same folder has the `payment.json` and `requirements.json` that produced the receipt. The payment's validity window has long closed, so resolving it now is refused as expired. To resolve it as of the time the receipt was made, pass that time with `--now`, using the `observedAtUnix` value from the receipt:
 
@@ -99,13 +103,44 @@ pnpm allegedly resolve packages/core/test/fixtures/live/payment.json \
 
 This reads the chain as it is now, so the verdict reflects the current registry state, and the receipt it prints will have a different block and id.
 
+## The gate and the demo seller
+
+`packages/gate` sits in front of an x402 resource server and registers three hooks on it.
+
+- Before verify, it resolves the payer's signature to an agent (pre-checks first, then reads at one finalized block) and refuses with `aa_not_accountable:<reason>` if it does not resolve.
+- Before settle, it rechecks. If the finalized block has not moved since verify, the verify result is reused. Otherwise the two registry reads are repeated at the new block, pinned to the owner and token seen at verify, so any change in who stands behind the key refuses the settlement.
+- After settle, it attaches the settlement (network and transaction hash) to the receipt as the unsigned addendum.
+
+Every verdict becomes a receipt, signed by a dedicated recorder key (the path is in `AA_RECORDER_KEY_FILE`) and appended to a receipt store, an append-only file under `AA_DATA_DIR`. A gated response carries the receipt id in the `X-Allegedly-Receipt` header. The receipt made at verify and the one made at settle are separate receipts; the settle one names the verify one in `body.settle`.
+
+Abuse control runs before any chain read: a token bucket per client address, a token bucket per payer (keyed on the signer that was recovered, not on the `from` field the payer states), and a cap on concurrent chain reads that turns excess payments away instead of queueing them. A throttled payment gets the reason `rate_limited` and never touches the chain. At most one throttle receipt per payer per minute is written, so a flood cannot fill the store.
+
+The policy has allowed networks, optional fixed pins per payer, and optional trust on first use. With trust on first use, the first accepted receipt for a payer key pins its Concordium owner, and a later payment from the same key under a different owner is refused with `pin_mismatch`. The default pins the owner only, so an owner who registers a new agent for the same key is still accepted. `AA_TOFU=owner+token` pins the token too.
+
+`apps/demo` has a seller built with Hono. It takes payments on Base Sepolia through the public x402.org facilitator.
+
+```
+pnpm build
+AA_SELLER_PAY_TO=<address> AA_DATA_DIR=<directory> AA_RECORDER_KEY_FILE=<key file> pnpm --filter @allegedly-autonomous/demo seller
+AA_PAYER_KEY_FILE=<key file> pnpm --filter @allegedly-autonomous/demo agent http://127.0.0.1:4021/api/ping
+```
+
+The paid routes are `GET /api/ping` (0.001 USDC) and `GET /api/report` (0.002 USDC). The free routes are `GET /health`, `GET /receipts` (recent receipts as summaries) and `GET /receipts/:id`. CORS headers are sent only for the origins in `AA_CORS_ORIGINS`. The seller listens on loopback by default.
+
+A receipt holds the payer's signed payment authorization, which anyone who has it can submit on chain until it is settled or expires. So the list endpoint shows a receipt only once it has a settlement or its authorization has expired, and a receipt is otherwise served only by its id, which only the payer is given. Treat receipt ids from live payments as private until then.
+
+The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call. The operator tool changes the Concordium side: `pnpm --filter @allegedly-autonomous/demo ops status|bind|register|revoke` with the variables in `.env.example`.
+
+`pnpm test:live` runs the opt-in live scenarios (a settled payment, a refusal after the agent is revoked, and re-linking to a fresh agent). It spends testnet money, so it needs `AA_LIVE_TESTS=1`, which the script sets, and the key files named in `.env.example`.
+
 ## Verifying receipts independently
 
 A receipt does not have to be trusted. Everything needed to check one is public and documented in `spec/`.
 
 - **Schema.** `spec/receipt-v1.schema.json` is a JSON Schema (draft 2020-12) for the receipt document: `v`, `id`, `body`, an optional `recorderSignature` and an optional `settlement` addendum. Numbers are strings throughout.
 - **Id.** The id is the lowercase hex SHA-256 of the RFC 8785 canonical JSON of `body`, encoded as UTF-8. The settlement addendum is outside the hashed body, so adding it does not change the id.
-- **Recorder signature.** If the body names a recorder, the signature is an EIP-191 `personal_sign` signature by that address over the UTF-8 string `allegedly-autonomous/receipt/v1:` followed by the id.
+- **Recorder signature.** If the body names a recorder, the signature is an EIP-191 `personal_sign` signature by that address over the UTF-8 string `allegedly-autonomous/receipt/v1:` followed by the id. The recorder's public key can be recovered from that signature and looked up in the same registries, which is what `recorder.accountable` does.
+- **Settle receipts and throttles.** A receipt made when a seller rechecked a verified payment before settling it has a `settle` object in its body (`mode` is `reused` or `reread`, and `verifyReceiptId` names the receipt made at verify). A payment that a seller throttled has the reason `rate_limited`, with the detail `client`, `payer` or `capacity`; the seller's decision is not something a replay can reproduce, so the chain check is skipped for it.
 - **Test vectors.** `spec/vectors/receipt-v1.vectors.json` has bodies with their canonical text, canonical bytes and ids, plus one recorder message and signature. All values are synthetic.
 - **Python verifier.** `spec/verify_vectors.py` reproduces the canonical text, bytes and ids using only the Python standard library:
 
@@ -125,3 +160,7 @@ A receipt is a resolution record. It shows that, at one finalized Concordium blo
 - A stolen key is accepted as the agent until its owner revokes the agent. Revocation shows up on the next read of a finalized block.
 - The default registry addresses are the testnet deployment.
 - The public testnet node rate-limits bursts. The reader spaces its calls and backs off on HTTP 429, and it refuses when it cannot read the chain.
+- A replay shows that a receipt is consistent with the registries it names, not that those registries are the right ones. It reports `chain.registry` as a pass only for the registries the verifier trusts (the testnet deployment by default) and as a warning for any others.
+- The gate's abuse control raises the cost of flooding it, and does not remove it. Throttles are per client address (an IPv6 address counts as its /64) and per recovered payer key, and a flood from many addresses with many fresh keys is limited only by the cap on concurrent chain reads. Behind a reverse proxy, set `AA_TRUST_PROXY_HOPS`, or every caller shares one address. Refusals use at most three quarters of the receipt store, so a flood cannot stop accepted payments from being recorded, and the store never rotates, so an operator has to archive it.
+- Settling through the public x402.org facilitator needs its relayer account to hold Base Sepolia ETH for gas. On 2026-12-02 it held about 0.000001 ETH and its settle step failed with `invalid_exact_evm_transaction_failed`, so a settled payment could not be shown that day. The gate and the receipts behave correctly in that case: the payer is checked and receipted, and no settlement is attached.
+- The settle recheck reads the chain again without going through the concurrency cap, because it belongs to a payment that already passed it. A recheck narrows the window in which a payer can be revoked between verify and settle. It cannot close it, because the facilitator submits the transfer after the recheck.

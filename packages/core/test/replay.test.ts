@@ -27,7 +27,12 @@ async function remade(receipt: Receipt, change: (body: Receipt['body']) => void)
 describe('replay of receipts built from recorded live responses', () => {
   describe.each(loadRecordedCases().map((c) => [c.name, c] as const))('%s', (_name, c) => {
     it('passes every check', async () => {
-      const report = await replay(await receiptFor(c), { reader: readerFor(c) });
+      // These recordings predate the recorder.accountable check, so they hold no reads of the recorder's own
+      // key. That check is covered against recordings made for it in recorder-accountable.test.ts.
+      const report = await replay(await receiptFor(c), {
+        reader: readerFor(c),
+        recorderAccountability: false,
+      });
       expect(failed(report)).toEqual([]);
       expect(report.ok).toBe(true);
       expect(result(report, 'receipt.id')).toBe('pass');

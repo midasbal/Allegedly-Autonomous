@@ -1,0 +1,293 @@
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+import { Hono, type Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { cors } from 'hono/cors';
+import { secureHeaders } from 'hono/secure-headers';
+import { HTTPFacilitatorClient, x402ResourceServer, type RoutesConfig } from '@x402/core/server';
+import { ExactEvmScheme } from '@x402/evm/exact/server';
+import { paymentMiddleware } from '@x402/hono';
+import {
+  KeyedTokenBuckets,
+  RECEIPT_HEADER,
+  isPublishable,
+  runInScope,
+  type AccountabilityGate,
+  type ReceiptStore,
+  type RequestScope,
+  type StoredReceipt,
+} from '@allegedly-autonomous/gate';
+import { NETWORK } from './config.js';
+import type { Logger } from './log.js';
+
+export interface SellerOptions {
+  gate: AccountabilityGate;
+  store: ReceiptStore;
+  /** Where the money goes. Any EVM address; the seller never needs its key. */
+  payTo: string;
+  facilitatorUrl: string;
+  corsOrigins: string[];
+  trustProxyHops: number;
+  log: Logger;
+  /** The paid routes and their prices. Default: PAID_ROUTES. */
+  paidRoutes?: Record<string, { price: string; description: string }>;
+  /** Milliseconds since the epoch. Injected for tests. */
+  now?: () => number;
+  /** Looks up the caller's address when the app is run behind a Node server. Absent in tests. */
+  remoteAddress?: (c: Context) => string | undefined;
+}
+
+const MAX_PAYMENT_HEADER_CHARS = 16_384;
+const MAX_BODY_BYTES = 1024;
+const RECEIPT_ID = /^[0-9a-f]{64}$/;
+const IPISH = /^[0-9a-fA-F:.]{2,45}$/;
+
+/** The paid routes. Prices are in dollars and are small on purpose: this is testnet money. */
+export const PAID_ROUTES = {
+  'GET /api/ping': { price: '$0.001', description: 'A cheap paid call, for trying the flow.' },
+  'GET /api/report': { price: '$0.002', description: 'A slightly larger paid response.' },
+} as const;
+
+/**
+ * The key a client is throttled under. An IPv4 address stands for itself. An IPv6 address stands for its /64, since
+ * one subscriber holds a whole /64 and could otherwise get a fresh allowance with every request.
+ */
+export function clientKey(address: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped?.[1] !== undefined) return mapped[1];
+  if (!address.includes(':')) return address;
+  const [head = '', tail] = address.split('::');
+  const left = head === '' ? [] : head.split(':');
+  const right = tail === undefined || tail === '' ? [] : tail.split(':');
+  const groups =
+    tail === undefined
+      ? left
+      : [...left, ...Array<string>(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  const prefix = groups.slice(0, 4).map((g) => (g === '' ? '0' : g.toLowerCase().replace(/^0+(?=.)/, '')));
+  return prefix.length === 4 ? `${prefix.join(':')}::/64` : address;
+}
+
+/** An opaque paging cursor: the receipt id, encrypted and authenticated with a key that only this process holds. */
+export function sealCursor(key: Buffer, id: string): string {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const body = Buffer.concat([cipher.update(id, 'utf8'), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url');
+}
+
+/** Returns the receipt id inside a cursor, or null if it is not a cursor this process made. */
+export function openCursor(key: Buffer, cursor: string): string | null {
+  try {
+    const raw = Buffer.from(cursor, 'base64url');
+    if (raw.length !== 12 + 16 + 64) return null;
+    const decipher = createDecipheriv('aes-256-gcm', key, raw.subarray(0, 12));
+    decipher.setAuthTag(raw.subarray(12, 28));
+    const id = Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8');
+    return RECEIPT_ID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function summary(stored: StoredReceipt) {
+  const { receipt } = stored;
+  const body = receipt.body;
+  return {
+    id: receipt.id,
+    recordedAtUnix: stored.recordedAtUnix,
+    verdict: body.verdict,
+    phase: body.settle?.mode === undefined ? 'verify' : 'settle',
+    payer: body.recovered?.address ?? null,
+    keyOwner: body.decoded?.keyOwner ?? null,
+    block: body.chain?.block.height ?? null,
+    settled: receipt.settlement !== undefined,
+    transaction: receipt.settlement?.transactionHash ?? null,
+  };
+}
+
+/** Builds the seller: paid routes behind the gate, plus read-only receipt endpoints. */
+export function createSeller(options: SellerOptions): Hono {
+  const { gate, store, log } = options;
+  const now = options.now ?? Date.now;
+  const app = new Hono();
+  const reads = new KeyedTokenBuckets({ capacity: 60, refillPerSecond: 1, maxKeys: 10_000 }, now);
+  const allowedOrigins = new Set(options.corsOrigins);
+
+  // A key only this process knows, so a paging cursor cannot be forged or read.
+  const cursorKey = randomBytes(32);
+
+  const clientOf = (c: Context): string => {
+    if (options.trustProxyHops > 0) {
+      const hops = (c.req.header('x-forwarded-for') ?? '').split(',').map((s) => s.trim());
+      const candidate = hops[hops.length - options.trustProxyHops];
+      if (candidate !== undefined && IPISH.test(candidate)) return clientKey(candidate);
+    }
+    const remote = options.remoteAddress?.(c);
+    return remote === undefined ? 'unknown' : clientKey(remote);
+  };
+
+  // 1. a request id, and one structured line per request. Paths only: no query strings, no headers.
+  app.use('*', async (c, next) => {
+    const started = performance.now();
+    const id = crypto.randomUUID();
+    await next();
+    c.header('X-Request-Id', id);
+    log('info', 'request', {
+      id,
+      method: c.req.method,
+      // A receipt id is a capability, so it is kept out of the log: the path is logged as a pattern, the id as a prefix.
+      path: c.req.path.replace(/\/receipts\/[^/]+/, '/receipts/:id').slice(0, 120),
+      status: c.res.status,
+      ms: Math.round((performance.now() - started) * 10) / 10,
+      receiptId: c.res.headers.get(RECEIPT_HEADER)?.slice(0, 16) ?? undefined,
+    });
+  });
+
+  // 2. fixed, boring responses: only GET, no bodies, no caching, hardened headers
+  app.use('*', secureHeaders());
+  app.use('*', async (c, next) => {
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS') {
+      return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD, OPTIONS' });
+    }
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+  app.use(
+    '*',
+    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'body_too_large' }, 413) }),
+  );
+
+  // 3. CORS: only the configured origins, and only for reading
+  if (allowedOrigins.size > 0) {
+    app.use(
+      '*',
+      cors({
+        origin: (origin) => (allowedOrigins.has(origin) ? origin : null),
+        allowMethods: ['GET', 'HEAD', 'OPTIONS'],
+        allowHeaders: ['PAYMENT-SIGNATURE', 'X-PAYMENT', 'Content-Type'],
+        exposeHeaders: [
+          RECEIPT_HEADER,
+          'PAYMENT-REQUIRED',
+          'PAYMENT-RESPONSE',
+          'Retry-After',
+          'X-Request-Id',
+        ],
+        maxAge: 600,
+      }),
+    );
+  }
+
+  // 4. the gate's request scope: client throttling, and the receipt id header on every gated response
+  app.use('/api/*', async (c, next) => {
+    const payment = c.req.header('payment-signature') ?? c.req.header('x-payment');
+    if (payment !== undefined && payment.length > MAX_PAYMENT_HEADER_CHARS) {
+      return c.json({ error: 'payment_header_too_large' }, 431);
+    }
+    const scope: RequestScope = { client: clientOf(c) };
+    if (payment !== undefined) {
+      scope.clientAdmitted = true;
+      const taken = gate.admitClient(scope.client!);
+      if (!taken.ok) {
+        log('warn', 'throttled', { detail: 'client' });
+        return c.json({ error: 'throttled', detail: 'client' }, 429, {
+          'Retry-After': String(taken.retryAfterSeconds),
+        });
+      }
+    }
+    await runInScope(scope, () => next());
+    if (scope.throttle !== undefined) {
+      c.res = new Response(JSON.stringify({ error: 'throttled', detail: scope.throttle.detail }), {
+        status: 429,
+        headers: {
+          'content-type': 'application/json',
+          'retry-after': String(scope.throttle.retryAfterSeconds),
+        },
+      });
+    }
+    if (scope.receiptId !== undefined) c.header(RECEIPT_HEADER, scope.receiptId);
+  });
+
+  // 5. x402: the facilitator checks and settles the payment, and the gate decides who may pay
+  const server = new x402ResourceServer(new HTTPFacilitatorClient({ url: options.facilitatorUrl })).register(
+    NETWORK,
+    new ExactEvmScheme(),
+  );
+  gate.attach(server);
+  const routes: RoutesConfig = {};
+  for (const [route, spec] of Object.entries(options.paidRoutes ?? PAID_ROUTES)) {
+    routes[route] = {
+      accepts: { scheme: 'exact', price: spec.price, network: NETWORK, payTo: options.payTo },
+      description: spec.description,
+      mimeType: 'application/json',
+    };
+  }
+  app.use('*', paymentMiddleware(routes, server));
+
+  // paid handlers
+  app.get('/api/ping', (c) => c.json({ pong: true, at: new Date(now()).toISOString() }));
+  app.get('/api/report', (c) =>
+    c.json({ report: 'All systems nominal.', generatedAt: new Date(now()).toISOString(), items: [1, 2, 3] }),
+  );
+
+  // free handlers
+  app.get('/health', (c) => c.json({ ok: true }));
+
+  const readGuard = (c: Context): Response | null => {
+    const taken = reads.take(clientOf(c));
+    return taken.ok
+      ? null
+      : c.json({ error: 'throttled', detail: 'client' }, 429, {
+          'Retry-After': String(taken.retryAfterSeconds),
+        });
+  };
+
+  // The list shows only receipts that are safe to publish (see isPublishable). A receipt by id is a capability:
+  // the id is 256 bits and is handed only to the payer.
+  app.get('/receipts', async (c) => {
+    const blocked = readGuard(c);
+    if (blocked) return blocked;
+    const limit = Math.max(1, Math.min(50, Number(c.req.query('limit') ?? '20') || 20));
+    const rawCursor = c.req.query('before');
+    const before = rawCursor === undefined ? undefined : openCursor(cursorKey, rawCursor);
+    if (before === null) return c.json({ error: 'bad_cursor' }, 400);
+    const nowUnix = Math.floor(now() / 1000);
+    const out: ReturnType<typeof summary>[] = [];
+    let cursor = before;
+    let exhausted = false;
+    for (let page = 0; page < 5 && out.length < limit && !exhausted; page++) {
+      const batch = await store.list({ limit: 100, ...(cursor !== undefined ? { before: cursor } : {}) });
+      exhausted = batch.length < 100;
+      for (const stored of batch) {
+        if (out.length >= limit) {
+          exhausted = false;
+          break;
+        }
+        cursor = stored.receipt.id;
+        if (isPublishable(stored.receipt, nowUnix)) out.push(summary(stored));
+      }
+    }
+    // `next` is where to continue from, or null when there is nothing older. It is opaque on purpose: it stands for
+    // the id of the last receipt looked at, which may be one that is not yet safe to publish.
+    return c.json({
+      receipts: out,
+      next: exhausted || cursor === undefined ? null : sealCursor(cursorKey, cursor),
+    });
+  });
+
+  app.get('/receipts/:id', async (c) => {
+    const blocked = readGuard(c);
+    if (blocked) return blocked;
+    const id = c.req.param('id');
+    if (!RECEIPT_ID.test(id)) return c.json({ error: 'bad_id' }, 400);
+    const stored = await store.get(id);
+    if (stored === undefined) return c.json({ error: 'not_found' }, 404);
+    return c.json(stored.receipt);
+  });
+
+  app.notFound((c) => c.json({ error: 'not_found' }, 404));
+  app.onError((error, c) => {
+    // Log the kind of error and a short message. Never the stack, never anything from the request.
+    log('error', 'unhandled', { name: error.name, message: error.message.slice(0, 160) });
+    return c.json({ error: 'internal_error' }, 500);
+  });
+  return app;
+}

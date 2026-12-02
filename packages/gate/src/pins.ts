@@ -1,0 +1,117 @@
+import { mkdir, open, readFile, rename } from 'node:fs/promises';
+import { dirname } from 'node:path';
+
+/** What a payer was first seen to be: the Concordium owner and the agent token of its first accepted receipt. */
+export interface PinRecord {
+  owner: string;
+  /** The agent token of the latest accepted receipt. It is enforced only when the gate pins tokens. */
+  token: string;
+  firstReceiptId: string;
+  firstSeenUnix: number;
+  updatedUnix: number;
+}
+
+/** Where trust-on-first-use pins are kept. Keys are lowercase EVM addresses. */
+export interface PinBook {
+  get(payer: string): PinRecord | undefined;
+  /** Saves a record durably before it returns. It rejects if the record could not be saved. */
+  put(payer: string, record: PinRecord): Promise<void>;
+}
+
+const MAX_PINS = 10_000;
+const ADDRESS = /^0x[0-9a-f]{40}$/;
+const CCD_ACCOUNT = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+const TOKEN = /^[0-9a-f]{16}$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+
+function readRecord(value: unknown): PinRecord | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const r = value as Record<string, unknown>;
+  if (
+    typeof r['owner'] !== 'string' ||
+    !CCD_ACCOUNT.test(r['owner']) ||
+    typeof r['token'] !== 'string' ||
+    !TOKEN.test(r['token']) ||
+    typeof r['firstReceiptId'] !== 'string' ||
+    !HEX64.test(r['firstReceiptId']) ||
+    !Number.isSafeInteger(r['firstSeenUnix']) ||
+    !Number.isSafeInteger(r['updatedUnix'])
+  )
+    return null;
+  return {
+    owner: r['owner'],
+    token: r['token'],
+    firstReceiptId: r['firstReceiptId'],
+    firstSeenUnix: r['firstSeenUnix'] as number,
+    updatedUnix: r['updatedUnix'] as number,
+  };
+}
+
+/** A pin book in one JSON file, rewritten atomically (write a temporary file, then rename it over the old one). */
+export class FilePinBook implements PinBook {
+  private queue: Promise<unknown> = Promise.resolve();
+
+  private constructor(
+    private readonly path: string,
+    private readonly pins: Map<string, PinRecord>,
+  ) {}
+
+  /** Opens the file, creating it on the first save. A file that exists but cannot be read or parsed is an error. */
+  static async open(path: string): Promise<FilePinBook> {
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    const pins = new Map<string, PinRecord>();
+    let text: string | null = null;
+    try {
+      text = await readFile(path, 'utf8');
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error('the pin file cannot be read');
+    }
+    if (text !== null) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        throw new Error('the pin file is not valid JSON');
+      }
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
+        throw new Error('the pin file has an unexpected shape');
+      for (const [payer, value] of Object.entries(parsed)) {
+        const record = readRecord(value);
+        if (!ADDRESS.test(payer) || record === null) throw new Error('the pin file holds an invalid entry');
+        pins.set(payer, record);
+      }
+    }
+    return new FilePinBook(path, pins);
+  }
+
+  get(payer: string): PinRecord | undefined {
+    return this.pins.get(payer.toLowerCase());
+  }
+
+  /** Saves one pin. Saves run one at a time, so each file written holds every pin saved before it. */
+  put(payer: string, record: PinRecord): Promise<void> {
+    const key = payer.toLowerCase();
+    if (!ADDRESS.test(key)) return Promise.reject(new Error('a pin is keyed by an EVM address'));
+    const run = this.queue.then(
+      () => this.save(key, record),
+      () => this.save(key, record),
+    );
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async save(key: string, record: PinRecord): Promise<void> {
+    if (!this.pins.has(key) && this.pins.size >= MAX_PINS) throw new Error('the pin book is full');
+    const next = new Map(this.pins).set(key, record);
+    const temporary = `${this.path}.${process.pid}.tmp`;
+    const handle = await open(temporary, 'w', 0o600);
+    try {
+      await handle.writeFile(`${JSON.stringify(Object.fromEntries(next), null, 2)}\n`);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    await rename(temporary, this.path);
+    this.pins.set(key, record);
+  }
+}

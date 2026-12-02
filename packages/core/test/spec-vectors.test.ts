@@ -27,6 +27,8 @@ describe('receipt v1 spec vectors (synthetic, language-agnostic)', () => {
       'refuse-pin-mismatch-with-context-and-recorder',
       'refuse-precheck-before-any-chain-read',
       'string-escaping-and-property-order',
+      'accept-settle-phase-reused',
+      'refuse-rate-limited-before-any-chain-read',
     ]);
   });
 

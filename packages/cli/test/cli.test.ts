@@ -216,3 +216,38 @@ describe('resolve and replay over recorded real chain responses', () => {
     expect(h.err()).toContain('refuse: key_revoked');
   });
 });
+
+describe('replay and the recorder check, over recorded real chain responses', () => {
+  // RECORDED from the live Concordium testnet: a real gate receipt signed by a registered recorder, and the
+  // earlier live fixture signed by a recorder that was never registered.
+  const fixtures = (...parts: string[]) => join(__dirname, '../../core/test/fixtures', ...parts);
+  const calls = (path: string) =>
+    (
+      JSON.parse(readFileSync(path, 'utf8')) as {
+        calls: ConstructorParameters<typeof RecordedChainReader>[0];
+      }
+    ).calls;
+
+  it('prints PASS for a recorder that was a registered agent, and the check can be switched off', async () => {
+    const receipt = fixtures('gate', 'settle-receipt.json');
+    const reader = () => new RecordedChainReader(calls(fixtures('gate', 'settle-replay-calls.json')));
+    const on = harness({ reader: reader() });
+    expect(await run(['replay', receipt], on.ctx)).toBe(EXIT.ok);
+    expect(on.out()).toMatch(/PASS {2}recorder\.accountable/);
+
+    const payerOnly = calls(fixtures('gate', 'settle-replay-calls.json')).filter(
+      (c) => c.method !== 'invoke' || (c.args as { parameterHex: string }).parameterHex.length > 0,
+    );
+    const off = harness({ reader: new RecordedChainReader(payerOnly) });
+    expect(await run(['replay', receipt, '--no-recorder-check'], off.ctx)).toBe(EXIT.ok);
+    expect(off.out()).not.toContain('recorder.accountable');
+  });
+
+  it('prints WARN, and still exits 0, for a recorder that was not registered', async () => {
+    const receipt = fixtures('live', 'receipt.json');
+    const h = harness({ reader: new RecordedChainReader(calls(fixtures('live', 'replay-calls.json'))) });
+    expect(await run(['replay', receipt], h.ctx)).toBe(EXIT.ok);
+    expect(h.out()).toMatch(/WARN {2}recorder\.accountable .*key_not_bound/);
+    expect(h.out()).toContain('result: PASS');
+  });
+});

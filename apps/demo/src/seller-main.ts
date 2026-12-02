@@ -1,0 +1,127 @@
+import type { Server as HttpServer } from 'node:http';
+import { join } from 'node:path';
+import { serve } from '@hono/node-server';
+import { getConnInfo } from '@hono/node-server/conninfo';
+import { hashMessage, recoverPublicKey } from 'viem';
+import {
+  GrpcWebChainReader,
+  TESTNET_REGISTRY,
+  bytesToHex,
+  compressPublicKey,
+  decide,
+  hexToBytes,
+  readAgentByExternalReference,
+  readOwnerOfKey,
+  DEFAULT_POLICY,
+  type ChainReader,
+  type Recorder,
+} from '@allegedly-autonomous/core';
+import { AccountabilityGate, FilePinBook, FileReceiptStore, loadRecorder } from '@allegedly-autonomous/gate';
+import { NETWORK, readSellerConfig } from './config.js';
+import { jsonLogger, type Logger } from './log.js';
+import { createSeller } from './seller.js';
+
+function readerFromEnv(env: Record<string, string | undefined>): ChainReader {
+  const baseUrl = env['AA_CONCORDIUM_GRPC_URL'];
+  const port = env['AA_CONCORDIUM_GRPC_PORT'];
+  return new GrpcWebChainReader({
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(port ? { port: Number(port) } : {}),
+  });
+}
+
+/** Warns at startup if the recorder key is not an accountable agent, since receipts signed by it would replay with a warning. */
+async function checkRecorder(recorder: Recorder, reader: ChainReader, log: Logger): Promise<void> {
+  try {
+    const message = 'allegedly-autonomous/startup-check';
+    const signature = await recorder.signMessage(message);
+    const uncompressed = await recoverPublicKey({ hash: hashMessage(message), signature });
+    const key = bytesToHex(compressPublicKey(hexToBytes(uncompressed)));
+    const block = await reader.finalizedBlock();
+    const [owner, agent] = await Promise.all([
+      readOwnerOfKey(reader, TESTNET_REGISTRY, key, block.hash),
+      readAgentByExternalReference(reader, TESTNET_REGISTRY, key, block.hash),
+    ]);
+    const decision = decide({ key: owner.record, agent: agent.record, policy: DEFAULT_POLICY });
+    log(decision.verdict.decision === 'accept' ? 'info' : 'warn', 'recorder', {
+      address: recorder.address,
+      accountable: decision.verdict.decision === 'accept',
+      reason: decision.verdict.reason,
+      owner: decision.decoded.keyOwner ?? undefined,
+      token: decision.decoded.tokenId ?? undefined,
+    });
+  } catch {
+    log('warn', 'recorder', { address: recorder.address, accountable: false, reason: 'check_failed' });
+  }
+}
+
+const log = jsonLogger();
+const config = readSellerConfig(process.env);
+const recorder = await loadRecorder(process.env);
+const reader = readerFromEnv(process.env);
+const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
+const pins = config.tofu === 'off' ? undefined : await FilePinBook.open(join(config.dataDir, 'pins.json'));
+
+const gate = new AccountabilityGate({
+  reader,
+  recorder,
+  store,
+  ...(pins
+    ? {
+        tofu: {
+          book: pins,
+          pin: config.tofu === 'owner+token' ? ('owner+token' as const) : ('owner' as const),
+        },
+      }
+    : {}),
+  log: (event) => log('info', 'gate', { ...event }),
+});
+
+const app = createSeller({
+  gate,
+  store,
+  payTo: config.payTo,
+  facilitatorUrl: config.facilitatorUrl,
+  corsOrigins: config.corsOrigins,
+  trustProxyHops: config.trustProxyHops,
+  log,
+  remoteAddress: (c) => {
+    try {
+      return getConnInfo(c).remote.address;
+    } catch {
+      return undefined;
+    }
+  },
+});
+
+// A plain HTTP server, bound to the configured host (loopback by default). TLS, if any, belongs to a reverse proxy.
+const server = serve(
+  { fetch: app.fetch, port: config.port, hostname: config.host, serverOptions: { maxHeaderSize: 16_384 } },
+  (info) => {
+    log('info', 'listening', {
+      host: info.address,
+      port: info.port,
+      network: NETWORK,
+      recorder: recorder.address,
+      payTo: config.payTo,
+      tofu: config.tofu,
+      skippedReceiptLines: store.skippedOnOpen,
+    });
+  },
+);
+const http = server as HttpServer;
+http.requestTimeout = 15_000;
+http.headersTimeout = 10_000;
+http.keepAliveTimeout = 5_000;
+
+void checkRecorder(recorder, reader, log);
+
+const shutdown = (signal: string): void => {
+  log('info', 'shutdown', { signal });
+  server.close(() => {
+    void store.close().finally(() => process.exit(0));
+  });
+  setTimeout(() => process.exit(1), 5_000).unref();
+};
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));

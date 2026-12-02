@@ -2,8 +2,8 @@ import { canonicalJson } from './canonical-json.js';
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
 import { evaluatePayment } from './payment.js';
-import { policyHash } from './policy.js';
-import { receiptId, verifyRecorderSignature } from './receipt.js';
+import { DEFAULT_POLICY, policyHash } from './policy.js';
+import { receiptId, recoverRecorderPublicKey, verifyRecorderSignature } from './receipt.js';
 import { validateReceipt } from './receipt-validate.js';
 import { classifyContext, decide } from './resolver.js';
 import {
@@ -11,6 +11,9 @@ import {
   expectedParameterJson,
   parseAgentRecord,
   parseKeyRecord,
+  TESTNET_REGISTRY,
+  readAgentByExternalReference,
+  readOwnerOfKey,
   type ReadId,
 } from './registry.js';
 import type { SettlementChecker } from './settlement.js';
@@ -23,15 +26,20 @@ import type {
   X402Requirements,
 } from './types.js';
 
+/**
+ * pass: checked and it holds. fail: checked and it does not hold, or could not be checked. skip: not
+ * applicable or not requested. warn: checked, nothing was tampered with, but the finding is one a reader
+ * should see (for example that the recorder is not a registered agent). A warn never fails a replay.
+ */
 export interface ReplayCheck {
   name: string;
-  result: 'pass' | 'fail' | 'skip';
+  result: 'pass' | 'fail' | 'skip' | 'warn';
   detail: string;
 }
 
 export interface ReplayReport {
   receiptId: string;
-  /** True when no check failed. Skipped checks do not fail a replay, but they are listed. */
+  /** True when no check failed. Skipped and warned checks do not fail a replay, but they are listed. */
   ok: boolean;
   checks: ReplayCheck[];
 }
@@ -40,6 +48,17 @@ export interface ReplayOptions {
   reader: ChainReader;
   /** Confirms the optional settlement addendum on the payment network. Without one, that check is skipped. */
   settlementChecker?: SettlementChecker;
+  /**
+   * Whether to resolve the recorder's own key at the receipt's pinned block (recorder.accountable). It costs
+   * two more contract reads and is on by default. It only runs for a signed receipt that pins a block.
+   */
+  recorderAccountability?: boolean;
+  /**
+   * The registry contracts this verifier trusts. A receipt names its own registries, and a forged one could name
+   * contracts its author deployed. Replay checks the receipt against what it names, but only reports a recorder as
+   * accountable, and reports chain.registry as a pass, when they are these. Default: the testnet deployment.
+   */
+  trustedRegistry?: RegistryAddresses;
 }
 
 const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
@@ -180,16 +199,40 @@ async function replayValidated(receipt: Receipt, options: ReplayOptions): Promis
       add('chain', 'skip', 'the receipt records a chain read failure, so there are no reads to replay');
     } else if (paymentLevel) {
       add('chain', 'skip', 'the payment was refused before any chain read');
+    } else if (body.verdict.reason === 'rate_limited') {
+      add(
+        'chain',
+        'skip',
+        'the seller throttled the request before any chain read; the verdict is a seller decision',
+      );
     } else {
       add('chain', 'fail', 'the verdict needs chain reads but the receipt records none');
     }
   } else {
+    const named = { keyRegistry: body.chain.keyRegistry, agentRegistry: body.chain.agentRegistry };
+    const trusted = options.trustedRegistry ?? TESTNET_REGISTRY;
+    add(
+      'chain.registry',
+      same(named, trusted) ? 'pass' : 'warn',
+      same(named, trusted)
+        ? 'the receipt reads the registry contracts this verifier trusts'
+        : 'the receipt reads registry contracts this verifier does not trust, so its verdict only holds for those contracts',
+    );
     await replayChain(body, evaluation.recovered?.publicKey, options.reader, add);
   }
 
   // 4. the recorder
   const signature = await verifyRecorderSignature(receipt);
   add('recorder.signature', signature.present ? (signature.ok ? 'pass' : 'fail') : 'skip', signature.detail);
+  if (options.recorderAccountability !== false) {
+    await replayRecorderAccountability(
+      receipt,
+      signature.present && signature.ok,
+      options.reader,
+      add,
+      options.trustedRegistry ?? TESTNET_REGISTRY,
+    );
+  }
 
   // 5. the settlement addendum (outside the hashed body)
   if (receipt.settlement === undefined) {
@@ -208,6 +251,59 @@ async function replayValidated(receipt: Receipt, options: ReplayOptions): Promis
   }
 
   return { receiptId: receipt.id, ok: checks.every((c) => c.result !== 'fail'), checks };
+}
+
+/**
+ * Resolves the recorder's own key in the registries at the receipt's pinned block, so a reader can see
+ * whether the party that signed the receipt was itself an accountable agent at that block. A recorder that
+ * was not registered then is a finding (warn), not a tampered receipt (fail).
+ */
+async function replayRecorderAccountability(
+  receipt: Receipt,
+  signatureOk: boolean,
+  reader: ChainReader,
+  add: (name: string, result: ReplayCheck['result'], detail: string) => void,
+  trusted: RegistryAddresses,
+): Promise<void> {
+  const name = 'recorder.accountable';
+  const chain = receipt.body.chain;
+  if (receipt.recorderSignature === undefined) return add(name, 'skip', 'the receipt is not signed');
+  if (!signatureOk)
+    return add(name, 'skip', 'the recorder signature did not verify, so there is no key to resolve');
+  if (chain === null) return add(name, 'skip', 'the receipt pins no block to resolve the recorder at');
+  if (!same({ keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry }, trusted)) {
+    return add(
+      name,
+      'warn',
+      'the receipt names registry contracts this verifier does not trust, so the recorder was not resolved',
+    );
+  }
+  const publicKey = await recoverRecorderPublicKey(receipt);
+  if (publicKey === null) return add(name, 'fail', 'the recorder key could not be recovered');
+  const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
+  try {
+    const [owner, agent] = await Promise.all([
+      readOwnerOfKey(reader, registry, publicKey, chain.block.hash),
+      readAgentByExternalReference(reader, registry, publicKey, chain.block.hash),
+    ]);
+    const decision = decide({ key: owner.record, agent: agent.record, policy: DEFAULT_POLICY });
+    if (decision.verdict.decision === 'accept') {
+      add(
+        name,
+        'pass',
+        `the recorder key is bound to an active agent (token ${decision.decoded.tokenId}) owned by ${decision.decoded.keyOwner} at block height ${chain.block.height}`,
+      );
+    } else {
+      add(
+        name,
+        'warn',
+        `the recorder key was not an accountable agent at block height ${chain.block.height}: ${decision.verdict.reason}`,
+      );
+    }
+  } catch (error) {
+    const text = error instanceof ChainReadError ? `${error.kind}: ${error.message}` : 'read failed';
+    add(name, 'fail', `could not resolve the recorder key: ${text}`);
+  }
 }
 
 async function replayChain(

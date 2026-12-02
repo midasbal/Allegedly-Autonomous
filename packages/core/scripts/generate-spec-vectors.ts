@@ -157,11 +157,29 @@ const escapeBody = {
   policyHash: canonicalHash(escapePolicy),
 };
 
+// A settle-phase receipt: the seller re-checked the verified payment just before settling it.
+const settleBody = {
+  ...acceptBody,
+  observedAtUnix: '1795356004',
+  settle: { mode: 'reused', verifyReceiptId: canonicalHash(acceptBody) },
+};
+
+// A throttled payment: the signer was recovered, then the seller refused before any chain read.
+const rateLimitedBody = {
+  ...acceptBody,
+  chain: null,
+  reads: [],
+  decoded: null,
+  verdict: { decision: 'refuse', reason: 'rate_limited', detail: 'payer' },
+};
+
 const bodies: [string, unknown][] = [
   ['accept-with-chain-reads', acceptBody],
   ['refuse-pin-mismatch-with-context-and-recorder', pinMismatchBody],
   ['refuse-precheck-before-any-chain-read', precheckBody],
   ['string-escaping-and-property-order', escapeBody],
+  ['accept-settle-phase-reused', settleBody],
+  ['refuse-rate-limited-before-any-chain-read', rateLimitedBody],
 ];
 
 const vectors = bodies.map(([name, body]) => ({

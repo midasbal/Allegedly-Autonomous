@@ -281,7 +281,8 @@
                 "key_bound_no_active_agent",
                 "owner_mismatch",
                 "pin_mismatch",
-                "chain_read_failed"
+                "chain_read_failed",
+                "rate_limited"
               ]
             },
             "detail": {
@@ -352,6 +353,13 @@
               "then": { "required": ["detail"], "properties": { "detail": { "type": "string" } } }
             },
             {
+              "if": { "properties": { "reason": { "const": "rate_limited" } }, "required": ["reason"] },
+              "then": {
+                "required": ["detail"],
+                "properties": { "detail": { "enum": ["client", "payer", "capacity"] } }
+              }
+            },
+            {
               "if": {
                 "properties": {
                   "reason": {
@@ -379,6 +387,16 @@
           "properties": {
             "token": { "$ref": "#/$defs/tokenId" },
             "classification": { "enum": ["revoked", "transferred", "unlinked", "unknown"] }
+          }
+        },
+        "settle": {
+          "description": "Present only on a receipt made when the seller re-checked a verified payment just before settling it. reused: the finalized block had not moved since the verify step, so that result was carried over. reread: the registries were read again at a newer finalized block.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "verifyReceiptId"],
+          "properties": {
+            "mode": { "enum": ["reused", "reread"] },
+            "verifyReceiptId": { "$ref": "#/$defs/hex64" }
           }
         },
         "recorder": {

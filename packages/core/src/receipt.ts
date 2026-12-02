@@ -1,5 +1,7 @@
-import { recoverMessageAddress } from 'viem';
+import { hashMessage, recoverMessageAddress, recoverPublicKey } from 'viem';
+import { bytesToHex, hexToBytes } from './bytes.js';
 import { canonicalHash } from './canonical-json.js';
+import { compressPublicKey } from './payment.js';
 import type { Hex, Receipt, ReceiptBody, Settlement } from './types.js';
 
 export const RECEIPT_VERSION = '1' as const;
@@ -91,6 +93,24 @@ export async function verifyRecorderSignature(
       ok: false,
       detail: `signature could not be verified: ${error instanceof Error ? error.message : String(error)}`,
     };
+  }
+}
+
+/**
+ * Recovers the recorder's compressed secp256k1 public key (33 bytes, lowercase hex) from the receipt's
+ * signature, so the key can be looked up in the key registry. Returns null if there is no signature or it
+ * does not recover.
+ */
+export async function recoverRecorderPublicKey(receipt: Receipt): Promise<string | null> {
+  if (receipt.recorderSignature === undefined) return null;
+  try {
+    const uncompressed = await recoverPublicKey({
+      hash: hashMessage(recorderMessage(receipt.id)),
+      signature: receipt.recorderSignature,
+    });
+    return bytesToHex(compressPublicKey(hexToBytes(uncompressed)));
+  } catch {
+    return null;
   }
 }
 

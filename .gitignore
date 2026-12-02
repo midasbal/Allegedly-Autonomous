@@ -28,3 +28,7 @@ playwright/.cache/
 .DS_Store
 .idea/
 .vscode/
+
+# gate data (receipts and pins), when a data directory is placed inside the repository
+data/
+.aa-data/

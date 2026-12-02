@@ -28,8 +28,6 @@
     "viem": "2.58.8"
   },
   "devDependencies": {
-    "@grpc/grpc-js": "1.14.7",
-    "@scure/bip39": "2.4.0",
     "@x402/evm": "2.32.0"
   }
 }

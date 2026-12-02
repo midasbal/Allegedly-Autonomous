@@ -7,10 +7,12 @@ export default defineConfig({
   resolve: {
     alias: {
       '@allegedly-autonomous/core': src('./packages/core/src/index.ts'),
+      '@allegedly-autonomous/gate': src('./packages/gate/src/index.ts'),
+      '@allegedly-autonomous/binding': src('./packages/binding/src/index.ts'),
     },
   },
   test: {
-    include: ['packages/*/test/**/*.test.ts'],
+    include: ['packages/*/test/**/*.test.ts', 'apps/*/test/**/*.test.ts'],
     testTimeout: 60_000,
   },
 });

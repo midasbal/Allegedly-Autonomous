@@ -1,10 +1,29 @@
 {
   "name": "@allegedly-autonomous/demo",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "description": "A demo seller that gates x402 payments with the accountability gate, and a minimal paying agent.",
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "seller": "node dist/seller-main.js",
+    "agent": "node dist/agent-main.js",
+    "ops": "tsx scripts/ops.ts"
+  },
+  "dependencies": {
+    "@allegedly-autonomous/binding": "workspace:*",
+    "@allegedly-autonomous/core": "workspace:*",
+    "@allegedly-autonomous/gate": "workspace:*",
+    "@concordium/web-sdk": "12.1.0",
+    "@grpc/grpc-js": "1.14.7",
+    "@hono/node-server": "2.1.8",
+    "@scure/bip39": "2.4.0",
+    "@x402/core": "2.32.0",
+    "@x402/evm": "2.32.0",
+    "@x402/fetch": "2.32.0",
+    "@x402/hono": "2.32.0",
+    "hono": "4.13.18",
+    "viem": "2.58.8"
   }
 }
