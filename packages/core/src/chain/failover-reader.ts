@@ -37,6 +37,12 @@ export class CrossCheckError extends ChainReadError {
 export interface FailoverOptions {
   /** In order of preference. The first one is the primary. */
   endpoints: EndpointConfig[];
+  /**
+   * The genesis hash of the network this reader is for, 64 lowercase hex characters. It comes from configuration (the
+   * configured network's known genesis hash) and never from a node: a node that reports any other genesis is refused,
+   * and no node is believed before it has reported this one. There is deliberately no default and no "first answer wins".
+   */
+  expectedGenesis: string;
   /** Per-call deadline for each node. Default: DEFAULT_DEADLINE_MS. */
   deadlineMs?: number;
   /**
@@ -72,7 +78,11 @@ interface Tracker {
   served: Set<number>;
   pinnedBy: number | undefined;
   crosscheck: { index: number; agreed: boolean } | undefined;
+  /** The one block this session reads at, once it has pinned or been given one. */
+  pinned: string | undefined;
 }
+
+const HEX64 = /^[0-9a-f]{64}$/;
 
 const FAILOVER_KINDS = new Set(['network', 'rate_limited', 'block_unavailable']);
 const DOWN_KINDS = new Set(['network', 'rate_limited']);
@@ -129,14 +139,26 @@ export class FailoverChainReader implements ChainReader {
   private readonly cooldownMs: number;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
-  private expectedGenesis: string | undefined;
+  private readonly expectedGenesis: string;
   /** Endpoints that were configured but are not used, with the reason. */
   readonly skipped: { endpoint: string; reason: string }[] = [];
 
   constructor(options: FailoverOptions) {
     if (options.endpoints.length === 0) throw new Error('at least one endpoint is needed');
+    // A missing or malformed genesis is a configuration error found here, never something to fill in from a node.
+    if (typeof options.expectedGenesis !== 'string' || !HEX64.test(options.expectedGenesis))
+      throw new Error(
+        'expectedGenesis must be the configured network genesis hash, 64 lowercase hex characters',
+      );
+    this.expectedGenesis = options.expectedGenesis;
     const secure = options.secureContext ?? pageIsHttps();
     const deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+    // With a second node to go to, a rate-limited node is retried once after the first backoff step and then left to the
+    // next node, instead of being retried for about 15 seconds. A reader with one node keeps the full backoff.
+    const pacing: Partial<PacerOptions> = {
+      ...(options.endpoints.length > 1 ? { maxRetries: 1 } : {}),
+      ...options.pacing,
+    };
     const make =
       options.makeReader ??
       ((config: EndpointConfig, deadline: number): ChainReader =>
@@ -144,7 +166,8 @@ export class FailoverChainReader implements ChainReader {
           baseUrl: `${config.transport === 'tls' ? 'https' : 'http'}://${config.host}`,
           port: config.port,
           deadlineMs: deadline,
-          ...(options.pacing ? { pacing: options.pacing } : {}),
+          expectedGenesis: options.expectedGenesis,
+          pacing,
         }));
     const seen = new Set<string>();
     const handles: Handle[] = [];
@@ -182,7 +205,7 @@ export class FailoverChainReader implements ChainReader {
   }
 
   session(): ReaderSession {
-    return this.bind({ served: new Set(), pinnedBy: undefined, crosscheck: undefined });
+    return this.bind({ served: new Set(), pinnedBy: undefined, crosscheck: undefined, pinned: undefined });
   }
 
   genesisHash(): Promise<string> {
@@ -216,19 +239,39 @@ export class FailoverChainReader implements ChainReader {
     ];
   }
 
-  /** A node must be on the network the others are on before it is believed. Checked once per node. */
+  /**
+   * A node must report the configured genesis before it is believed. Checked before a node's first use. A node that
+   * reports another genesis is refused and left out for the cooldown, then asked again: nothing is ever locked in from
+   * what a node said, so a lying node cannot lock out an honest one by being the first to answer.
+   */
   private async verifyNetwork(handle: Handle): Promise<void> {
     if (handle.checked) return;
     const genesis = await handle.reader.genesisHash();
-    this.expectedGenesis ??= genesis;
     if (genesis !== this.expectedGenesis) {
-      handle.downUntil = Number.POSITIVE_INFINITY;
       throw new ChainReadError(
         'network',
-        `the endpoint ${handle.id} is on another network (genesis ${genesis.slice(0, 12)})`,
+        `the endpoint ${handle.id} reports genesis ${String(genesis).slice(0, 12)}, not the configured network's ${this.expectedGenesis.slice(0, 12)}`,
       );
     }
     handle.checked = true;
+  }
+
+  /** A session reads at one block. The first block it pins or is given is the only one it will read at. */
+  private pin(tracker: Tracker, hash: string): void {
+    if (tracker.pinned === undefined) tracker.pinned = hash;
+    else if (tracker.pinned !== hash)
+      throw new ChainReadError(
+        'unexpected_shape',
+        `this resolution pinned block ${tracker.pinned.slice(0, 12)} and will not read at block ${hash.slice(0, 12)}`,
+      );
+  }
+
+  private sameBlock(tracker: Tracker, hash: string): void {
+    if (tracker.pinned !== undefined && tracker.pinned !== hash)
+      throw new ChainReadError(
+        'unexpected_shape',
+        `this resolution pinned block ${tracker.pinned.slice(0, 12)} and will not read at block ${hash.slice(0, 12)}`,
+      );
   }
 
   private async route<T>(
@@ -249,8 +292,7 @@ export class FailoverChainReader implements ChainReader {
         last = error;
         const kind = error instanceof ChainReadError ? error.kind : undefined;
         if (kind === undefined || !FAILOVER_KINDS.has(kind)) throw error;
-        if (DOWN_KINDS.has(kind) && handle.downUntil !== Number.POSITIVE_INFINITY)
-          handle.downUntil = this.now() + this.cooldownMs;
+        if (DOWN_KINDS.has(kind)) handle.downUntil = this.now() + this.cooldownMs;
       }
     }
     throw last;
@@ -259,23 +301,41 @@ export class FailoverChainReader implements ChainReader {
   private bind(tracker: Tracker): ReaderSession {
     return {
       genesisHash: () => this.route(tracker, (r) => r.genesisHash()),
-      finalizedBlock: () =>
-        this.route(
+      finalizedBlock: async () => {
+        const block = await this.route(
           tracker,
           (r) => r.finalizedBlock(),
           (handle) => void (tracker.pinnedBy = handle.index),
-        ),
+        );
+        this.pin(tracker, block.hash);
+        return block;
+      },
       blockInfo: (hash) => this.route(tracker, (r) => r.blockInfo(hash)),
-      moduleRefAt: (contract, blockHash) => this.route(tracker, (r) => r.moduleRefAt(contract, blockHash)),
-      encodeParameter: (args) => this.route(tracker, (r) => r.encodeParameter(args)),
-      invoke: (args) => this.route(tracker, (r) => r.invoke(args)),
-      decodeReturn: (args) => this.route(tracker, (r) => r.decodeReturn(args)),
+      // async, so that a refused read is a rejected promise like every other failure, never a throw before the promise
+      moduleRefAt: async (contract, blockHash) => {
+        this.sameBlock(tracker, blockHash);
+        return this.route(tracker, (r) => r.moduleRefAt(contract, blockHash));
+      },
+      encodeParameter: async (args) => {
+        this.sameBlock(tracker, args.blockHash);
+        return this.route(tracker, (r) => r.encodeParameter(args));
+      },
+      invoke: async (args) => {
+        this.sameBlock(tracker, args.blockHash);
+        return this.route(tracker, (r) => r.invoke(args));
+      },
+      decodeReturn: async (args) => {
+        this.sameBlock(tracker, args.blockHash);
+        return this.route(tracker, (r) => r.decodeReturn(args));
+      },
       confirmBlock: (block) => this.confirm(tracker, block),
       nodes: () => this.nodesOf(tracker),
     };
   }
 
   private async confirm(tracker: Tracker, block: BlockInfo): Promise<void> {
+    // a block the caller hands in is the block this session reads at, with the cross-check on or off
+    this.pin(tracker, block.hash);
     if (!this.crossCheck) return;
     const pinnedBy = tracker.pinnedBy ?? [...tracker.served][0] ?? 0;
     const first = this.handles[pinnedBy];

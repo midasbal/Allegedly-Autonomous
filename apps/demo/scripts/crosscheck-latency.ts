@@ -13,12 +13,16 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   FailoverChainReader,
+  NETWORK_CONFIGS,
   resolveV2,
   type EndpointConfig,
   type Hex,
   type ReceiptBodyV2,
 } from '@allegedly-autonomous/core';
 import { readKeyFile } from '../src/key-file.js';
+
+// the testnet genesis from configuration, as every reader gets it
+const expectedGenesis = NETWORK_CONFIGS.testnet.genesisHash;
 
 const env = (name: string): string => {
   const value = process.env[name];
@@ -79,9 +83,13 @@ const plainEndpoint: EndpointConfig = {
   allowPlaintext: true,
 };
 const readers = {
-  single: new FailoverChainReader({ endpoints: [tlsEndpoint] }),
-  two: new FailoverChainReader({ endpoints: [tlsEndpoint, plainEndpoint] }),
-  crosscheck: new FailoverChainReader({ endpoints: [tlsEndpoint, plainEndpoint], crossCheck: true }),
+  single: new FailoverChainReader({ expectedGenesis, endpoints: [tlsEndpoint] }),
+  two: new FailoverChainReader({ expectedGenesis, endpoints: [tlsEndpoint, plainEndpoint] }),
+  crosscheck: new FailoverChainReader({
+    expectedGenesis,
+    endpoints: [tlsEndpoint, plainEndpoint],
+    crossCheck: true,
+  }),
 } as const;
 type Mode = keyof typeof readers;
 const modes: Mode[] = ['single', 'two', 'crosscheck'];

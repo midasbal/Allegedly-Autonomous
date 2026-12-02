@@ -309,6 +309,17 @@ describe('replay of a v2 receipt notices what was changed', () => {
     expect(recorderMessage(base.id)).toBe(`${RECORDER_MESSAGE_PREFIX}${base.id}`);
   });
 
+  it('a recorder signature made under the v2 prefix does not verify on a v1 receipt, and the v1 one still does', async () => {
+    const v1 = await receiptFor(loadRecordedCase('accountable'));
+    // control: the receipt as it was signed, under the v1 prefix, verifies
+    expect(await verifyRecorderSignature(v1)).toMatchObject({ present: true, ok: true });
+    const v2Signature = await recorderAccount.signMessage({
+      message: `${RECORDER_MESSAGE_PREFIX_V2}${v1.id}`,
+    });
+    const moved = await verifyRecorderSignature({ ...v1, recorderSignature: v2Signature });
+    expect(moved.ok).toBe(false);
+  });
+
   it('a settlement addendum is checked against the authorization in the body', async () => {
     const base = await receiptV2For(c);
     const settled: ReceiptV2 = {

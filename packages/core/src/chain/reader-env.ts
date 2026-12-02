@@ -52,6 +52,8 @@ export function readerFromEnv(env: Env, network: ConfiguredNetworkName = 'testne
     throw new Error('AA_NODE_DEADLINE_MS must be a whole number of milliseconds, at least 100');
   return new FailoverChainReader({
     endpoints: endpointsFromEnv(env, network),
+    // from the configured network, never from a node: a node that reports another genesis is refused
+    expectedGenesis: NETWORK_CONFIGS[network].genesisHash,
     crossCheck: flag(env['AA_CROSSCHECK']),
     ...(deadlineMs !== undefined ? { deadlineMs } : {}),
   });

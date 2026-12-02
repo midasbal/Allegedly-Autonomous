@@ -102,6 +102,7 @@ describe('a failed cross-check in the gate', () => {
       blockInfo: async (hash) => ({ ...(await recorded().blockInfo(hash)), hash: 'cc'.repeat(32) }),
     } as ChainReader;
     const reader = new FailoverChainReader({
+      expectedGenesis: NETWORK_CONFIGS.testnet.genesisHash,
       endpoints: [
         { host: 'a.test', port: 20000, transport: 'tls' },
         { host: 'b.test', port: 20000, transport: 'tls' },

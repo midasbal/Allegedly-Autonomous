@@ -26,6 +26,11 @@ export interface GrpcWebReaderOptions {
    * network error, so a caller can move on. Default: DEFAULT_DEADLINE_MS.
    */
   deadlineMs?: number;
+  /**
+   * The genesis hash this node must report, from configuration. When it is set, no call is made to the node until its
+   * genesis matches, and a node that reports another genesis fails every call with a network error.
+   */
+  expectedGenesis?: string;
 }
 
 export const DEFAULT_TESTNET_NODE = { baseUrl: 'https://grpc.testnet.concordium.com', port: 20000 } as const;
@@ -75,6 +80,7 @@ export class GrpcWebChainReader implements ChainReader {
   private readonly client: ConcordiumGRPCWebClient;
   private readonly pacer: CallPacer;
   private readonly deadlineMs: number;
+  private readonly expectedGenesis: string | undefined;
   private readonly schemas = new Map<string, Uint8Array>();
   private genesis: string | undefined;
 
@@ -85,12 +91,16 @@ export class GrpcWebChainReader implements ChainReader {
     );
     this.pacer = new CallPacer(options.pacing);
     this.deadlineMs = options.deadlineMs ?? DEFAULT_DEADLINE_MS;
+    this.expectedGenesis = options.expectedGenesis;
     if (!Number.isInteger(this.deadlineMs) || this.deadlineMs < 100)
       throw new Error('deadlineMs must be a whole number of milliseconds, at least 100');
   }
 
   private async guarded<T>(key: string, fn: () => Promise<T>): Promise<T> {
     try {
+      // with a configured genesis, nothing else is asked of a node before it has proved to be on that network
+      if (this.expectedGenesis !== undefined && this.genesis === undefined && key !== 'consensusStatus')
+        await this.genesisHash();
       // the deadline starts when the call gets its pacer slot, so time spent waiting in line does not count against it
       return await this.pacer.run(key, () => withDeadline(fn(), this.deadlineMs));
     } catch (error) {
@@ -108,7 +118,13 @@ export class GrpcWebChainReader implements ChainReader {
   async genesisHash(): Promise<string> {
     if (this.genesis === undefined) {
       const status = await this.guarded('consensusStatus', () => this.client.getConsensusStatus());
-      this.genesis = status.genesisBlock.toString();
+      const reported = status.genesisBlock.toString();
+      if (this.expectedGenesis !== undefined && reported !== this.expectedGenesis)
+        throw new ChainReadError(
+          'network',
+          `the node reports genesis ${reported.slice(0, 12)}, not the configured network's ${this.expectedGenesis.slice(0, 12)}`,
+        );
+      this.genesis = reported;
     }
     return this.genesis;
   }

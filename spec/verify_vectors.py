@@ -2,9 +2,12 @@
 Python standard library.
 
 For string, boolean, null, object and array values (the only kinds a receipt body contains), RFC 8785
-canonical JSON equals json.dumps with sorted keys, no whitespace and ensure_ascii disabled, provided that
-property names stay inside the Basic Multilingual Plane (Python sorts by code point, RFC 8785 sorts by
-UTF-16 code unit, and the two orders agree there). The vectors respect that limit.
+canonical JSON is written here by a small recursive function: property names are sorted by UTF-16 code unit
+(Python's own sort is by code point, which differs for a name with a character above U+FFFF, so the names are sorted by
+their UTF-16 bytes), strings are written by json.dumps with ensure_ascii disabled (the same escapes RFC 8785 asks for),
+and anything else (a number, a lone surrogate) is refused with an error, as RFC 8785 and I-JSON require. The
+differential test in spec/differential_check.py found that an earlier version of this function, which used
+sort_keys, disagreed with the TypeScript implementation on a name with a character above U+FFFF.
 
 Version 2 vectors get two more checks. The recorder message uses the v2 prefix, and the verdict of every accept or
 conflict decision is recomputed from the recorded per-namespace matches by a second implementation of the decision
@@ -21,7 +24,16 @@ import sys
 
 
 def canonical(value):
-    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if isinstance(value, dict):
+        # RFC 8785 section 3.2.3: sort by the UTF-16 code units of the names. surrogatepass lets a lone surrogate reach
+        # the final UTF-8 encoding, where it is refused, instead of failing here with a less clear error.
+        items = sorted(value.items(), key=lambda kv: kv[0].encode("utf-16-be", "surrogatepass"))
+        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + canonical(v) for k, v in items) + "}"
+    if isinstance(value, list):
+        return "[" + ",".join(canonical(v) for v in value) + "]"
+    if value is None or isinstance(value, (str, bool)):
+        return json.dumps(value, ensure_ascii=False)
+    raise ValueError("not a string, boolean, null, object or array: no canonical form here")
 
 
 def decide_v2(matches):

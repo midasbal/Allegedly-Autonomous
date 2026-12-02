@@ -32,3 +32,4 @@ playwright/.cache/
 # gate data (receipts and pins), when a data directory is placed inside the repository
 data/
 .aa-data/
+__pycache__/
