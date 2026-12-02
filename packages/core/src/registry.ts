@@ -36,6 +36,8 @@ export interface ReadResult<T> {
 }
 
 export type ReadId = ReceiptRead['id'];
+/** The read ids of receipt v2: those of v1, and the metadata read that the owner mandate uses. */
+export type ReadIdV2 = ReadId | 'getMetadata';
 
 // ---------------------------------------------------------------------------------------------
 // Parameters (the JSON form the module schema encodes)
@@ -51,10 +53,20 @@ const keyJson = (compressedKeyHex: string, namespace: string = BINDING_NAMESPACE
  * `eip155`, which receipt v1 always used).
  */
 export function expectedParameterJson(
-  id: ReadId,
-  args: { registry: RegistryAddresses; publicKey?: string; token?: string; namespace?: string },
+  id: ReadIdV2,
+  args: {
+    registry: RegistryAddresses;
+    publicKey?: string;
+    token?: string;
+    namespace?: string;
+    /** The metadata key, for getMetadata. */
+    key?: string;
+  },
 ): unknown {
   switch (id) {
+    case 'getMetadata':
+      if (args.token === undefined || args.key === undefined) throw new Error('token and key are required');
+      return { token_id: args.token, key: args.key };
     case 'ownerOfKey':
       if (args.publicKey === undefined) throw new Error('publicKey is required');
       return { external_key: keyJson(args.publicKey, args.namespace) };
@@ -74,9 +86,10 @@ export function expectedParameterJson(
 }
 
 export const READ_TARGETS: Record<
-  ReadId,
+  ReadIdV2,
   { contractName: 'CIS-8' | 'CIS-8004'; entrypoint: string; which: keyof RegistryAddresses }
 > = {
+  getMetadata: { contractName: 'CIS-8004', entrypoint: 'getMetadata', which: 'agentRegistry' },
   ownerOfKey: { contractName: 'CIS-8', entrypoint: 'ownerOfKey', which: 'keyRegistry' },
   agentByExternalReference: {
     contractName: 'CIS-8004',
@@ -151,13 +164,13 @@ export function parseAgentRecord(decoded: unknown): AgentRecord | null {
 // ---------------------------------------------------------------------------------------------
 // Reads
 
-async function readAt(
+async function readAt<I extends ReadIdV2>(
   reader: ChainReader,
   registry: RegistryAddresses,
-  id: ReadId,
+  id: I,
   blockHash: string,
-  args: { publicKey?: string; token?: string; namespace?: string },
-): Promise<{ read: ReceiptRead; decoded: unknown }> {
+  args: { publicKey?: string; token?: string; namespace?: string; key?: string },
+): Promise<{ read: Omit<ReceiptRead, 'id'> & { id: I }; decoded: unknown }> {
   const target = READ_TARGETS[id];
   const contract: ContractId = registry[target.which];
   const moduleRef = await reader.moduleRefAt(contract, blockHash);
@@ -279,6 +292,43 @@ export async function readAgentByExternalReferenceExt(
     ...(namespace !== undefined ? { namespace } : {}),
   });
   return { read, record: parseAgentRecordExt(decoded) };
+}
+
+/**
+ * One metadata entry of an agent. `valueHex` is the lowercase hex of the stored bytes, or null when the agent has no
+ * entry under that key. An entry that exists and is empty is "" (the registry accepts an empty value and has no way to
+ * remove an entry, so an empty value is how an entry is cleared).
+ */
+export interface MetadataRecord {
+  valueHex: string | null;
+}
+
+/** The longest value the registry stores with a key: 486 bytes in all, key included (observed on testnet). */
+export const MAX_METADATA_BYTES = 486;
+
+/**
+ * Parses the decoded return of getMetadata: {None: []} or {Some: [[bytes]]}. The SDK decodes each byte as a BigInt, a
+ * recorded fixture holds it as a decimal string. Any other shape, or more bytes than a value can hold, fails closed.
+ */
+export function parseMetadataRecord(decoded: unknown): MetadataRecord {
+  const inner = unwrapOption(decoded);
+  if (inner === null) return { valueHex: null };
+  if (!Array.isArray(inner) || inner.length > MAX_METADATA_BYTES) throw unexpected('metadata value');
+  const bytes = inner.map(byteOf);
+  if (bytes.some((b) => b === null)) throw unexpected('metadata value');
+  return { valueHex: (bytes as number[]).map((b) => b.toString(16).padStart(2, '0')).join('') };
+}
+
+/** getMetadata(token, key) at a block. */
+export async function readMetadata(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  token: string,
+  key: string,
+  blockHash: string,
+): Promise<{ read: Omit<ReceiptRead, 'id'> & { id: 'getMetadata' }; record: MetadataRecord }> {
+  const { read, decoded } = await readAt(reader, registry, 'getMetadata', blockHash, { token, key });
+  return { read, record: parseMetadataRecord(decoded) };
 }
 
 /** agentOf, with the card URI and the on-chain card hash. */

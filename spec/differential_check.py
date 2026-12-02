@@ -10,6 +10,11 @@ Item kinds:
          or {"error": true} when the body has no canonical form (a lone surrogate, a number, a value that is not JSON).
   {"kind": "decide", "matches": [<decoded match>, ...]}
       -> {"reason": the v2 verdict reason, "matched": the namespace selected or null}
+  {"kind": "mandate", "valueHex", "agentOwner", "slotUnix", "policy", "network", "asset", "payTo", "value"}
+      -> {"status", "parsed", "decision", "reason", "field"}: the owner mandate status of the stored bytes at the block,
+         and what it does to an accepted payment under policy "enforce" or "require"
+  {"kind": "pin", "matches": [...], "expectedOwner"?, "continuedFrom"?}
+      -> {"reason", "pin"}: the decision with a pin, where a pin that names a previous signer is a continuation
 
 Usage: python3 -I spec/differential_check.py corpus.json
 """
@@ -54,6 +59,32 @@ def decide_result(matches):
     return {"reason": reason, "matched": matched}
 
 
+def mandate_result(item):
+    """The owner mandate: the status of stored bytes at one block, and what it does to an accepted payment."""
+    status, parsed = verify_vectors.assess_mandate(item["valueHex"], item["agentOwner"], item["slotUnix"])
+    decision, reason, field = verify_vectors.mandate_verdict(
+        item["policy"], status, parsed, item["network"], item["asset"], item["payTo"], item["value"]
+    )
+    return {"status": status, "parsed": parsed, "decision": decision, "reason": reason, "field": field}
+
+
+def pin_result(item):
+    """The decision with a pin that may be a continuation: the reason, and what the receipt records about the pin."""
+    reason, matched = verify_vectors.decide_v2(item["matches"])
+    expected = item.get("expectedOwner")
+    continued = item.get("continuedFrom")
+    if reason != "accountable":
+        return {"reason": reason, "pin": "none"}
+    owner = next(m["keyOwner"] for m in item["matches"] if m["namespace"] == matched)
+    if continued is not None and expected is None:
+        return {"reason": "pin_mismatch", "pin": "fail"}
+    if expected is not None and expected != owner:
+        return {"reason": "pin_mismatch", "pin": "fail"}
+    if continued is not None:
+        return {"reason": "accountable", "pin": "continued"}
+    return {"reason": "accountable", "pin": "pass" if expected is not None else "none"}
+
+
 def main(path):
     with open(path, encoding="utf8") as fh:
         corpus = json.load(fh)
@@ -63,6 +94,10 @@ def main(path):
             results.append(body_result(item["body"]))
         elif item["kind"] == "decide":
             results.append(decide_result(item["matches"]))
+        elif item["kind"] == "mandate":
+            results.append(mandate_result(item))
+        elif item["kind"] == "pin":
+            results.append(pin_result(item))
         else:
             raise ValueError(f"unknown item kind {item['kind']!r}")
     json.dump(results, sys.stdout)

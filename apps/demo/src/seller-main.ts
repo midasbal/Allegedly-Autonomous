@@ -72,7 +72,7 @@ const gate = new AccountabilityGate({
   reader,
   recorder,
   store,
-  policy: { ...DEFAULT_POLICY, modules: moduleConfig.modules },
+  policy: { ...DEFAULT_POLICY, modules: moduleConfig.modules, mandate: config.mandate },
   ...(moduleConfig.trustedModules ? { trustedModules: moduleConfig.trustedModules } : {}),
   ...(pins
     ? {
@@ -116,6 +116,7 @@ const server = serve(
       recorder: recorder.address,
       payTo: config.payTo,
       tofu: config.tofu,
+      mandate: config.mandate,
       facilitator: config.facilitator,
       facilitatorUrl: config.facilitatorUrl,
       nodes: reader.endpoints.map((n) => `${n.transport}://${n.endpoint}`).join(','),

@@ -199,3 +199,66 @@ describe('decideV2, over random views of 1 to 6 namespaces', () => {
     );
   });
 });
+
+describe('decideV2 with a continued pin: continuity never crosses owners', () => {
+  const PREVIOUS = `0x${'ab'.repeat(20)}`;
+  const continued = (v: NamespaceView[], pinned: string) =>
+    decideV2({ views: v, policy: { pin: { expectedOwner: pinned, continuedFrom: PREVIOUS } } });
+
+  it('the invariant: a continued pin accepts only when the owner it carries is the owner of the selected pair', () => {
+    fc.assert(
+      fc.property(views, owner, (v, pinned) => {
+        const d = continued(v, pinned);
+        if (d.pin.result === 'continued') {
+          expect(d.verdict.decision).toBe('accept');
+          expect(d.decoded.selected?.keyOwner).toBe(pinned);
+          expect(d.pin).toEqual({ result: 'continued', previousSigner: PREVIOUS });
+        }
+        if (d.verdict.decision === 'accept') expect(d.pin.result).toBe('continued');
+      }),
+      fuzz(600),
+    );
+  });
+
+  it('a different owner is always pin_mismatch on the owner field, never a continuation', () => {
+    fc.assert(
+      fc.property(views, owner, (v, pinned) => {
+        const plain = decideV2({ views: v, policy: {} });
+        if (plain.verdict.decision !== 'accept' || plain.decoded.selected?.keyOwner === pinned) return;
+        const d = continued(v, pinned);
+        expect(d.verdict).toMatchObject({
+          decision: 'refuse',
+          reason: 'pin_mismatch',
+          detail: { field: 'owner' },
+        });
+        expect(d.pin.result).toBe('fail');
+      }),
+      fuzz(600),
+    );
+  });
+
+  it('it decides exactly like a plain owner pin, apart from the name of the pass result', () => {
+    fc.assert(
+      fc.property(views, owner, (v, pinned) => {
+        const withContinuity = continued(v, pinned);
+        const plain = decideV2({ views: v, policy: { pin: { expectedOwner: pinned } } });
+        expect(withContinuity.verdict).toEqual(plain.verdict);
+        expect(withContinuity.decoded).toEqual(plain.decoded);
+        if (plain.pin.result === 'pass') expect(withContinuity.pin.result).toBe('continued');
+        else expect(withContinuity.pin).toEqual(plain.pin);
+      }),
+      fuzz(400),
+    );
+  });
+
+  it('continuedFrom without an owner to carry is refused, never accepted', () => {
+    fc.assert(
+      fc.property(views, (v) => {
+        const d = decideV2({ views: v, policy: { pin: { continuedFrom: PREVIOUS } } });
+        if (d.decoded.selected !== null) expect(d.verdict.decision).toBe('refuse');
+        expect(d.pin.result).not.toBe('continued');
+      }),
+      fuzz(200),
+    );
+  });
+});

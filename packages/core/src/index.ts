@@ -70,6 +70,10 @@ export {
   expectedParameterJson,
   parseAgentRecord,
   parseAgentRecordExt,
+  parseMetadataRecord,
+  readMetadata,
+  MAX_METADATA_BYTES,
+  type MetadataRecord,
   parseKeyRecord,
   readAgentByExternalReference,
   readAgentByExternalReferenceExt,
@@ -105,6 +109,23 @@ export {
   parseAcceptNamespaces,
 } from './namespaces.js';
 export { decideV2, referenceOwnerV2, type DecisionV2, type NamespaceView } from './decide-v2.js';
+export {
+  MANDATE_KEY,
+  MANDATE_MAX_VALUE_BYTES,
+  applyMandate,
+  assessMandate,
+  buildMandate,
+  mandateBreaks,
+  parseMandate,
+  type MandateDecoded,
+  type MandateField,
+  type MandateInput,
+  type MandateParse,
+  type MandatePayment,
+  type MandatePolicy,
+  type MandateStatus,
+  type ParsedMandate,
+} from './mandate.js';
 export { effectivePolicy, resolveV2, type ResolutionV2, type ResolveInputV2 } from './resolver-v2.js';
 export { parsePolicyV2 } from './policy.js';
 

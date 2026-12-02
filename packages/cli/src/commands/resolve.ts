@@ -82,7 +82,9 @@ function describeDetail(verdict: VerdictV2): string {
     return ` (the ${d.registry} runs module ${d.moduleRef}, which is not in the trusted set)`;
   if ('kind' in d)
     return ` (${d.endpoints[0]} pinned ${d.pinned.slice(0, 12)}, ${d.endpoints[1]} reported ${d.reported?.slice(0, 12) ?? 'nothing for it'})`;
-  if ('field' in d) return ` (${d.field}: expected ${d.expected}, got ${d.got})`;
+  if (verdict.reason === 'mandate_violation' && 'field' in d)
+    return ` (the payment breaks the owner mandate: ${d.field})`;
+  if ('field' in d && 'expected' in d) return ` (${d.field}: expected ${d.expected}, got ${d.got})`;
   return '';
 }
 

@@ -374,7 +374,11 @@ describe('trust on first use', () => {
     const temp = tempDir();
     try {
       const book = await FilePinBook.open(`${temp.dir}/pins.json`);
-      const broken = { get: () => undefined, put: () => Promise.reject(new Error('disk full')) };
+      const broken = {
+        get: () => undefined,
+        byToken: () => undefined,
+        put: () => Promise.reject(new Error('disk full')),
+      };
       void book;
       const h = await track(harness(accountable, { tofu: { book: broken } }));
       expect(await h.gate.beforeVerify(hookContext(accountable))).toMatchObject({

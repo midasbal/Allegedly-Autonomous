@@ -24,12 +24,22 @@ const env = (name: string): string => {
   return value;
 };
 const USDC = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
+// Optional, for the owner mandate checks: a different amount (AA_AMOUNT), a payee other than the seller's
+// (AA_PAYTO_OVERRIDE), and the mandate policy the gate runs under (AA_MANDATE, default off). The authorization is signed
+// against these requirements and handed to the gate's verify hook, and it goes nowhere else.
+const amount = process.env['AA_AMOUNT'] ?? '1000';
+if (!/^[1-9][0-9]{0,18}$/.test(amount)) throw new Error('AA_AMOUNT must be a positive integer');
+const payTo = process.env['AA_PAYTO_OVERRIDE'] ?? env('AA_SELLER_PAY_TO');
+if (!/^0x[0-9a-fA-F]{40}$/.test(payTo)) throw new Error('the payee must be an EVM address');
+const mandate = process.env['AA_MANDATE'] ?? 'off';
+if (mandate !== 'off' && mandate !== 'enforce' && mandate !== 'require')
+  throw new Error('AA_MANDATE must be off, enforce or require');
 const requirements = {
   scheme: 'exact',
   network: 'eip155:84532',
   asset: USDC,
-  amount: '1000',
-  payTo: env('AA_SELLER_PAY_TO'),
+  amount,
+  payTo,
   maxTimeoutSeconds: 600,
   extra: { name: 'USDC', version: '2' },
 };
@@ -77,7 +87,7 @@ const gate = new AccountabilityGate({
   reader,
   recorder,
   store,
-  policy: { ...DEFAULT_POLICY, modules: settings.modules },
+  policy: { ...DEFAULT_POLICY, modules: settings.modules, mandate },
   ...(settings.trustedModules ? { trustedModules: settings.trustedModules } : {}),
   log: (event) => void events.push(event),
 });
@@ -102,6 +112,8 @@ console.log(
           ? 'accepted (the gate lets the request go on to the facilitator, which does not exist here)'
           : outcome,
       verdict: receipt?.body.verdict,
+      mandatePolicy: receipt?.body.policy.mandate,
+      mandate: receipt?.body.decoded?.mandate?.status,
       matched: receipt?.body.binding.matched,
       modulesPolicy: receipt?.body.policy.modules,
       untrustedModules: receipt?.body.chain?.untrustedModules,

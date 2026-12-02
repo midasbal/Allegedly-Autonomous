@@ -2,6 +2,7 @@ import { canonicalJson } from './canonical-json.js';
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
+import { MANDATE_KEY, applyMandate } from './mandate.js';
 import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
 import { evaluatePayment } from './payment.js';
 import { policyHash } from './policy.js';
@@ -17,7 +18,8 @@ import {
   parseKeyRecord,
   readAgentByExternalReferenceExt,
   readOwnerOfKey,
-  type ReadId,
+  parseMetadataRecord,
+  type ReadIdV2,
 } from './registry.js';
 import type { ContractId, ReceiptPayment, RegistryAddresses, X402Requirements } from './types.js';
 import { REPLAYABLE_READ_IDS, type ReceiptBodyV2, type ReceiptReadV2, type ReceiptV2 } from './types-v2.js';
@@ -25,7 +27,7 @@ import { REPLAYABLE_READ_IDS, type ReceiptBodyV2, type ReceiptReadV2, type Recei
 type Add = (name: string, result: ReplayCheck['result'], detail: string) => void;
 const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
 const PAYMENT_LEVEL_REASONS = new Set(['precheck_failed', 'unsupported_signature', 'signature_mismatch']);
-const isReplayable = (id: string): id is ReadId => (REPLAYABLE_READ_IDS as readonly string[]).includes(id);
+const isReplayable = (id: string): id is ReadIdV2 => (REPLAYABLE_READ_IDS as readonly string[]).includes(id);
 
 /** The v1-shaped payment that evaluatePayment produces, rebuilt from a v2 payment. */
 function toV1Payment(p: ReceiptBodyV2['payment']): ReceiptPayment {
@@ -366,10 +368,17 @@ async function replayChainV2(
   }
 
   for (const read of replayable) {
-    const readId = read.id as ReadId;
+    const readId = read.id as ReadIdV2;
     const target = READ_TARGETS[readId];
     const name = label(read);
-    const token = readId === 'agentOf' ? body.context?.token : undefined;
+    // the token an agent read is about: the context token for agentOf, the selected agent for the mandate's getMetadata
+    const token =
+      readId === 'agentOf'
+        ? body.context?.token
+        : readId === 'getMetadata'
+          ? body.decoded?.selected?.tokenId
+          : undefined;
+    const aboutKey = readId === 'ownerOfKey' || readId === 'agentByExternalReference';
     await attempt(`${name}.target`, async () => {
       const expected = registry[target.which];
       const ok =
@@ -393,17 +402,19 @@ async function replayChainV2(
       };
     });
     await attempt(`${name}.parameter`, async () => {
-      if (readId !== 'agentOf' && publicKey === undefined)
+      if (aboutKey && publicKey === undefined)
         return { ok: false, detail: 'no recovered key to rebuild the parameter from' };
-      if (readId !== 'agentOf' && read.namespace === undefined)
+      if (aboutKey && read.namespace === undefined)
         return { ok: false, detail: 'the read names no namespace to rebuild the parameter from' };
-      if (readId === 'agentOf' && token === undefined)
-        return { ok: false, detail: 'the receipt has no context token for this read' };
+      if (!aboutKey && token === undefined)
+        return { ok: false, detail: 'the receipt has no token to rebuild the parameter from for this read' };
       const json = expectedParameterJson(readId, {
         registry,
         ...(publicKey !== undefined ? { publicKey } : {}),
         ...(token !== undefined ? { token } : {}),
         ...(read.namespace !== undefined ? { namespace: read.namespace } : {}),
+        // the mandate is always read under its one key
+        ...(readId === 'getMetadata' ? { key: MANDATE_KEY } : {}),
       });
       const hex = await reader.encodeParameter({
         moduleRef: read.moduleRef,
@@ -416,7 +427,7 @@ async function replayChainV2(
         ok: hex === read.parameterHex,
         detail:
           hex === read.parameterHex
-            ? 'the read was about the recovered key (or the context token)'
+            ? 'the read was about the recovered key (or the token, and for a metadata read the mandate key)'
             : `rebuilt parameter is ${hex}`,
       };
     });
@@ -472,13 +483,51 @@ async function replayChainV2(
       });
     }
     const decision = decideV2({ views, policy: body.policy });
+    let verdict = decision.verdict;
+    let decoded = decision.decoded;
+    // the owner mandate, re-evaluated from the recorded read at the pinned block by the same function the gate used
+    const mandatePolicy = body.policy.mandate;
+    let mandateNote = '';
+    if (
+      verdict.decision === 'accept' &&
+      decoded.selected !== null &&
+      mandatePolicy !== undefined &&
+      mandatePolicy !== 'off'
+    ) {
+      const metadataRead = replayable.find((r) => r.id === 'getMetadata');
+      if (metadataRead === undefined)
+        return {
+          ok: false,
+          detail: `policy.mandate is ${mandatePolicy} but the receipt has no getMetadata read`,
+        };
+      const record = parseMetadataRecord(await decode(metadataRead));
+      const authorization = body.payment.authorization;
+      if (authorization === null) return { ok: false, detail: 'an accepted receipt holds no authorization' };
+      const applied = applyMandate({
+        verdict,
+        decoded,
+        policy: mandatePolicy,
+        valueHex: record.valueHex,
+        slotUnix: Math.floor(Date.parse(chain.block.slotTime) / 1000),
+        agentOwner: decoded.selected.keyOwner,
+        payment: {
+          network: body.payment.requirements.network,
+          asset: body.payment.requirements.asset,
+          payTo: authorization.to,
+          value: authorization.value,
+        },
+      });
+      verdict = applied.verdict;
+      decoded = applied.decoded;
+      mandateNote = `; the mandate is ${decoded.mandate?.status}`;
+    }
     const ok =
-      same(decision.verdict, body.verdict) &&
+      same(verdict, body.verdict) &&
       same(decision.pin, body.pin) &&
-      same(decision.decoded, body.decoded) &&
-      same(decision.decoded.selected?.namespace ?? null, body.binding.matched);
+      same(decoded, body.decoded) &&
+      same(decoded.selected?.namespace ?? null, body.binding.matched);
     let detail = ok
-      ? 'the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes'
+      ? `the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes${mandateNote}`
       : 'the recorded verdict does not follow from the recorded bytes';
     const prior = replayable.find((r) => r.id === 'agentOf');
     if (ok && prior !== undefined) {

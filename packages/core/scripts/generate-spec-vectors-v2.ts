@@ -9,7 +9,7 @@
 // The fixtures are in packages/core/test/fixtures/namespaces, written by scripts/record-namespaces.ts.
 //
 // Usage: AA_VECTOR_KEY_FILE=<path to a throwaway key file> pnpm --filter @allegedly-autonomous/core exec tsx scripts/generate-spec-vectors-v2.ts
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -81,7 +81,14 @@ if (extra === undefined) throw new Error('payer-migrated-now holds no extra read
 const withExtraRead = carried(now);
 withExtraRead.reads.push(clone(extra) as unknown as ReceiptBodyV2['reads'][number]);
 
-type Entry = { name: string; fixture: NamespaceCase; note: string; body: ReceiptBodyV2 };
+type Entry = {
+  name: string;
+  fixture: { name: string };
+  note: string;
+  body: ReceiptBodyV2;
+  /** The signature the gate's recorder made over the id, for a receipt that was signed when it was made. */
+  recorderSignature?: string;
+};
 const entries: Entry[] = [
   {
     name: 'refuse-binding-conflict-from-recorded-reads',
@@ -139,7 +146,30 @@ const entries: Entry[] = [
   },
 ];
 
-const vectors = entries.map(({ name, fixture, note, body }) => {
+// The receipts the gate made during the Stage 2 live checks (owner mandate, key rotation), carried unchanged from the
+// fixtures scripts/record-live-receipts-v2.ts wrote. Each is a real receipt whose replay passed against the live testnet.
+const liveDir = resolve(dirname(fileURLToPath(import.meta.url)), '../test/fixtures/live-stage2');
+if (existsSync(liveDir))
+  for (const file of readdirSync(liveDir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()) {
+    const live = JSON.parse(readFileSync(resolve(liveDir, file), 'utf8')) as {
+      name: string;
+      note: string;
+      receipt: { body: ReceiptBodyV2; recorderSignature?: string };
+    };
+    entries.push({
+      name: live.name,
+      fixture: { name: `live-stage2/${live.name}` },
+      note: live.note,
+      body: live.receipt.body,
+      ...(live.receipt.recorderSignature !== undefined
+        ? { recorderSignature: live.receipt.recorderSignature }
+        : {}),
+    });
+  }
+
+const vectors = entries.map(({ name, fixture, note, body, recorderSignature }) => {
   const block = body.chain?.block;
   if (block === undefined) throw new Error(`${name} has no pinned block`);
   return {
@@ -149,6 +179,8 @@ const vectors = entries.map(({ name, fixture, note, body }) => {
     fixture: fixture.name,
     note,
     body,
+    // the live receipts were signed by the gate's recorder when they were made: its signature over the id, which is public
+    ...(recorderSignature !== undefined ? { recorderSignature } : {}),
     canonicalJson: canonicalJson(body),
     canonicalUtf8Hex: bytesToHex(canonicalBytes(body)),
     id: canonicalHash(body),

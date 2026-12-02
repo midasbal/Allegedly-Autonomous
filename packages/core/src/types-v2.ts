@@ -1,4 +1,5 @@
 // Receipt v2 types (draft). Field names mirror spec/receipt-v2.schema.json. Receipt v1 is frozen in types.ts.
+import type { MandateDecoded, MandateField, MandatePolicy } from './mandate.js';
 import type {
   ContextClassification,
   ContractId,
@@ -26,7 +27,12 @@ export const REGISTERED_READ_IDS = [
 export type RegisteredReadId = (typeof REGISTERED_READ_IDS)[number];
 
 /** The read ids this software knows how to replay. The reserved ones are accepted in a receipt but skipped. */
-export const REPLAYABLE_READ_IDS = ['ownerOfKey', 'agentByExternalReference', 'agentOf'] as const;
+export const REPLAYABLE_READ_IDS = [
+  'ownerOfKey',
+  'agentByExternalReference',
+  'agentOf',
+  'getMetadata',
+] as const;
 
 /** One contract read. Reads of ownerOfKey and agentByExternalReference say which namespace they asked about. */
 export interface ReceiptReadV2 {
@@ -61,7 +67,15 @@ export interface PolicyV2 extends Policy {
    * before module pinning existed, which had no module check at all.
    */
   modules?: 'refuse' | 'record';
+  /**
+   * The effective owner mandate policy. A receipt made by this version always writes it. It is absent only in a receipt
+   * made before the mandate existed, which read no mandate.
+   */
+  mandate?: MandatePolicy;
 }
+
+/** What a receipt records about the pin: the pin of receipt v1, and "continued", which only v2 has. */
+export type PinResultV2 = PinResult | { result: 'continued'; previousSigner: string };
 
 export type NodeTransport = 'tls' | 'plaintext';
 export type NodeRole = 'primary' | 'failover' | 'crosscheck';
@@ -119,7 +133,9 @@ export type VerdictV2 =
   | Verdict
   | { decision: 'refuse'; reason: 'binding_conflict'; detail: BindingConflictDetail }
   | { decision: 'refuse'; reason: 'module_untrusted'; detail: UntrustedModule }
-  | { decision: 'refuse'; reason: 'chain_read_failed'; detail: CrossCheckDetail };
+  | { decision: 'refuse'; reason: 'chain_read_failed'; detail: CrossCheckDetail }
+  | { decision: 'refuse'; reason: 'mandate_violation'; detail: { field: MandateField } }
+  | { decision: 'refuse'; reason: 'mandate_required' };
 
 export interface DecodedMatch {
   namespace: string;
@@ -148,6 +164,8 @@ export interface DecodedV2 {
   agentWallet: string | null;
   /** Whether the selected agent's wallet is its owner's own account (a weak attribution), or null with no wallet. */
   agentWalletIsOwner: boolean | null;
+  /** The owner mandate of the selected agent at the pinned block. Present only when policy.mandate is not "off". */
+  mandate?: MandateDecoded;
 }
 
 export interface BindingV2 {
@@ -171,7 +189,7 @@ export interface ReceiptBodyV2 {
   decoded: DecodedV2 | null;
   policy: PolicyV2;
   policyHash: string;
-  pin: PinResult;
+  pin: PinResultV2;
   verdict: VerdictV2;
   context?: ReceiptContext;
   settle?: ReceiptSettleCheck;

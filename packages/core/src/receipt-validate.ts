@@ -10,6 +10,8 @@ import { validateReceiptV1 } from './receipt-validate-v1.js';
 const HEX64 = /^[0-9a-f]{64}$/;
 const HEX_BYTES = /^([0-9a-f]{2})*$/;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+/** An EVM address in the lowercase form a receipt holds for a signer or a mandate address. */
+const EVM_ADDRESS = /^0x[0-9a-f]{40}$/;
 const COMPRESSED_KEY = /^0[23][0-9a-f]{64}$/;
 const UINT = /^(0|[1-9][0-9]{0,77})$/;
 const UNIX = /^(0|[1-9][0-9]{0,14})$/;
@@ -63,6 +65,7 @@ const REASONS_WITHOUT_DETAIL = [
   'key_revoked',
   'key_bound_no_active_agent',
   'owner_mismatch',
+  'mandate_required',
 ];
 
 type Rec = Record<string, unknown>;
@@ -375,9 +378,71 @@ export function validateReceiptV2(value: unknown): string[] {
 
   // decoded
   nullable(body['decoded'], (d) => {
-    const keys = ['matches', 'selected', 'agentUri', 'metadataHash', 'agentWallet', 'agentWalletIsOwner'];
-    const o = obj(d, 'body.decoded', keys, keys);
+    const required = ['matches', 'selected', 'agentUri', 'metadataHash', 'agentWallet', 'agentWalletIsOwner'];
+    const keys = [...required, 'mandate'];
+    const o = obj(d, 'body.decoded', keys, required);
     if (!o) return;
+    if ('mandate' in o) {
+      const m = obj(
+        o['mandate'],
+        'body.decoded.mandate',
+        ['status', 'valueHex', 'parsed', 'ownerMatches'],
+        ['status', 'valueHex', 'ownerMatches'],
+      );
+      if (m) {
+        const status = m['status'];
+        oneOf(status, 'body.decoded.mandate.status', ['absent', 'stale', 'malformed', 'expired', 'valid']);
+        nullable(
+          m['valueHex'],
+          (v) => void text(v, 'body.decoded.mandate.valueHex', /^([0-9a-f]{2}){0,486}$/, 972),
+        );
+        nullable(m['ownerMatches'], (v) => {
+          if (typeof v !== 'boolean') bad('body.decoded.mandate.ownerMatches', 'must be a boolean or null');
+        });
+        // what each status means for the other fields
+        const expectedMatch: Record<string, boolean | null> = {
+          absent: null,
+          malformed: null,
+          stale: false,
+          expired: true,
+          valid: true,
+        };
+        if (
+          typeof status === 'string' &&
+          status in expectedMatch &&
+          m['ownerMatches'] !== expectedMatch[status]
+        )
+          bad('body.decoded.mandate.ownerMatches', `does not fit the status ${status}`);
+        if (status === 'absent' && typeof m['valueHex'] === 'string' && m['valueHex'] !== '')
+          bad('body.decoded.mandate.valueHex', 'must be null or empty for an absent mandate');
+        if (status !== 'absent' && m['valueHex'] === null) bad('body.decoded.mandate.valueHex', 'is missing');
+        if ((status === 'valid') !== 'parsed' in m)
+          bad('body.decoded.mandate.parsed', 'is present exactly when the status is valid');
+        if ('parsed' in m) {
+          const pk = ['owner', 'net', 'asset', 'max', 'payees', 'exp'];
+          const p = obj(m['parsed'], 'body.decoded.mandate.parsed', pk, ['owner', 'net', 'exp']);
+          if (p) {
+            text(p['owner'], 'body.decoded.mandate.parsed.owner', CCD_ACCOUNT);
+            text(p['net'], 'body.decoded.mandate.parsed.net', /^eip155:(0|[1-9][0-9]{0,19})$/);
+            text(p['exp'], 'body.decoded.mandate.parsed.exp', /^[1-9][0-9]{0,11}$/);
+            if ('asset' in p) text(p['asset'], 'body.decoded.mandate.parsed.asset', EVM_ADDRESS);
+            if ('max' in p) text(p['max'], 'body.decoded.mandate.parsed.max', /^(0|[1-9][0-9]{0,77})$/);
+            if ('payees' in p) {
+              const list = p['payees'];
+              if (!Array.isArray(list) || list.length < 1 || list.length > 16)
+                bad('body.decoded.mandate.parsed.payees', 'must be an array of 1 to 16 addresses');
+              else
+                list.forEach(
+                  (a: unknown, i: number) =>
+                    void text(a, `body.decoded.mandate.parsed.payees[${i}]`, EVM_ADDRESS),
+                );
+            }
+            if (!('asset' in p) && !('max' in p) && !('payees' in p))
+              bad('body.decoded.mandate.parsed', 'must hold at least one of asset, max and payees');
+          }
+        }
+      }
+    }
     const matches = o['matches'];
     if (!Array.isArray(matches) || matches.length < 1 || matches.length > 6) {
       bad('body.decoded.matches', 'must be an array of 1 to 6 entries');
@@ -435,11 +500,32 @@ export function validateReceiptV2(value: unknown): string[] {
   }
   text(body['policyHash'], 'body.policyHash', HEX64);
 
-  const pin = obj(body['pin'], 'body.pin', ['result', 'field', 'expected', 'got'], ['result']);
-  if (pin && oneOf(pin['result'], 'body.pin.result', ['none', 'pass', 'fail']) && pin['result'] === 'fail') {
-    oneOf(pin['field'], 'body.pin.field', ['owner', 'token']);
-    text(pin['expected'], 'body.pin.expected');
-    text(pin['got'], 'body.pin.got');
+  const pin = obj(
+    body['pin'],
+    'body.pin',
+    ['result', 'field', 'expected', 'got', 'previousSigner'],
+    ['result'],
+  );
+  if (pin && oneOf(pin['result'], 'body.pin.result', ['none', 'pass', 'fail', 'continued'])) {
+    if (pin['result'] === 'fail') {
+      oneOf(pin['field'], 'body.pin.field', ['owner', 'token']);
+      text(pin['expected'], 'body.pin.expected');
+      text(pin['got'], 'body.pin.got');
+    } else if (pin['result'] === 'continued') {
+      text(pin['previousSigner'], 'body.pin.previousSigner', EVM_ADDRESS);
+    }
+    if (pin['result'] !== 'fail' && ('field' in pin || 'expected' in pin || 'got' in pin))
+      bad('body.pin', 'has a mismatch detail without a failed pin');
+    if (pin['result'] !== 'continued' && 'previousSigner' in pin)
+      bad('body.pin.previousSigner', 'is only allowed for a continued pin');
+    // a continuation is part of the policy that was applied, so that a replay can reach the same result from the receipt
+    if (pin['result'] === 'continued') {
+      const policyPin = (
+        isRec(body['policy']) && isRec(body['policy']['pin']) ? body['policy']['pin'] : undefined
+      ) as Rec | undefined;
+      if (policyPin === undefined || policyPin['continuedFrom'] !== pin['previousSigner'])
+        bad('body.pin', 'is continued, so body.policy.pin.continuedFrom must name the same previous signer');
+    }
   }
 
   const verdict = obj(
@@ -459,6 +545,7 @@ export function validateReceiptV2(value: unknown): string[] {
       'rate_limited',
       'binding_conflict',
       'module_untrusted',
+      'mandate_violation',
     ];
     if (
       oneOf(verdict['decision'], 'body.verdict.decision', ['accept', 'refuse']) &&
@@ -496,6 +583,17 @@ export function validateReceiptV2(value: unknown): string[] {
             if (d['reported'] !== null) text(d['reported'], 'body.verdict.detail.reported', HEX64);
           }
         }
+      } else if (reason === 'mandate_violation') {
+        const d = obj(verdict['detail'], 'body.verdict.detail', ['field'], ['field']);
+        if (d)
+          oneOf(d['field'], 'body.verdict.detail.field', [
+            'malformed',
+            'expired',
+            'network',
+            'asset',
+            'max',
+            'payee',
+          ]);
       } else if (reason === 'module_untrusted') {
         const d = obj(
           verdict['detail'],

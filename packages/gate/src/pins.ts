@@ -14,6 +14,11 @@ export interface PinRecord {
 /** Where trust-on-first-use pins are kept. Keys are lowercase EVM addresses. */
 export interface PinBook {
   get(payer: string): PinRecord | undefined;
+  /**
+   * The signer most recently pinned to an agent token, with its record, or undefined. Pins stay keyed by signer; this
+   * is the index by token that lets a new signer continue the relationship of an earlier one on the same agent.
+   */
+  byToken(token: string): { signer: string; record: PinRecord } | undefined;
   /** Saves a record durably before it returns. It rejects if the record could not be saved. */
   put(payer: string, record: PinRecord): Promise<void>;
 }
@@ -50,11 +55,21 @@ function readRecord(value: unknown): PinRecord | null {
 /** A pin book in one JSON file, rewritten atomically (write a temporary file, then rename it over the old one). */
 export class FilePinBook implements PinBook {
   private queue: Promise<unknown> = Promise.resolve();
+  /** The index by agent token: which signers hold a pin whose latest token is that one. Rebuilt on open, kept on save. */
+  private readonly tokens = new Map<string, Set<string>>();
 
   private constructor(
     private readonly path: string,
     private readonly pins: Map<string, PinRecord>,
-  ) {}
+  ) {
+    for (const [signer, record] of pins) this.index(signer, record);
+  }
+
+  private index(signer: string, record: PinRecord): void {
+    const set = this.tokens.get(record.token) ?? new Set<string>();
+    set.add(signer);
+    this.tokens.set(record.token, set);
+  }
 
   /** Opens the file, creating it on the first save. A file that exists but cannot be read or parsed is an error. */
   static async open(path: string): Promise<FilePinBook> {
@@ -88,6 +103,24 @@ export class FilePinBook implements PinBook {
     return this.pins.get(payer.toLowerCase());
   }
 
+  /** The signer with the latest update among those pinned to a token. Ties go to the signer whose address sorts first. */
+  byToken(token: string): { signer: string; record: PinRecord } | undefined {
+    const signers = this.tokens.get(token);
+    if (signers === undefined) return undefined;
+    let best: { signer: string; record: PinRecord } | undefined;
+    for (const signer of signers) {
+      const record = this.pins.get(signer);
+      if (record === undefined || record.token !== token) continue;
+      if (
+        best === undefined ||
+        record.updatedUnix > best.record.updatedUnix ||
+        (record.updatedUnix === best.record.updatedUnix && signer < best.signer)
+      )
+        best = { signer, record };
+    }
+    return best;
+  }
+
   /** Saves one pin. Saves run one at a time, so each file written holds every pin saved before it. */
   put(payer: string, record: PinRecord): Promise<void> {
     const key = payer.toLowerCase();
@@ -113,5 +146,6 @@ export class FilePinBook implements PinBook {
     }
     await rename(temporary, this.path);
     this.pins.set(key, record);
+    this.index(key, record);
   }
 }

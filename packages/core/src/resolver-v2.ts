@@ -2,6 +2,7 @@ import { CrossCheckError } from './chain/failover-reader.js';
 import { ChainReadError, classifyChainError } from './chain/pacer.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
+import { MANDATE_KEY, applyMandate } from './mandate.js';
 import { defaultAcceptNamespaces, parseAcceptNamespaces } from './namespaces.js';
 import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
 import { evaluatePayment } from './payment.js';
@@ -11,6 +12,7 @@ import {
   TESTNET_REGISTRY,
   readAgentByExternalReferenceExt,
   readAgentOf,
+  readMetadata,
   readOwnerOfKey,
 } from './registry.js';
 import { classifyContext, type Admission } from './resolver.js';
@@ -37,6 +39,20 @@ export interface ResolveInputV2 {
   settle?: ReceiptSettleCheck;
   registry?: RegistryAddresses;
   /**
+   * Continuity of a relationship across signer keys. Called only for a payment that is otherwise accepted, with no pin of
+   * its own in the policy, with the token and owner that were selected. It returns the pin an earlier signer holds for
+   * that token, if any: the owner it is pinned to, and that signer's address. The same owner makes the new signer a
+   * continuation of the old one; another owner refuses pin_mismatch. It must not hide a failure: if it throws, the
+   * resolution fails.
+   */
+  continuity?: (selected: {
+    tokenId: string;
+    keyOwner: string;
+  }) =>
+    | Promise<{ owner: string; previousSigner: string } | undefined>
+    | { owner: string; previousSigner: string }
+    | undefined;
+  /**
    * The modules trusted to run the registries. Default: the set configured for the network whose genesis hash the reader
    * reports. A network with no configured set trusts nothing, so every module on it is untrusted.
    */
@@ -58,7 +74,12 @@ export function effectivePolicy(policy: Policy, paymentNetwork: string): PolicyV
     policy.acceptNamespaces === undefined
       ? defaultAcceptNamespaces(paymentNetwork)
       : parseAcceptNamespaces(policy.acceptNamespaces);
-  return { ...policy, acceptNamespaces, modules: policy.modules ?? 'refuse' };
+  return {
+    ...policy,
+    acceptNamespaces,
+    modules: policy.modules ?? 'refuse',
+    mandate: policy.mandate ?? 'off',
+  };
 }
 
 /**
@@ -105,7 +126,9 @@ const toReadV2 = (read: ReceiptRead, namespace?: string): ReceiptReadV2 => ({
  */
 export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
   const basePolicy = input.policy ?? DEFAULT_POLICY;
-  const policy = effectivePolicy(basePolicy, input.requirements.network);
+  const baseEffectivePolicy = effectivePolicy(basePolicy, input.requirements.network);
+  // The policy a receipt records. It is the effective policy, plus a pin when continuity applied.
+  let policy: PolicyV2 = baseEffectivePolicy;
   const registry = input.registry ?? TESTNET_REGISTRY;
   const nowUnix = input.nowUnix ?? Math.floor(Date.now() / 1000);
 
@@ -177,6 +200,8 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
 
   // One pass over the chain: pin a block, then read everything at that block hash. It may run again with a new pin.
   const readOnce = async (): Promise<ResolutionV2> => {
+    // each pass starts from the policy it was given, so a pin from continuity on one pass never leaks into the next
+    policy = baseEffectivePolicy;
     const session = input.reader.session?.();
     const reader = withModuleMemo(session ?? input.reader);
     const genesisHash = await reader.genesisHash();
@@ -235,7 +260,65 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       toReadV2(p.owner.read, p.namespace),
       toReadV2(p.agent.read, p.namespace),
     ]);
-    const decision = decideV2({ views, policy });
+    let decision = decideV2({ views, policy });
+
+    // Continuity. A signer with no pin of its own that is accepted on a token an earlier signer was pinned to continues
+    // that relationship, if the owner is the same. The lookup result goes into the policy's pin, so that the receipt says
+    // what was checked and a replay reaches the same result from the receipt alone. A pin for another owner refuses
+    // pin_mismatch through the ordinary owner check, so continuity never crosses owners. The lookup is never allowed to
+    // fail open: if it throws, the resolution fails.
+    const selectedNow = decision.decoded.selected;
+    if (
+      decision.verdict.decision === 'accept' &&
+      selectedNow !== null &&
+      policy.pin === undefined &&
+      input.continuity
+    ) {
+      const found = await input.continuity({ tokenId: selectedNow.tokenId, keyOwner: selectedNow.keyOwner });
+      if (found !== undefined) {
+        policy = {
+          ...baseEffectivePolicy,
+          pin: {
+            expectedOwner: found.owner,
+            ...(found.owner === selectedNow.keyOwner ? { continuedFrom: found.previousSigner } : {}),
+          },
+        };
+        decision = decideV2({ views, policy });
+      }
+    }
+
+    // The owner mandate. Read only after everything else accepted, for the selected agent, at the pinned block.
+    let verdict = decision.verdict;
+    let decoded = decision.decoded;
+    const selectedAgent = decoded.selected;
+    const payment = evaluation.payment;
+    if (
+      verdict.decision === 'accept' &&
+      selectedAgent !== null &&
+      policy.mandate !== undefined &&
+      policy.mandate !== 'off' &&
+      payment.authorization !== null
+    ) {
+      const metadata = await readMetadata(reader, registry, selectedAgent.tokenId, MANDATE_KEY, block.hash);
+      reads.push({ kind: 'contract', ...metadata.read });
+      const applied = applyMandate({
+        verdict,
+        decoded,
+        policy: policy.mandate,
+        valueHex: metadata.record.valueHex,
+        // the clock is the pinned block's, never the local one
+        slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
+        agentOwner: selectedAgent.keyOwner,
+        payment: {
+          network: payment.requirements.network,
+          asset: payment.requirements.asset,
+          payTo: payment.authorization.to,
+          value: payment.authorization.value,
+        },
+      });
+      verdict = applied.verdict;
+      decoded = applied.decoded;
+    }
 
     let context: ReceiptContext | undefined;
     const knownToken = policy.pin?.expectedToken ?? input.priorToken;
@@ -256,13 +339,13 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     }
 
     return assemble({
-      verdict: decision.verdict,
+      verdict,
       // with policy.modules "record", an accepted resolution on an untrusted module says so
       chain: chain(untrusted.length > 0 ? { untrustedModules: untrusted } : {}),
       reads,
-      decoded: decision.decoded,
+      decoded,
       pin: decision.pin,
-      matched: decision.decoded.selected?.namespace ?? null,
+      matched: decoded.selected?.namespace ?? null,
       ...(context ? { context } : {}),
     });
   };

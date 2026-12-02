@@ -16,6 +16,11 @@ export interface SellerConfig {
   /** How many reverse proxies sit in front, so the client address can be taken from X-Forwarded-For. Default 0. */
   trustProxyHops: number;
   tofu: 'off' | 'owner' | 'owner+token';
+  /**
+   * What the gate does with an owner mandate on the agent token (see spec/threat-model.md). The library default is
+   * "off"; the demo seller enforces one when the owner has set one, and accepts an agent that has none.
+   */
+  mandate: 'off' | 'enforce' | 'require';
 }
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -126,6 +131,9 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
   if (tofu !== 'off' && tofu !== 'owner' && tofu !== 'owner+token') {
     throw new Error('AA_TOFU must be off, owner or owner+token');
   }
+  const mandate = env['AA_MANDATE'] ?? 'enforce';
+  if (mandate !== 'off' && mandate !== 'enforce' && mandate !== 'require')
+    throw new Error('AA_MANDATE must be off, enforce or require');
   return {
     host: env['AA_SELLER_HOST'] ?? '127.0.0.1',
     port,
@@ -141,5 +149,6 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
       .map(origin),
     trustProxyHops: hops,
     tofu,
+    mandate,
   };
 }

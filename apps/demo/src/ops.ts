@@ -22,13 +22,17 @@ import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   GrpcWebChainReader,
+  MANDATE_KEY,
   TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
+  buildMandate,
   bytesToHex,
   compressPublicKey,
   hexToBytes,
   namespaceForChain,
+  parseMandate,
   readAgentByExternalReference,
+  readMetadata,
   readOwnerOfKey,
   type AgentRecord,
   type ChainReader,
@@ -36,6 +40,7 @@ import {
   type KeyRecord,
 } from '@allegedly-autonomous/core';
 import {
+  buildBindingRequestFile,
   canonicalBindingMessage,
   checkBindingProof,
   parseBindingProofFile,
@@ -44,6 +49,7 @@ import {
   revokeAgentParameter,
   revokeExternalKeyParameter,
   setExternalReferenceParameter,
+  signBindingRequest,
   toBindingRequest,
 } from '@allegedly-autonomous/binding';
 
@@ -158,24 +164,36 @@ export function createOps(config: OpsConfig) {
     });
     const node = new ConcordiumGRPCNodeClient('grpc.testnet.concordium.com', 20000, credentials.createSsl());
     const sender = AccountAddress.fromBase58(config.ownerAccount);
-    if (dryRun) {
-      // an update run on the node as the owner account, at the last finalized block: nothing is signed or sent
-      const simulated = await node.invokeContract(
-        {
-          contract: ContractAddress.create(BigInt(contract.index), BigInt(contract.subindex)),
-          method: ReceiveName.fromString(`${contractName}.${entrypoint}`),
-          parameter: Parameter.fromHexString(parameterHex),
-          invoker: sender,
-        },
-        BlockHash.fromHexString(block.hash),
-      );
-      if (simulated.tag === 'success')
-        return { dryRun: true, outcome: 'success', detail: 'the node would accept it' };
-      const why = JSON.stringify(simulated.reason, (_key, value: unknown) =>
+    // an update run on the node as the owner account, at the last finalized block: nothing is signed or sent
+    const simulated = await node.invokeContract(
+      {
+        contract: ContractAddress.create(BigInt(contract.index), BigInt(contract.subindex)),
+        method: ReceiveName.fromString(`${contractName}.${entrypoint}`),
+        parameter: Parameter.fromHexString(parameterHex),
+        invoker: sender,
+      },
+      BlockHash.fromHexString(block.hash),
+    );
+    const rejection = (): string =>
+      JSON.stringify(simulated.tag === 'failure' ? simulated.reason : null, (_key, value: unknown) =>
         typeof value === 'bigint' ? value.toString() : value,
       );
-      return { dryRun: true, outcome: 'rejected', detail: why };
+    if (dryRun) {
+      return simulated.tag === 'success'
+        ? {
+            dryRun: true,
+            outcome: 'success',
+            detail: `the node would accept it (${simulated.usedEnergy.value.toString()} energy used)`,
+          }
+        : { dryRun: true, outcome: 'rejected', detail: rejection() };
     }
+    // Every transaction is asked of the node first, whoever calls: one the node would reject is never sent, and the energy
+    // limit is the measured use with room to spare, so a value larger than usual does not run out of energy.
+    if (simulated.tag !== 'success')
+      throw new Error(
+        `the node would reject ${contractName}.${entrypoint}: ${rejection()}. Nothing was sent`,
+      );
+    const energy = Energy.create(BigInt(Math.max(30000, Math.ceil(Number(simulated.usedEnergy.value) * 2))));
     const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(config.seedFile, 'utf8').trim()));
     const signingKey = ConcordiumHdWallet.fromHex(seedHex, 'Testnet')
       .getAccountSigningKey(0, 0, config.ownerCred ?? 0)
@@ -189,7 +207,7 @@ export function createOps(config: OpsConfig) {
         address: ContractAddress.create(BigInt(contract.index), BigInt(contract.subindex)),
         receiveName: ReceiveName.fromString(`${contractName}.${entrypoint}`),
         message: Parameter.fromHexString(parameterHex),
-        maxContractExecutionEnergy: Energy.create(30000),
+        maxContractExecutionEnergy: energy,
       },
     };
     const signature = await signTransaction(transaction, buildBasicAccountSigner(signingKey));
@@ -269,8 +287,16 @@ export function createOps(config: OpsConfig) {
    */
   async function setExternalReference(
     namespace: string,
-    options: { tokenId?: string; from?: string } = {},
-  ): Promise<TxResult & { token: string; namespace: string }> {
+    options?: { tokenId?: string; from?: string; dryRun?: false },
+  ): Promise<TxResult & { token: string; namespace: string }>;
+  async function setExternalReference(
+    namespace: string,
+    options: { tokenId?: string; from?: string; dryRun: boolean },
+  ): Promise<(TxResult | DryRunResult) & { token: string; namespace: string }>;
+  async function setExternalReference(
+    namespace: string,
+    options: { tokenId?: string; from?: string; dryRun?: boolean } = {},
+  ): Promise<(TxResult | DryRunResult) & { token: string; namespace: string }> {
     const { uncompressed } = keyed();
     if (!config.ownerAccount) throw new Error('this operation needs the owner account');
     const target = await status(namespace);
@@ -304,6 +330,7 @@ export function createOps(config: OpsConfig) {
         publicKey: uncompressed,
         namespace,
       }),
+      options.dryRun === true,
     );
     return { ...result, token: tokenId, namespace };
   }
@@ -346,7 +373,18 @@ export function createOps(config: OpsConfig) {
    * checked first, with the same independent checks as `allegedly bind verify`, and nothing is sent unless every one
    * passes. The owner needs no key of the agent's.
    */
-  async function submitProof(value: unknown): Promise<TxResult & { boundKeyAddress: string }> {
+  async function submitProof(
+    value: unknown,
+    options?: { dryRun?: false },
+  ): Promise<TxResult & { boundKeyAddress: string }>;
+  async function submitProof(
+    value: unknown,
+    options: { dryRun: boolean },
+  ): Promise<(TxResult | DryRunResult) & { boundKeyAddress: string }>;
+  async function submitProof(
+    value: unknown,
+    options: { dryRun?: boolean } = {},
+  ): Promise<(TxResult | DryRunResult) & { boundKeyAddress: string }> {
     if (!config.ownerAccount) throw new Error('submitting a proof needs the owner account');
     const checks = await checkBindingProof(value, {
       genesisHash: TESTNET_GENESIS_HASH,
@@ -362,8 +400,202 @@ export function createOps(config: OpsConfig) {
       'CIS-8',
       'registerExternalKey',
       registerExternalKeyParameter(request, hexToBytes(proof.signature)),
+      options.dryRun === true,
     );
     return { ...result, boundKeyAddress: proof.address };
+  }
+
+  /**
+   * The binding proof this key signs for the owner account under a namespace, made by the same functions `allegedly bind
+   * request` and `allegedly bind sign` use. It sends nothing. The owner submits it with submitProof.
+   */
+  async function signProof(
+    namespace: string = defaultNamespace,
+    label = 'key rotation',
+  ): Promise<ReturnType<typeof signBindingRequest>> {
+    const { evm } = keyed();
+    if (!config.ownerAccount) throw new Error('a binding proof names the owner account');
+    const request = buildBindingRequestFile({
+      concordiumAccount: config.ownerAccount,
+      genesisHash: TESTNET_GENESIS_HASH,
+      keyRegistry: registry.keyRegistry,
+      label,
+      createdAt: `${new Date().toISOString().slice(0, 19)}Z`,
+      namespace,
+    });
+    return signBindingRequest(request, evm);
+  }
+
+  // ----- the owner mandate -----
+
+  /** The agent a mandate is about: named by token, or the Active agent of the owner account behind this key. */
+  async function mandateToken(tokenId: string | undefined): Promise<string> {
+    if (tokenId !== undefined) return tokenId;
+    const current = await status();
+    if (
+      current.agent === null ||
+      current.agent.status !== 'Active' ||
+      current.agent.owner !== config.ownerAccount
+    )
+      throw new Error(
+        'no Active agent of the owner account stands behind this key: name the agent with --token',
+      );
+    return current.agent.tokenId;
+  }
+
+  /** The mandate value stored on an agent now (read at the last finalized block), as text, or null when there is none. */
+  async function mandateOf(tokenId?: string): Promise<{
+    token: string;
+    block: { height: string; hash: string };
+    value: string | null;
+    valueHex: string | null;
+  }> {
+    const token = await mandateToken(tokenId);
+    const block = await reader.finalizedBlock();
+    const { record } = await readMetadata(reader, registry, token, MANDATE_KEY, block.hash);
+    const valueHex = record.valueHex;
+    return {
+      token,
+      block: { height: block.height, hash: block.hash },
+      value: valueHex === null ? null : Buffer.from(valueHex, 'hex').toString('latin1'),
+      valueHex,
+    };
+  }
+
+  function setMetadata(token: string, bytes: Uint8Array, dryRun: boolean): Promise<TxResult | DryRunResult> {
+    return send('CIS-8004', 'setMetadata', { token_id: token, key: MANDATE_KEY, value: [...bytes] }, dryRun);
+  }
+
+  /**
+   * Writes an owner mandate on the agent token. The value must parse, and must name the owner account that sends it: a
+   * mandate that names anyone else would never be enforced (the gate reads it as stale), so it is refused here.
+   */
+  async function setMandate(options: {
+    value: string;
+    tokenId?: string;
+    dryRun?: boolean;
+  }): Promise<(TxResult | DryRunResult) & { token: string; value: string }> {
+    const parsed = parseMandate(options.value);
+    if (!parsed.ok) throw new Error(`not a valid mandate: ${parsed.why}`);
+    if (parsed.mandate.owner !== config.ownerAccount)
+      throw new Error('the mandate names another owner than the owner account that sends it');
+    const token = await mandateToken(options.tokenId);
+    const result = await setMetadata(
+      token,
+      Uint8Array.from(Buffer.from(options.value, 'latin1')),
+      options.dryRun === true,
+    );
+    return { ...result, token, value: options.value };
+  }
+
+  /**
+   * Clears the mandate. The agent registry has no entrypoint that removes a metadata entry (observed: its entrypoints
+   * are register, setMetadata, setExternalReference, revoke and the reads), but it accepts an empty value, and the gate
+   * reads an empty value as no mandate. With `expired`, an explicitly expired mandate is written instead (it is read as
+   * expired and refused under "enforce", so it is not the same as no constraint).
+   */
+  async function clearMandate(
+    options: { tokenId?: string; dryRun?: boolean; expired?: boolean } = {},
+  ): Promise<(TxResult | DryRunResult) & { token: string; value: string }> {
+    if (!config.ownerAccount) throw new Error('clearing a mandate needs the owner account');
+    const value =
+      options.expired === true
+        ? buildMandate({ owner: config.ownerAccount, net: defaultNamespace, max: 0, exp: 1 })
+        : '';
+    const token = await mandateToken(options.tokenId);
+    const result = await setMetadata(
+      token,
+      Uint8Array.from(Buffer.from(value, 'latin1')),
+      options.dryRun === true,
+    );
+    return { ...result, token, value };
+  }
+
+  /**
+   * Rotates the agent from this key to a new one, owner continuity kept, in four steps, each one asked of the node as a
+   * dry run first and then sent. It stops at the first dry run that is rejected and at the first transaction that fails. Between the steps the agent is resolvable under
+   * one of the two keys:
+   *   1. the new key signs a binding proof for the owner (nothing is sent)
+   *   2. the owner submits it: both keys are now bound, the agent still stands behind the old key
+   *   3. the agent is repointed at the new key (setExternalReference)
+   *   4. the old key's binding is revoked
+   * `afterStep` is called after every step, with its name, so the caller can print the state and the gate's verdicts.
+   */
+  async function rotate(options: {
+    newKeyFile: string;
+    namespace?: string;
+    afterStep?: (step: RotationStep) => Promise<void>;
+  }): Promise<RotationReport> {
+    keyed();
+    if (!config.ownerAccount) throw new Error('rotating needs the owner account');
+    const namespace = options.namespace ?? defaultNamespace;
+    const next = createOps({ ...config, keyFile: options.newKeyFile, namespace });
+    const report: RotationReport = {
+      namespace,
+      oldKey: account!.address,
+      newKey: next.evmAddress!,
+      steps: [],
+    };
+    const done = async (step: RotationStep): Promise<void> => {
+      report.steps.push(step);
+      await options.afterStep?.(step);
+    };
+    const refuseUnless = (result: TxResult | DryRunResult, what: string): void => {
+      if ('dryRun' in result && result.outcome !== 'success')
+        throw new Error(`the node would reject ${what}: ${result.detail}. Nothing was sent for it`);
+    };
+
+    // before anything: the state the rotation starts from
+    const before = await status(namespace);
+    if (before.key === null || before.key.status !== 'Active' || before.key.owner !== config.ownerAccount)
+      throw new Error(`the old key is not Active under ${namespace} for the owner account`);
+    if (
+      before.agent === null ||
+      before.agent.status !== 'Active' ||
+      before.agent.owner !== config.ownerAccount
+    )
+      throw new Error('no Active agent of the owner account stands behind the old key');
+    const token = before.agent.tokenId;
+    const target = await next.status(namespace);
+    const alreadyBound =
+      target.key !== null && target.key.status === 'Active' && target.key.owner === config.ownerAccount;
+    if (target.key !== null && !alreadyBound)
+      throw new Error(
+        `the new key is already bound under ${namespace}, but not Active for the owner account`,
+      );
+    report.token = token;
+
+    // 1 and 2: the proof and its submission (skipped when the owner already holds the new key Active)
+    if (alreadyBound) {
+      await done({ step: 'proof', note: 'skipped: the new key is already Active for the owner account' });
+      await done({ step: 'submit', note: 'skipped: the new key is already Active for the owner account' });
+    } else {
+      const proof = await next.signProof(namespace);
+      await done({
+        step: 'proof',
+        note: 'the new key signed a binding proof for the owner account; nothing was sent',
+      });
+      const dry = await submitProof(proof, { dryRun: true });
+      refuseUnless(dry, 'the binding of the new key');
+      await done({ step: 'submit-dry-run', dryRun: dry });
+      const sent = await submitProof(proof);
+      await done({ step: 'submit', tx: sent });
+    }
+
+    // 3: the agent points at the new key
+    const dry3 = await next.setExternalReference(namespace, { tokenId: token, dryRun: true });
+    refuseUnless(dry3, 'repointing the agent');
+    await done({ step: 'repoint-dry-run', dryRun: dry3 });
+    const sent3 = await next.setExternalReference(namespace, { tokenId: token });
+    await done({ step: 'repoint', tx: sent3 });
+
+    // 4: the old key's binding is revoked
+    const dry4 = await revokeKey(namespace, { dryRun: true });
+    refuseUnless(dry4, 'revoking the old key');
+    await done({ step: 'revoke-dry-run', dryRun: dry4 });
+    const sent4 = await revokeKey(namespace);
+    await done({ step: 'revoke', tx: sent4 });
+    return report;
   }
 
   return {
@@ -375,5 +607,26 @@ export function createOps(config: OpsConfig) {
     setExternalReference,
     revokeKey,
     submitProof,
+    signProof,
+    mandateOf,
+    setMandate,
+    clearMandate,
+    rotate,
   };
+}
+
+/** One step of a rotation, as reported to the caller. A step with `dryRun` only asked the node; one with `tx` was sent. */
+export interface RotationStep {
+  step: 'proof' | 'submit-dry-run' | 'submit' | 'repoint-dry-run' | 'repoint' | 'revoke-dry-run' | 'revoke';
+  note?: string;
+  dryRun?: DryRunResult | TxResult;
+  tx?: TxResult;
+}
+
+export interface RotationReport {
+  namespace: string;
+  oldKey: string;
+  newKey: string;
+  token?: string;
+  steps: RotationStep[];
 }

@@ -5,6 +5,7 @@ import type { Policy } from './types.js';
 const CAIP2 = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/;
 const CCD_ACCOUNT = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 const TOKEN_ID = /^[0-9a-f]{16}$/;
+const EVM_ADDRESS = /^0x[0-9a-f]{40}$/;
 const MAX_TEXT = 256;
 const MAX_NETWORKS = 64;
 
@@ -70,14 +71,39 @@ export function parsePolicy(input: unknown): Policy {
 export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces?: boolean } = {}): Policy {
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     throw new Error('policy must be an object');
-  const { acceptNamespaces, modules, ...rest } = input as Record<string, unknown>;
+  const { acceptNamespaces, modules, mandate, ...rest } = input as Record<string, unknown>;
+  // pin.continuedFrom belongs to receipt v2: take it out, let the strict v1 parser check the rest, and put it back checked
+  let continuedFrom: string | undefined;
+  const pinInput = rest['pin'];
+  if (
+    typeof pinInput === 'object' &&
+    pinInput !== null &&
+    !Array.isArray(pinInput) &&
+    'continuedFrom' in pinInput
+  ) {
+    const { continuedFrom: raw, ...pinRest } = pinInput as Record<string, unknown>;
+    if (typeof raw !== 'string' || !EVM_ADDRESS.test(raw))
+      throw new Error('policy.pin.continuedFrom must be a lowercase EVM address');
+    if (pinRest['expectedOwner'] === undefined)
+      throw new Error(
+        'policy.pin.continuedFrom needs policy.pin.expectedOwner: a continuation names its owner',
+      );
+    continuedFrom = raw;
+    rest['pin'] = pinRest;
+  }
   const policy = parsePolicy(rest);
+  if (continuedFrom !== undefined && policy.pin !== undefined) policy.pin.continuedFrom = continuedFrom;
   if (acceptNamespaces !== undefined) policy.acceptNamespaces = parseAcceptNamespaces(acceptNamespaces);
   else if (options.requireAcceptNamespaces === true) throw new Error('policy.acceptNamespaces is required');
   if (modules !== undefined) {
     if (modules !== 'refuse' && modules !== 'record')
       throw new Error('policy.modules must be "refuse" or "record"');
     policy.modules = modules;
+  }
+  if (mandate !== undefined) {
+    if (mandate !== 'off' && mandate !== 'enforce' && mandate !== 'require')
+      throw new Error('policy.mandate must be "off", "enforce" or "require"');
+    policy.mandate = mandate;
   }
   return policy;
 }

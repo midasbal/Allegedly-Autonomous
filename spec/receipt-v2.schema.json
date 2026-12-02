@@ -71,14 +71,24 @@
           "description": "What the gate does when a registry runs a module outside its trusted set: refuse (module_untrusted) or record (accept and flag it in chain.untrustedModules). Written by every receipt made since module pinning; absent only in an earlier v2 draft receipt.",
           "enum": ["refuse", "record"]
         },
+        "mandate": {
+          "description": "The owner mandate: off reads nothing; enforce reads the aa/mandate entry of the selected agent and refuses a payment that breaks it, or an entry that is malformed or expired; require also refuses an agent with no mandate or one that names another owner. Written by every receipt made since the mandate; absent only in an earlier v2 draft receipt.",
+          "enum": ["off", "enforce", "require"]
+        },
         "pin": {
           "type": "object",
           "additionalProperties": false,
           "minProperties": 1,
           "properties": {
             "expectedOwner": { "$ref": "#/$defs/ccdAccount" },
-            "expectedToken": { "$ref": "#/$defs/tokenId" }
-          }
+            "expectedToken": { "$ref": "#/$defs/tokenId" },
+            "continuedFrom": {
+              "description": "The EVM address of the previous signer whose relationship with this agent token this signer continues. It always comes with expectedOwner: a continuation names its owner and never crosses owners.",
+              "type": "string",
+              "pattern": "^0x[0-9a-f]{40}$"
+            }
+          },
+          "dependentRequired": { "continuedFrom": ["expectedOwner"] }
         }
       }
     },
@@ -386,7 +396,52 @@
                 "agentUri": { "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 4096 }] },
                 "metadataHash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex64" }] },
                 "agentWallet": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
-                "agentWalletIsOwner": { "oneOf": [{ "type": "null" }, { "type": "boolean" }] }
+                "agentWalletIsOwner": { "oneOf": [{ "type": "null" }, { "type": "boolean" }] },
+                "mandate": {
+                  "description": "The owner mandate of the selected agent at the pinned block. Present only when policy.mandate is not off. status: absent (no entry, or an empty one), malformed, stale (it names another owner than the agent's current owner, so it is never enforced), expired (exp is at or before the slot time of the pinned block, never the local clock) or valid. parsed is present exactly when the status is valid.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["status", "valueHex", "ownerMatches"],
+                  "properties": {
+                    "status": { "enum": ["absent", "stale", "malformed", "expired", "valid"] },
+                    "valueHex": {
+                      "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^([0-9a-f]{2}){0,486}$" }]
+                    },
+                    "ownerMatches": { "oneOf": [{ "type": "null" }, { "type": "boolean" }] },
+                    "parsed": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["owner", "net", "exp"],
+                      "anyOf": [
+                        { "required": ["asset"], "properties": { "asset": true } },
+                        { "required": ["max"], "properties": { "max": true } },
+                        { "required": ["payees"], "properties": { "payees": true } }
+                      ],
+                      "properties": {
+                        "owner": { "$ref": "#/$defs/ccdAccount" },
+                        "net": { "type": "string", "pattern": "^eip155:(0|[1-9][0-9]{0,19})$" },
+                        "asset": { "type": "string", "pattern": "^0x[0-9a-f]{40}$" },
+                        "max": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,77})$" },
+                        "payees": {
+                          "type": "array",
+                          "minItems": 1,
+                          "maxItems": 16,
+                          "items": { "type": "string", "pattern": "^0x[0-9a-f]{40}$" }
+                        },
+                        "exp": { "type": "string", "pattern": "^[1-9][0-9]{0,11}$" }
+                      }
+                    }
+                  },
+                  "allOf": [
+                    {
+                      "if": { "properties": { "status": { "const": "valid" } }, "required": ["status"] },
+                      "then": { "required": ["parsed"], "properties": { "parsed": true } },
+                      "else": {
+                        "not": { "type": "object", "properties": { "parsed": true }, "required": ["parsed"] }
+                      }
+                    }
+                  ]
+                }
               }
             }
           ]
@@ -394,15 +449,30 @@
         "policy": { "$ref": "#/$defs/policy" },
         "policyHash": { "$ref": "#/$defs/hex64" },
         "pin": {
+          "description": "none, pass, fail (with the field, what was expected and what was got), or continued: a signer with no pin of its own continued the relationship of the previous signer, named in previousSigner, on the same agent token and the same owner.",
           "type": "object",
           "additionalProperties": false,
           "required": ["result"],
           "properties": {
-            "result": { "enum": ["none", "pass", "fail"] },
+            "result": { "enum": ["none", "pass", "fail", "continued"] },
             "field": { "enum": ["owner", "token"] },
             "expected": { "type": "string" },
-            "got": { "type": "string" }
-          }
+            "got": { "type": "string" },
+            "previousSigner": { "type": "string", "pattern": "^0x[0-9a-f]{40}$" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "result": { "const": "continued" } }, "required": ["result"] },
+              "then": { "required": ["previousSigner"], "properties": { "previousSigner": true } },
+              "else": {
+                "not": {
+                  "type": "object",
+                  "properties": { "previousSigner": true },
+                  "required": ["previousSigner"]
+                }
+              }
+            }
+          ]
         },
         "verdict": {
           "type": "object",
@@ -424,12 +494,23 @@
                 "chain_read_failed",
                 "rate_limited",
                 "binding_conflict",
-                "module_untrusted"
+                "module_untrusted",
+                "mandate_violation",
+                "mandate_required"
               ]
             },
             "detail": {
               "oneOf": [
                 { "type": "string" },
+                {
+                  "description": "mandate_violation: the field of the owner mandate that the payment breaks, or that makes the mandate unusable (malformed, expired).",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["field"],
+                  "properties": {
+                    "field": { "enum": ["malformed", "expired", "network", "asset", "max", "payee"] }
+                  }
+                },
                 {
                   "description": "module_untrusted: the registry whose module is not trusted and that module reference.",
                   "type": "object",
@@ -565,6 +646,16 @@
                     ]
                   }
                 }
+              }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "mandate_violation" } }, "required": ["reason"] },
+              "then": { "required": ["detail"], "properties": { "detail": { "type": "object" } } }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "mandate_required" } }, "required": ["reason"] },
+              "then": {
+                "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
               }
             },
             {

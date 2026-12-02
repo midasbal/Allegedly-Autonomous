@@ -5,12 +5,23 @@ import { join, resolve } from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '../../src/bytes.js';
-import { canonicalBytes, canonicalHash } from '../../src/canonical-json.js';
+import { canonicalBytes, canonicalHash, canonicalJson } from '../../src/canonical-json.js';
 import { decideV2 } from '../../src/decide-v2.js';
+import { applyMandate, assessMandate, buildMandate } from '../../src/mandate.js';
 import { recorderMessage } from '../../src/receipt.js';
-import type { DecodedMatch } from '../../src/types-v2.js';
+import type { DecodedMatch, DecodedV2 } from '../../src/types-v2.js';
 import { announce, FUZZ_LONG, FUZZ_SEED } from '../support/fuzz.js';
 import { nastyString, views } from '../support/generators.js';
+import {
+  OWNERS,
+  address,
+  amount,
+  hexOf,
+  hexString,
+  mandateInput,
+  net,
+  owner,
+} from '../support/mandate-generators.js';
 import { SPEC_DIR } from '../support/schema.js';
 
 announce('differential');
@@ -122,6 +133,90 @@ function buildCorpus(): Corpus {
   };
 }
 
+const MANDATES = FUZZ_LONG ? 8000 : 500;
+const PINS = FUZZ_LONG ? 8000 : 600;
+
+/** One owner mandate case: stored bytes, an agent owner, a block time and a payment, drawn around the mandate's own fields. */
+const mandateCase = fc
+  .tuple(
+    mandateInput,
+    fc.constantFrom(0, 0, 0, 1, 1, 2, 3),
+    fc.nat(),
+    fc.constantFrom(';', '=', '|', ' ', '"', '\n', 'é', ':', '0', 'x', '-'),
+    hexString(0, 60),
+    owner,
+    fc.integer({ min: -2, max: 2 }),
+    fc.boolean(),
+    fc.constantFrom<'enforce' | 'require'>('enforce', 'require'),
+    address,
+    address,
+    net,
+    amount,
+    fc.constantFrom(0, 1, 2, 3),
+  )
+  .map(
+    ([
+      input,
+      mode,
+      at,
+      ch,
+      junk,
+      otherOwner,
+      slotShift,
+      sameOwner,
+      policy,
+      otherAddr,
+      otherAddr2,
+      otherNet,
+      otherAmount,
+      which,
+    ]) => {
+      const text = buildMandate(input);
+      const i = at % text.length;
+      const valueHex =
+        mode === 0
+          ? hexOf(text)
+          : mode === 1
+            ? hexOf(text.slice(0, i) + ch + text.slice(i + 1))
+            : mode === 2
+              ? junk.toLowerCase()
+              : at % 2 === 0
+                ? null
+                : '';
+      const max = input.max === undefined ? undefined : BigInt(input.max);
+      return {
+        valueHex,
+        agentOwner: sameOwner ? input.owner : otherOwner,
+        slotUnix: Number(input.exp) + slotShift,
+        policy,
+        network: which === 0 ? otherNet : input.net,
+        asset: which === 1 ? otherAddr : (input.asset ?? otherAddr),
+        payTo: which === 2 ? otherAddr2 : (input.payees?.[0] ?? otherAddr2),
+        value: String(which === 3 ? otherAmount : (max ?? otherAmount)),
+      };
+    },
+  );
+
+/** One decision with a pin: random views, an owner that is the selected one half of the time, and maybe a continuation. */
+const pinCase = fc
+  .tuple(
+    views,
+    fc.nat(),
+    fc.constantFrom(true, true, true, false),
+    fc.constantFrom<string | undefined>(undefined, `0x${'ab'.repeat(20)}`, `0x${'ab'.repeat(20)}`),
+    fc.constantFrom(0, 1, 1, 1, 2),
+  )
+  .map(([v, salt, useSelected, continuedFrom, kind]) => {
+    const plain = decideV2({ views: v, policy: {} });
+    const chosen = useSelected ? plain.decoded.selected?.keyOwner : OWNERS[salt % OWNERS.length];
+    return {
+      views: v,
+      matches: plain.decoded.matches,
+      ...(kind === 0 ? {} : chosen !== undefined ? { expectedOwner: chosen } : {}),
+      ...(continuedFrom !== undefined ? { continuedFrom } : {}),
+    } as { views: typeof v; matches: DecodedMatch[]; expectedOwner?: string; continuedFrom?: string };
+  });
+
 interface BodyResult {
   bytesHex?: string;
   id?: string;
@@ -206,6 +301,81 @@ describe('TypeScript against the independent Python implementation', () => {
     expect(refused).toBeGreaterThan(10);
     console.log(
       `[fuzz] differential: seed ${FUZZ_SEED}, ${corpus.items.length} items (${BODIES} bodies of which ${refused} have no canonical form, ${DECISIONS} decisions): TypeScript and Python agree`,
+    );
+  });
+
+  it(`agree on ${MANDATES} owner mandates and ${PINS} decisions with a pin, from the fixed seed`, () => {
+    const mandates = fc.sample(mandateCase, { numRuns: MANDATES, seed: FUZZ_SEED + 2 });
+    const pins = fc.sample(pinCase, { numRuns: PINS, seed: FUZZ_SEED + 3 });
+    const items = [
+      ...mandates.map((m) => ({ kind: 'mandate' as const, ...m })),
+      ...pins.map((p) => ({ kind: 'pin' as const, ...p })),
+    ];
+    const dir = mkdtempSync(join(tmpdir(), 'allegedly-differential-'));
+    const file = join(dir, 'corpus.json');
+    writeFileSync(file, JSON.stringify(items));
+    let out: string;
+    try {
+      out = execFileSync('python3', ['-I', resolve(SPEC_DIR, 'differential_check.py'), file], {
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+        timeout: 60_000,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const python = JSON.parse(out) as Record<string, unknown>[];
+    expect(python).toHaveLength(items.length);
+
+    const disagreements: { item: unknown; typescript: unknown; python: unknown }[] = [];
+    const seen = { absent: 0, stale: 0, malformed: 0, expired: 0, valid: 0, continued: 0 };
+    items.forEach((item, i) => {
+      let ts: Record<string, unknown>;
+      if (item.kind === 'mandate') {
+        const slotUnix = item.slotUnix;
+        const assessed = assessMandate({ valueHex: item.valueHex, agentOwner: item.agentOwner, slotUnix });
+        const applied = applyMandate({
+          verdict: { decision: 'accept', reason: 'accountable' },
+          decoded: { matches: [], selected: null } as unknown as DecodedV2,
+          policy: item.policy,
+          valueHex: item.valueHex,
+          slotUnix,
+          agentOwner: item.agentOwner,
+          payment: { network: item.network, asset: item.asset, payTo: item.payTo, value: item.value },
+        });
+        const verdict = applied.verdict;
+        seen[assessed.status]++;
+        ts = {
+          status: assessed.status,
+          parsed: assessed.parsed ?? null,
+          decision: verdict.decision,
+          reason: verdict.reason,
+          field:
+            'detail' in verdict && verdict.detail !== undefined
+              ? (verdict.detail as { field: string }).field
+              : null,
+        };
+      } else {
+        const pin = {
+          ...(item.expectedOwner !== undefined ? { expectedOwner: item.expectedOwner } : {}),
+          ...(item.continuedFrom !== undefined ? { continuedFrom: item.continuedFrom } : {}),
+        };
+        // no pin fields means no pin at all, as in a real policy (an empty pin object would count as a pin that passes)
+        const d = decideV2({ views: item.views, policy: Object.keys(pin).length > 0 ? { pin } : {} });
+        if (d.pin.result === 'continued') seen.continued++;
+        ts = { reason: d.verdict.reason, pin: d.pin.result };
+      }
+      const py = python[i]!;
+      if (canonicalJson(ts) !== canonicalJson(py)) disagreements.push({ item, typescript: ts, python: py });
+    });
+    if (disagreements.length > 0)
+      throw new Error(
+        `${disagreements.length} of ${items.length} items disagree. First:\n${JSON.stringify(disagreements[0], null, 2)}`,
+      );
+    // the corpus met every status and the continuation, or it agreed by never meeting the hard cases
+    for (const [name, count] of Object.entries(seen)) expect(count, name).toBeGreaterThan(5);
+    console.log(
+      `[fuzz] differential: seed ${FUZZ_SEED}, ${items.length} items (${MANDATES} mandates: ${JSON.stringify(seen)}; ${PINS} pin decisions): TypeScript and Python agree`,
     );
   });
 

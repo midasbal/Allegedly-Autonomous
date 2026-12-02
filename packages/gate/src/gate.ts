@@ -198,6 +198,13 @@ export class AccountabilityGate {
       this.policy.modules !== 'record'
     )
       throw new Error('policy.modules must be "refuse" or "record"');
+    if (
+      this.policy.mandate !== undefined &&
+      this.policy.mandate !== 'off' &&
+      this.policy.mandate !== 'enforce' &&
+      this.policy.mandate !== 'require'
+    )
+      throw new Error('policy.mandate must be "off", "enforce" or "require"');
     this.registry = options.registry ?? TESTNET_REGISTRY;
     this.now = options.now ?? Date.now;
     const limits: GateLimits = { ...DEFAULT_LIMITS, ...options.limits };
@@ -286,6 +293,20 @@ export class AccountabilityGate {
       return { ok: true, release };
     };
 
+    // A signer with no pin of its own, on a token an earlier signer was pinned to, continues that relationship if the
+    // owner is the same (the owner of a rotated key is the owner of the agent). A static pin, or a pin the signer already
+    // has, is in the policy and wins: continuity is asked only when the policy has no pin.
+    const book = this.options.tofu?.book;
+    const continuity =
+      book === undefined
+        ? undefined
+        : (selected: { tokenId: string; keyOwner: string }) => {
+            const found = book.byToken(selected.tokenId);
+            return found === undefined
+              ? undefined
+              : { owner: found.record.owner, previousSigner: found.signer };
+          };
+
     const resolution = await resolveV2({
       paymentPayload: ctx.paymentPayload,
       requirements,
@@ -293,6 +314,7 @@ export class AccountabilityGate {
       reader: this.options.reader,
       registry: this.registry,
       ...(this.options.trustedModules ? { trustedModules: this.options.trustedModules } : {}),
+      ...(continuity ? { continuity } : {}),
       nowUnix,
       admission,
       recorder: { address: this.options.recorder.address },
@@ -579,11 +601,15 @@ export class AccountabilityGate {
     if (tofu === undefined || fromStatic || selected == null) return;
     const existing = tofu.book.get(signer);
     if (existing === undefined) {
+      // A continued signer inherits the pin record of the signer it continues: the first receipt and the first time seen
+      // stay those of the relationship, not of the new key. It does so only for the owner the record names.
+      const previous = body.pin.result === 'continued' ? tofu.book.get(body.pin.previousSigner) : undefined;
+      const inherits = previous !== undefined && previous.owner === selected.keyOwner;
       await tofu.book.put(signer, {
         owner: selected.keyOwner,
         token: selected.tokenId,
-        firstReceiptId: receiptId,
-        firstSeenUnix: nowUnix,
+        firstReceiptId: inherits ? previous.firstReceiptId : receiptId,
+        firstSeenUnix: inherits ? previous.firstSeenUnix : nowUnix,
         updatedUnix: nowUnix,
       });
     } else if (existing.owner !== selected.keyOwner) {

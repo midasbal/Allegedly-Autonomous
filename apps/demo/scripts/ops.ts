@@ -22,6 +22,21 @@
 //   ops submit-proof <proof.json>
 //                  the owner's side of `allegedly bind sign`: checks the agent's signed proof and, if every check passes,
 //                  sends it to the key registry from the owner account. Needs no key of the agent's.
+//   ops mandate show [--token <hex>]
+//                  read the owner mandate stored on the agent token now
+//   ops mandate set (--value <text> | --exp <unix> [--max <n>] [--asset <0x>] [--payee <0x>]...) [--token <hex>] [--dry-run]
+//                  write an owner mandate (key aa/mandate) on the agent token, from the owner account. The value must
+//                  parse and name the owner account. The node is asked first, always.
+//   ops mandate clear [--expired] [--token <hex>] [--dry-run]
+//                  the agent registry has no entrypoint that removes a metadata entry, so this writes an EMPTY value, which
+//                  the gate reads as no mandate. With --expired it writes an explicitly expired mandate instead.
+//   ops rotate --new-key-file <path> [--amount <atomic units>]
+//                  rotate the agent from the key in AA_OPS_KEY_FILE to the new key, owner continuity kept: the new key signs
+//                  a binding proof, the owner submits it, the agent is repointed at the new key, the old key's binding is
+//                  revoked. Every step is a dry run on the node first, then sent; it stops at the first failure. After each
+//                  step it prints the registry state of both keys and the gate's verdict for each (asked over a copy of the
+//                  seller's pin book, so asking changes nothing). Needs AA_SELLER_PAY_TO and the pin book (AA_OPS_PIN_BOOK,
+//                  or AA_DATA_DIR/pins.json).
 //
 // Flags: --legacy-namespace allows the bare eip155 for --namespace or --from, or selects it when no namespace is given.
 //
@@ -32,8 +47,11 @@
 //   AA_OWNER_CRED            the credential number of that account under the seed (default 0)
 //   AA_PAYMENT_NETWORK       the payment chain as eip155:<chain id> (default eip155:84532)
 import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LEGACY_NAMESPACE, isNamespace, namespaceForChain } from '@allegedly-autonomous/core';
+import { LEGACY_NAMESPACE, buildMandate, isNamespace, namespaceForChain } from '@allegedly-autonomous/core';
+import { NETWORK } from '../src/config.js';
+import { gateVerdict } from '../src/gate-verdict.js';
 import { createOps } from '../src/ops.js';
 
 const { positionals, values } = parseArgs({
@@ -44,6 +62,14 @@ const { positionals, values } = parseArgs({
     from: { type: 'string' },
     'dry-run': { type: 'boolean' },
     'legacy-namespace': { type: 'boolean' },
+    value: { type: 'string' },
+    exp: { type: 'string' },
+    max: { type: 'string' },
+    asset: { type: 'string' },
+    payee: { type: 'string', multiple: true },
+    expired: { type: 'boolean' },
+    'new-key-file': { type: 'string' },
+    amount: { type: 'string' },
   },
 });
 const command = positionals[0];
@@ -115,7 +141,103 @@ else if (command === 'submit-proof') {
   if (!info.isFile() || info.size > 16_384)
     throw new Error('the proof must be a regular file of at most 16384 bytes');
   console.log(JSON.stringify(await ops.submitProof(JSON.parse(readFileSync(path, 'utf8'))), null, 2));
+} else if (command === 'mandate') {
+  const sub = positionals[1];
+  const tokenId = values.token;
+  const dryRun = values['dry-run'] === true;
+  if (sub === 'show') console.log(JSON.stringify(await ops.mandateOf(tokenId), null, 2));
+  else if (sub === 'set') {
+    let value = values.value;
+    if (value === undefined) {
+      if (ownerAccount === undefined || values.exp === undefined)
+        throw new Error(
+          'give --value, or --exp with at least one of --max, --asset and --payee (and AA_OWNER_ACCOUNT)',
+        );
+      value = buildMandate({
+        owner: ownerAccount,
+        net: namespace ?? configured,
+        exp: values.exp,
+        ...(values.asset !== undefined ? { asset: values.asset } : {}),
+        ...(values.max !== undefined ? { max: values.max } : {}),
+        ...(values.payee !== undefined && values.payee.length > 0 ? { payees: values.payee } : {}),
+      });
+    }
+    console.log(
+      JSON.stringify(await ops.setMandate({ value, ...(tokenId ? { tokenId } : {}), dryRun }), null, 2),
+    );
+  } else if (sub === 'clear')
+    console.log(
+      JSON.stringify(
+        await ops.clearMandate({ ...(tokenId ? { tokenId } : {}), dryRun, expired: values.expired === true }),
+        null,
+        2,
+      ),
+    );
+  else throw new Error('usage: ops mandate <show|set|clear> ...');
+} else if (command === 'rotate') {
+  const newKeyFile = values['new-key-file'];
+  if (newKeyFile === undefined) throw new Error('usage: ops rotate --new-key-file <path>');
+  if (keyFile === undefined) throw new Error('rotating needs AA_OPS_KEY_FILE, the key being replaced');
+  const payTo = process.env['AA_SELLER_PAY_TO'];
+  if (payTo === undefined)
+    throw new Error('set AA_SELLER_PAY_TO: the gate verdicts are asked for a payment to it');
+  const dataDir = process.env['AA_DATA_DIR'];
+  const pinBookPath = process.env['AA_OPS_PIN_BOOK'] ?? (dataDir ? join(dataDir, 'pins.json') : undefined);
+  const requirements = {
+    scheme: 'exact',
+    network: NETWORK,
+    asset: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+    amount: values.amount ?? '1000',
+    payTo,
+    maxTimeoutSeconds: 60,
+    extra: { name: 'USDC', version: '2' },
+  } as const;
+  const ns = namespace ?? configured;
+  /** The registry's answer for a key, and the gate's verdict for a payment signed by it. Prints, never signs for real. */
+  const describeKey = async (label: string, file: string, forOps: ReturnType<typeof createOps>) => {
+    const state = await forOps.status(ns);
+    const verdict = await gateVerdict({
+      keyFile: file,
+      requirements: { ...requirements },
+      ...(pinBookPath ? { pinBookPath } : {}),
+      mandate: 'enforce',
+    });
+    return {
+      [label]: {
+        address: state.evmAddress,
+        keyUnder: ns,
+        key: state.key,
+        agent: state.agent,
+        gateVerdict: {
+          accepted: verdict.accepted,
+          reason: verdict.reason,
+          pin: verdict.pin,
+          receiptId: verdict.receiptId,
+        },
+      },
+    };
+  };
+  const newOps = createOps({
+    keyFile: newKeyFile,
+    ...(seedFile ? { seedFile } : {}),
+    ...(ownerAccount ? { ownerAccount } : {}),
+    namespace: ns,
+  });
+  const report = await ops.rotate({
+    newKeyFile,
+    namespace: ns,
+    afterStep: async (step) => {
+      const state = {
+        ...(await describeKey('oldKey', keyFile, ops)),
+        ...(await describeKey('newKey', newKeyFile, newOps)),
+      };
+      console.log(JSON.stringify({ step, state }, null, 2));
+    },
+  });
+  console.log(
+    JSON.stringify({ rotated: { from: report.oldKey, to: report.newKey, token: report.token } }, null, 2),
+  );
 } else
   throw new Error(
-    'usage: ops <status|bind|register|revoke|set-reference|revoke-key|submit-proof <proof.json>> [--namespace <ns>] [--token <hex>] [--from <ns>] [--legacy-namespace]',
+    'usage: ops <status|bind|register|revoke|set-reference|revoke-key|submit-proof <proof.json>|mandate <show|set|clear>|rotate --new-key-file <path>> [--namespace <ns>] [--token <hex>] [--from <ns>] [--legacy-namespace]',
   );

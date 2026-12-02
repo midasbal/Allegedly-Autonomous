@@ -355,7 +355,6 @@ describe('read ids: a registered set, with unknown ones skipped, not failed', ()
 
   it.each([
     ['an id from a later version', 'someFutureRead'],
-    ['getMetadata, which is reserved', 'getMetadata'],
     ['getAgentWallet, which is reserved', 'getAgentWallet'],
     ['operatorOf, which is reserved', 'operatorOf'],
   ])('%s replays as skip and the receipt still passes', async (_name, id) => {

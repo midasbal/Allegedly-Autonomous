@@ -4,12 +4,13 @@ import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '../src/bytes.js';
 import { canonicalBytes, canonicalHash, canonicalJson } from '../src/canonical-json.js';
 import { decideV2 } from '../src/decide-v2.js';
+import { applyMandate } from '../src/mandate.js';
 import { RECORDER_MESSAGE_PREFIX_V2, verifyRecorderSignature } from '../src/receipt.js';
 import { validateReceipt, validateReceiptV2 } from '../src/receipt-validate.js';
 import { replay } from '../src/replay.js';
 import type { ReceiptV2 } from '../src/types-v2.js';
-import { loadNamespaceCase } from './support/fixtures.js';
-import { RecordedChainReader } from './support/recorded-reader.js';
+import { FIXTURES_DIR, loadNamespaceCase } from './support/fixtures.js';
+import { RecordedChainReader, type RecordedCall } from './support/recorded-reader.js';
 import { SPEC_DIR, schemaErrorsV1, schemaErrorsV2 } from './support/schema.js';
 
 interface VectorV2 {
@@ -18,6 +19,7 @@ interface VectorV2 {
   block: { hash: string; height: string };
   fixture: string;
   note: string;
+  recorderSignature?: `0x${string}`;
   body: Record<string, any>;
   canonicalJson: string;
   canonicalUtf8Hex: string;
@@ -33,6 +35,15 @@ interface Doc {
 }
 const doc = JSON.parse(readFileSync(resolve(SPEC_DIR, 'vectors/receipt-v2.vectors.json'), 'utf8')) as Doc;
 const envelope = (v: '1' | '2', id: string, body: unknown) => ({ v, id, body });
+/** The recorded chain responses behind a vector: a namespace fixture, or one of the live Stage 2 receipt fixtures. */
+const callsOf = (fixture: string) =>
+  fixture.startsWith('live-stage2/')
+    ? (
+        JSON.parse(readFileSync(resolve(FIXTURES_DIR, `${fixture}.json`), 'utf8')) as {
+          calls: RecordedCall[];
+        }
+      ).calls
+    : loadNamespaceCase(fixture).calls;
 
 describe('receipt v2 spec vectors', () => {
   it('has the cases the draft calls for', () => {
@@ -46,6 +57,15 @@ describe('receipt v2 spec vectors', () => {
       'accept-module-untrusted-flagged-by-record-policy',
       'accept-after-failover-from-closed-port',
       'accept-with-crosscheck-agreed',
+      // recorded from the live Stage 2 pass 1 run (owner mandate, key rotation), carried unchanged
+      'mandate-absent-accept-after-clear',
+      'mandate-accept-within-limits',
+      'mandate-refuse-above-max',
+      'mandate-refuse-expired',
+      'mandate-refuse-payee-outside-list',
+      'mandate-refuse-required-absent',
+      'pin-continued-after-rotation',
+      'refuse-key-revoked-old-key-after-rotation',
     ]);
     expect(doc.dispatch.cases.map((c) => c.name)).toEqual(['a-v1-body', 'a-v2-body']);
     expect(doc.recorderMessagePrefix).toBe(RECORDER_MESSAGE_PREFIX_V2);
@@ -100,9 +120,36 @@ describe('receipt v2 spec vectors', () => {
                 metadataHash: null,
               },
       }));
-      const decision = decideV2({ views, policy: {} });
-      expect(decision.verdict.reason).toBe(vector.body['verdict'].reason);
+      const pin = vector.body['policy'].pin;
+      const decision = decideV2({ views, policy: pin === undefined ? {} : { pin } });
+      const mandate = decoded.mandate;
+      if (mandate === undefined || decision.verdict.decision !== 'accept') {
+        expect(decision.verdict.reason).toBe(vector.body['verdict'].reason);
+      } else {
+        // the decision accepted, and the owner mandate recorded in the receipt is applied to it by the same function the gate
+        // used: the verdict must be what that gives for the recorded bytes, the block's slot time and the recorded payment
+        const auth = vector.body['payment'].authorization;
+        const applied = applyMandate({
+          verdict: decision.verdict,
+          decoded: decision.decoded,
+          policy: vector.body['policy'].mandate,
+          valueHex: mandate.valueHex,
+          slotUnix: Math.floor(Date.parse(vector.body['chain'].block.slotTime) / 1000),
+          agentOwner: decoded.selected.keyOwner,
+          payment: {
+            network: vector.body['payment'].requirements.network,
+            asset: vector.body['payment'].requirements.asset,
+            payTo: auth.to,
+            value: auth.value,
+          },
+        });
+        expect(applied.verdict).toEqual(vector.body['verdict']);
+        expect(applied.decoded.mandate).toEqual(mandate);
+      }
       expect(decision.decoded.selected?.namespace ?? null).toBe(vector.body['binding'].matched);
+      expect(decision.pin).toEqual(
+        vector.body['pin'].result === 'continued' ? vector.body['pin'] : decision.pin,
+      );
     });
 
     it('is rejected under the v1 rules, which do not read a v2 body', () => {
@@ -173,12 +220,17 @@ describe('receipt v2 spec vectors', () => {
 
   it('every vector replays offline against its own recorded reads with every check passing', async () => {
     for (const vector of doc.vectors) {
-      const fixture = loadNamespaceCase(vector.fixture);
+      const calls = callsOf(vector.fixture);
+      // the throwaway-recorder vector is signed by the recorder vector's signature, and a live vector by its own
       const signed =
-        vector.body['recorder'] !== undefined ? { recorderSignature: doc.recorderVector.signature } : {};
+        vector.name === doc.recorderVector.vector
+          ? { recorderSignature: doc.recorderVector.signature }
+          : vector.recorderSignature !== undefined
+            ? { recorderSignature: vector.recorderSignature }
+            : {};
       const report = await replay(
         { v: '2', id: vector.id, body: vector.body, ...signed } as unknown as ReceiptV2,
-        { reader: new RecordedChainReader(fixture.calls), recorderAccountability: false },
+        { reader: new RecordedChainReader(calls), recorderAccountability: false },
       );
       expect(
         report.checks.filter((c) => c.result === 'fail'),

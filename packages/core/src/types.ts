@@ -53,6 +53,12 @@ export interface Pin {
   expectedOwner?: string;
   /** An agent token id as 16 lowercase hex characters (8 little-endian bytes). */
   expectedToken?: string;
+  /**
+   * Receipt v2 only. The EVM address of the previous signer whose relationship with this agent token a new signer
+   * continues. Set by the gate when a signer with no pin of its own is accepted on a token that an earlier signer was
+   * pinned to, with the same owner. A pin that carries it passes as "continued". Receipt v1 never carries it.
+   */
+  continuedFrom?: string;
 }
 
 export interface Policy {
@@ -71,6 +77,12 @@ export interface Policy {
    * refuses with module_untrusted. "record" accepts and flags the module in the receipt. Receipt v1 never carries it.
    */
   modules?: 'refuse' | 'record';
+  /**
+   * Receipt v2 only: the owner mandate. "off" (the default) reads nothing. "enforce" reads the agent's aa/mandate entry
+   * and refuses a payment that breaks it, or whose entry is malformed or expired. "require" also refuses an agent that has
+   * no mandate, or one that names another owner. Receipt v1 never carries it.
+   */
+  mandate?: 'off' | 'enforce' | 'require';
 }
 
 // ---------------------------------------------------------------------------------------------

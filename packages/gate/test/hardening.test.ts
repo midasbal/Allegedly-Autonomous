@@ -221,6 +221,7 @@ describe('admission order and the pending table', () => {
               updatedUnix: 1,
             };
       },
+      byToken: () => undefined,
       put: () => Promise.resolve(),
     };
     const h = await keep(harness(accountable, { tofu: { book: racing } }));
