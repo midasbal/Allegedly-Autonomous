@@ -1,0 +1,25 @@
+{
+  "recorded": "RECORDED from Base Sepolia. Do not edit by hand.",
+  "network": "eip155:84532",
+  "transactionHash": "0xf8a94354546637241908cf572d9c556a39d6e1f9878306ee33f2547a89b3ada1",
+  "status": "success",
+  "blockNumber": "66435790",
+  "logs": [
+    {
+      "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+      "topics": [
+        "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+        "0x000000000000000000000000999cc0e436d368fa77126eb5c956996ff060edc0",
+        "0x057f54ef043c284f1d894338b5b2f7ab8fdfcbd88c035783f2357e543d4b24ab"
+      ]
+    },
+    {
+      "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+      "topics": [
+        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+        "0x000000000000000000000000999cc0e436d368fa77126eb5c956996ff060edc0",
+        "0x000000000000000000000000bf7020fbd4ab35d800ece4ab240c0e7b59c38f5f"
+      ]
+    }
+  ]
+}

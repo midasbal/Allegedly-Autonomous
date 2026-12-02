@@ -3,9 +3,14 @@ import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { cors } from 'hono/cors';
 import { secureHeaders } from 'hono/secure-headers';
-import { HTTPFacilitatorClient, x402ResourceServer, type RoutesConfig } from '@x402/core/server';
+import {
+  HTTPFacilitatorClient,
+  x402HTTPResourceServer,
+  x402ResourceServer,
+  type RoutesConfig,
+} from '@x402/core/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
-import { paymentMiddleware } from '@x402/hono';
+import { paymentMiddlewareFromHTTPServer } from '@x402/hono';
 import {
   KeyedTokenBuckets,
   RECEIPT_HEADER,
@@ -18,6 +23,7 @@ import {
 } from '@allegedly-autonomous/gate';
 import { NETWORK } from './config.js';
 import type { Logger } from './log.js';
+import { trackReadiness, type BackoffOptions } from './readiness.js';
 
 export interface SellerOptions {
   gate: AccountabilityGate;
@@ -25,9 +31,15 @@ export interface SellerOptions {
   /** Where the money goes. Any EVM address; the seller never needs its key. */
   payTo: string;
   facilitatorUrl: string;
+  /** A bearer token the facilitator wants, if it wants one. Sent to the facilitator only. */
+  facilitatorToken?: string;
   corsOrigins: string[];
   trustProxyHops: number;
   log: Logger;
+  /** How the seller retries reading the facilitator's supported list until it works. Defaults: 0.5 s growing to 15 s. */
+  facilitatorBackoff?: BackoffOptions;
+  /** Stops the background retrying when aborted. */
+  stopSignal?: AbortSignal;
   /** The paid routes and their prices. Default: PAID_ROUTES. */
   paidRoutes?: Record<string, { price: string; description: string }>;
   /** Milliseconds since the epoch. Injected for tests. */
@@ -207,10 +219,19 @@ export function createSeller(options: SellerOptions): Hono {
   });
 
   // 5. x402: the facilitator checks and settles the payment, and the gate decides who may pay
-  const server = new x402ResourceServer(new HTTPFacilitatorClient({ url: options.facilitatorUrl })).register(
-    NETWORK,
-    new ExactEvmScheme(),
-  );
+  const server = new x402ResourceServer(
+    new HTTPFacilitatorClient({
+      url: options.facilitatorUrl,
+      ...(options.facilitatorToken !== undefined
+        ? {
+            createAuthHeaders: async () => {
+              const headers = { Authorization: `Bearer ${options.facilitatorToken}` };
+              return { verify: headers, settle: headers, supported: headers };
+            },
+          }
+        : {}),
+    }),
+  ).register(NETWORK, new ExactEvmScheme());
   gate.attach(server);
   const routes: RoutesConfig = {};
   for (const [route, spec] of Object.entries(options.paidRoutes ?? PAID_ROUTES)) {
@@ -220,7 +241,21 @@ export function createSeller(options: SellerOptions): Hono {
       mimeType: 'application/json',
     };
   }
-  app.use('*', paymentMiddleware(routes, server));
+  // The seller does not depend on the facilitator starting first. Its supported list is read in the background, with
+  // a bounded backoff, and until that has worked every paid route answers 503 with a clear code.
+  const httpServer = new x402HTTPResourceServer(server, routes);
+  const readiness = trackReadiness({
+    initialize: () => httpServer.initialize(),
+    log,
+    ...(options.facilitatorBackoff !== undefined ? { backoff: options.facilitatorBackoff } : {}),
+    ...(options.stopSignal !== undefined ? { signal: options.stopSignal } : {}),
+  });
+  app.use('/api/*', async (c, next) => {
+    if (readiness.isReady()) return next();
+    readiness.nudge();
+    return c.json({ error: 'facilitator_unavailable' }, 503, { 'Retry-After': '5' });
+  });
+  app.use('*', paymentMiddlewareFromHTTPServer(httpServer, undefined, undefined, false));
 
   // paid handlers
   app.get('/api/ping', (c) => c.json({ pong: true, at: new Date(now()).toISOString() }));
@@ -229,7 +264,7 @@ export function createSeller(options: SellerOptions): Hono {
   );
 
   // free handlers
-  app.get('/health', (c) => c.json({ ok: true }));
+  app.get('/health', (c) => c.json({ ok: true, facilitatorReady: readiness.isReady() }));
 
   const readGuard = (c: Context): Response | null => {
     const taken = reads.take(clientOf(c));

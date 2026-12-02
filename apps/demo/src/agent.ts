@@ -1,10 +1,9 @@
-import { readFile, stat } from 'node:fs/promises';
 import { privateKeyToAccount } from 'viem/accounts';
 import { x402Client, wrapFetchWithPayment, decodePaymentResponseHeader } from '@x402/fetch';
 import { registerExactEvmScheme } from '@x402/evm/exact/client';
-import type { Hex } from '@allegedly-autonomous/core';
 import { RECEIPT_HEADER } from '@allegedly-autonomous/gate';
 import { NETWORK } from './config.js';
+import { readKeyFile } from './key-file.js';
 
 export interface AgentOptions {
   /** The paid URL to call. */
@@ -32,20 +31,6 @@ const MAX_RESPONSE_BYTES = 1_048_576;
 /** Circle's test USDC on Base Sepolia, six decimals. The only asset the agent will pay in. */
 const USDC_BASE_SEPOLIA = '0x036cbd53842c5426634e7929541ec2318f3dcf7e';
 const RECEIPT_ID = /^[0-9a-f]{64}$/;
-
-async function loadKey(path: string): Promise<Hex> {
-  let text: string;
-  try {
-    const info = await stat(path);
-    if (!info.isFile() || info.size > 4096) throw new Error('unusable');
-    text = (await readFile(path, 'utf8')).trim();
-  } catch {
-    throw new Error('the payer key file cannot be read');
-  }
-  if (!/^0x[0-9a-fA-F]{64}$/.test(text))
-    throw new Error('the payer key file must hold one 0x-prefixed 32-byte hex key');
-  return text as Hex;
-}
 
 /** Reads at most MAX_RESPONSE_BYTES, as the bytes arrive, so a seller that streams without end cannot fill memory. */
 async function readBody(response: Response): Promise<unknown> {
@@ -77,7 +62,7 @@ async function readBody(response: Response): Promise<unknown> {
  * Sepolia and calls again. It pays only on the demo network, only up to `maxAmount`, and never prints the key.
  */
 export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
-  const account = privateKeyToAccount(await loadKey(options.keyFile));
+  const account = privateKeyToAccount(await readKeyFile(options.keyFile, 'payer'));
   const max = options.maxAmount ?? 10_000n;
   const client = new x402Client();
   registerExactEvmScheme(client, {

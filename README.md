@@ -93,6 +93,21 @@ result: PASS
 
 The warning is expected here. This receipt was signed by a throwaway recorder key that was never registered, so the replay says so and still passes.
 
+### Worked example: a settled payment
+
+`packages/core/test/fixtures/settled/` holds the receipts of two real payments of 0.001 USDC that the gate checked and the self-hosted facilitator settled on Base Sepolia, with the output of the CLI replaying them live. With `--evm-rpc` the replay also reads the settlement transaction from Base Sepolia and checks that the token emitted `AuthorizationUsed` for this payer and nonce:
+
+```
+pnpm allegedly replay packages/core/test/fixtures/settled/settle-a.json --evm-rpc https://sepolia.base.org
+...
+  PASS  recorder.signature                       signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6
+  PASS  recorder.accountable                     the recorder key is bound to an active agent (token 5d06000000000000) owned by 3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs at block height 51574949
+  PASS  settlement                               the token emitted AuthorizationUsed for this authorizer and nonce
+result: PASS
+```
+
+The settled receipt names the receipt made at verify in `body.settle.verifyReceiptId`, and the settlement is the unsigned addendum next to the signed body.
+
 The same folder has the `payment.json` and `requirements.json` that produced the receipt. The payment's validity window has long closed, so resolving it now is refused as expired. To resolve it as of the time the receipt was made, pass that time with `--now`, using the `observedAtUnix` value from the receipt:
 
 ```
@@ -117,13 +132,19 @@ Abuse control runs before any chain read: a token bucket per client address, a t
 
 The policy has allowed networks, optional fixed pins per payer, and optional trust on first use. With trust on first use, the first accepted receipt for a payer key pins its Concordium owner, and a later payment from the same key under a different owner is refused with `pin_mismatch`. The default pins the owner only, so an owner who registers a new agent for the same key is still accepted. `AA_TOFU=owner+token` pins the token too.
 
-`apps/demo` has a seller built with Hono. It takes payments on Base Sepolia through the public x402.org facilitator.
+`apps/demo` has a seller built with Hono, a paying agent, and a facilitator service. The seller takes payments on Base Sepolia. A facilitator is the service that checks a payment with the token contract and submits the transfer, and it pays the gas for that. The seller uses this repository's own facilitator by default (`AA_FACILITATOR=self`). `AA_FACILITATOR=public` uses the public x402.org one, and `AA_FACILITATOR_URL` overrides the address for either.
 
 ```
 pnpm build
+# the facilitator: its own key file, and its account needs Base Sepolia ETH for gas
+AA_FACILITATOR_KEY_FILE=<key file> AA_FACILITATOR_PAYTO_ALLOW=<seller address> pnpm --filter @allegedly-autonomous/demo facilitator
+# the seller
 AA_SELLER_PAY_TO=<address> AA_DATA_DIR=<directory> AA_RECORDER_KEY_FILE=<key file> pnpm --filter @allegedly-autonomous/demo seller
+# the agent
 AA_PAYER_KEY_FILE=<key file> pnpm --filter @allegedly-autonomous/demo agent http://127.0.0.1:4021/api/ping
 ```
+
+The facilitator is the official x402 implementation (`@x402/core` and the `@x402/evm` exact scheme) behind `GET /supported`, `POST /verify` and `POST /settle`, the same wire format as the public one. It adds only edge checks: loopback by default, an optional bearer token (`AA_FACILITATOR_AUTH_FILE`, which the seller sends too), only the configured network, a cap on the amount of one payment, a list of recipients it will serve (on by default: the seller's own pay-to address, so the gas account can only settle payments to the demo seller; `any` must be written out), a body size limit, per-caller throttles, and one settlement at a time because they share one account and transaction counter. It advertises only the network it serves. A payment scheme is added to it by appending a registration to the list in `apps/demo/src/facilitator-main.ts`, which is where a Concordium scheme would go later.
 
 The paid routes are `GET /api/ping` (0.001 USDC) and `GET /api/report` (0.002 USDC). The free routes are `GET /health`, `GET /receipts` (recent receipts as summaries) and `GET /receipts/:id`. CORS headers are sent only for the origins in `AA_CORS_ORIGINS`. The seller listens on loopback by default.
 
@@ -131,7 +152,9 @@ A receipt holds the payer's signed payment authorization, which anyone who has i
 
 The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call. The operator tool changes the Concordium side: `pnpm --filter @allegedly-autonomous/demo ops status|bind|register|revoke` with the variables in `.env.example`.
 
-`pnpm test:live` runs the opt-in live scenarios (a settled payment, a refusal after the agent is revoked, and re-linking to a fresh agent). It spends testnet money, so it needs `AA_LIVE_TESTS=1`, which the script sets, and the key files named in `.env.example`.
+`pnpm test:live` runs the opt-in live scenarios (a settled payment, a refusal after the agent is revoked, and re-linking to a fresh agent). It spends testnet money, so it needs `AA_LIVE_TESTS=1`, which the script sets, and the key files named in `.env.example`. It starts the self-hosted facilitator itself. It first checks that the facilitator's account holds Base Sepolia ETH, checks again every 30 seconds for up to 15 minutes if it does not, and then stops with a message. `AA_LIVE_FACILITATOR=public` uses the public facilitator instead.
+
+`apps/demo/scripts/latency.ts` measures how long a revocation takes to turn into a refusal, using real revokes and no payments. It prints the timeline of each run: when the revoke was submitted, when its block was produced, when the client saw it finalized, when an independent poller did, and each of the gate's reads with the finalized block it used.
 
 ## Verifying receipts independently
 
@@ -162,5 +185,5 @@ A receipt is a resolution record. It shows that, at one finalized Concordium blo
 - The public testnet node rate-limits bursts. The reader spaces its calls and backs off on HTTP 429, and it refuses when it cannot read the chain.
 - A replay shows that a receipt is consistent with the registries it names, not that those registries are the right ones. It reports `chain.registry` as a pass only for the registries the verifier trusts (the testnet deployment by default) and as a warning for any others.
 - The gate's abuse control raises the cost of flooding it, and does not remove it. Throttles are per client address (an IPv6 address counts as its /64) and per recovered payer key, and a flood from many addresses with many fresh keys is limited only by the cap on concurrent chain reads. Behind a reverse proxy, set `AA_TRUST_PROXY_HOPS`, or every caller shares one address. Refusals use at most three quarters of the receipt store, so a flood cannot stop accepted payments from being recorded, and the store never rotates, so an operator has to archive it.
-- Settling through the public x402.org facilitator needs its relayer account to hold Base Sepolia ETH for gas. On 2026-12-02 it held about 0.000001 ETH and its settle step failed with `invalid_exact_evm_transaction_failed`, so a settled payment could not be shown that day. The gate and the receipts behave correctly in that case: the payer is checked and receipted, and no settlement is attached.
+- Settling needs the facilitator's account to hold Base Sepolia ETH for gas, and a facilitator with none fails at the settle step (`invalid_exact_evm_transaction_failed`, "gas required exceeds allowance") after verify has passed. The public x402.org facilitator's account was in that state on 2026-12-02. The self-hosted one was funded by bridging Sepolia ETH through Base's L1StandardBridge (`bridgeETHTo`, address from docs.base.org); a deposit took about 6 minutes to arrive, and two settlements cost about 0.0000017 ETH of gas.
 - The settle recheck reads the chain again without going through the concurrency cap, because it belongs to a payment that already passed it. A recheck narrows the window in which a payer can be revoked between verify and settle. It cannot close it, because the facilitator submits the transfer after the recheck.

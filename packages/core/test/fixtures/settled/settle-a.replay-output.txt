@@ -1,0 +1,20 @@
+receipt 71378d4c68a47c366af7a24b1a51aed9eeeba0c2b81207a903dccb136948c45b
+  PASS  receipt.id                               id matches the canonical body
+  PASS  policy.hash                              policy hash matches
+  PASS  payment.snapshot                         the recorded payment reproduces, including the EIP-712 digest
+  PASS  payment.signer                           the recovered key and address match
+  PASS  payment.verdict                          the payment-level outcome reproduces
+  PASS  chain.registry                           the receipt reads the registry contracts this verifier trusts
+  PASS  chain.genesis                            genesis hash and network id match
+  PASS  chain.block                              the block is finalized and its height and slot time match
+  PASS  read.ownerOfKey.module                   module reference matches
+  PASS  read.ownerOfKey.parameter                the read was about the recovered key (or the context token)
+  PASS  read.ownerOfKey.return                   return bytes are identical
+  PASS  read.agentByExternalReference.module     module reference matches
+  PASS  read.agentByExternalReference.parameter  the read was about the recovered key (or the context token)
+  PASS  read.agentByExternalReference.return     return bytes are identical
+  PASS  verdict.reevaluated                      the verdict, pin result and decoded fields reproduce from the recorded bytes
+  PASS  recorder.signature                       signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6
+  PASS  recorder.accountable                     the recorder key is bound to an active agent (token 5d06000000000000) owned by 3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs at block height 51574949
+  PASS  settlement                               the token emitted AuthorizationUsed for this authorizer and nonce
+result: PASS

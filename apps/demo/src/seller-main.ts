@@ -18,6 +18,7 @@ import {
 } from '@allegedly-autonomous/core';
 import { AccountabilityGate, FilePinBook, FileReceiptStore, loadRecorder } from '@allegedly-autonomous/gate';
 import { NETWORK, readSellerConfig } from './config.js';
+import { readTokenFile } from './key-file.js';
 import { jsonLogger, type Logger } from './log.js';
 import { createSeller } from './seller.js';
 
@@ -57,6 +58,9 @@ async function checkRecorder(recorder: Recorder, reader: ChainReader, log: Logge
 
 const log = jsonLogger();
 const config = readSellerConfig(process.env);
+const facilitatorToken = config.facilitatorAuthFile
+  ? await readTokenFile(config.facilitatorAuthFile, 'facilitator auth token')
+  : undefined;
 const recorder = await loadRecorder(process.env);
 const reader = readerFromEnv(process.env);
 const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
@@ -82,6 +86,7 @@ const app = createSeller({
   store,
   payTo: config.payTo,
   facilitatorUrl: config.facilitatorUrl,
+  ...(facilitatorToken ? { facilitatorToken } : {}),
   corsOrigins: config.corsOrigins,
   trustProxyHops: config.trustProxyHops,
   log,
@@ -105,6 +110,8 @@ const server = serve(
       recorder: recorder.address,
       payTo: config.payTo,
       tofu: config.tofu,
+      facilitator: config.facilitator,
+      facilitatorUrl: config.facilitatorUrl,
       skippedReceiptLines: store.skippedOnOpen,
     });
   },

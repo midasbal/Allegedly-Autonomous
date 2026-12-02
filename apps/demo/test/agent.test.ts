@@ -62,7 +62,9 @@ describe('the paying agent', () => {
       }),
     ).rejects.toThrow();
     expect((await s.gateHealth()).receipts).toBe(0);
-    expect(s.logs.filter((line) => line.includes('"msg":"request"'))).toHaveLength(1);
+    expect(
+      s.logs.filter((line) => line.includes('"msg":"request"') && line.includes('"path":"/api/ping"')),
+    ).toHaveLength(1);
   });
 
   it('can be given a higher limit', async () => {

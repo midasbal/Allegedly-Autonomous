@@ -28,10 +28,32 @@ export interface TestFacilitator {
   close(): Promise<void>;
 }
 
-export async function startFacilitator(): Promise<TestFacilitator> {
+/** A port that is free right now, for a test that wants the seller to start before its facilitator. */
+export async function freePort(): Promise<number> {
+  const probe = createServer();
+  await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
+  const { port } = probe.address() as AddressInfo;
+  await new Promise<void>((done) => probe.close(() => done()));
+  return port;
+}
+
+/**
+ * Serves the recorded /supported document. `failFirst` makes the first N requests for it fail with a 500, as a
+ * facilitator that is still starting would. `supportedRequests` counts every request for it.
+ */
+export async function startFacilitator(
+  options: { port?: number; failFirst?: number } = {},
+): Promise<TestFacilitator & { supportedRequests(): number }> {
   const unexpected: string[] = [];
+  let supportedRequests = 0;
   const server: Server = createServer((request, response) => {
     if (request.method === 'GET' && request.url === '/supported') {
+      supportedRequests += 1;
+      if (supportedRequests <= (options.failFirst ?? 0)) {
+        response.writeHead(500, { 'content-type': 'application/json' });
+        response.end('{"error":"still starting"}');
+        return;
+      }
       response.writeHead(200, { 'content-type': 'application/json' });
       response.end(JSON.stringify(supported.response));
       return;
@@ -40,11 +62,12 @@ export async function startFacilitator(): Promise<TestFacilitator> {
     response.writeHead(500, { 'content-type': 'application/json' });
     response.end('{"error":"this test facilitator only serves the recorded /supported document"}');
   });
-  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  await new Promise<void>((done) => server.listen(options.port ?? 0, '127.0.0.1', done));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}`,
     unexpected,
+    supportedRequests: () => supportedRequests,
     close: () => new Promise<void>((done) => server.close(() => done())),
   };
 }
@@ -91,6 +114,7 @@ export async function startSeller(
     paidRoutes: { 'GET /api/ping': { price: '$0.01', description: 'test route' } },
     ...options.seller,
   });
+  await untilReady(app);
   return {
     app,
     gateHarness,
@@ -102,6 +126,17 @@ export async function startSeller(
       await gateHarness.cleanup();
     },
   };
+}
+
+/** The seller reads its facilitator's supported list in the background, so a test waits for that before it starts. */
+export async function untilReady(app: Hono, timeoutMs = 5000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const health = (await (await app.request('/health')).json()) as { facilitatorReady?: boolean };
+    if (health.facilitatorReady === true) return;
+    if (Date.now() > deadline) throw new Error('the seller did not become ready');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }
 
 /** The payment header a client would send: the recorded signed authorization, aimed at what the seller really asks for. */

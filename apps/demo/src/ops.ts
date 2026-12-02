@@ -62,6 +62,10 @@ export interface TxResult {
   transaction: string;
   block: string;
   submitToFinalizedMs: number;
+  /** Wall clock (ms since the epoch) just before the transaction was handed to the node. */
+  submittedAtMs: number;
+  /** Wall clock when this client's wait for finalization returned. */
+  finalizedSeenAtMs: number;
 }
 
 const registry = TESTNET_REGISTRY;
@@ -125,6 +129,7 @@ export function createOps(config: OpsConfig) {
     const started = Date.now();
     const hash = await node.sendAccountTransaction(transaction, signature);
     const finalized = await node.waitForTransactionFinalization(hash, 120000);
+    const finalizedSeenAtMs = Date.now();
     const summary = finalized.summary;
     if (!summary) throw new Error('the transaction summary is missing');
     if (summary.type === 'accountTransaction' && summary.transactionType === 'failed') {
@@ -136,7 +141,9 @@ export function createOps(config: OpsConfig) {
     return {
       transaction: hash.toString(),
       block: finalized.blockHash.toString(),
-      submitToFinalizedMs: Date.now() - started,
+      submitToFinalizedMs: finalizedSeenAtMs - started,
+      submittedAtMs: started,
+      finalizedSeenAtMs,
     };
   }
 
