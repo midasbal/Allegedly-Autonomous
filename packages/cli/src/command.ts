@@ -17,6 +17,8 @@ export const LIMITS = {
   receiptBytes: 4_194_304,
   /** A key file holds one 66-character key. */
   keyFileBytes: 4_096,
+  /** A binding request or proof file. */
+  bindingFileBytes: 16_384,
 } as const;
 
 export class UsageError extends Error {}

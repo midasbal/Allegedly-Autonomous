@@ -23,6 +23,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@allegedly-autonomous/binding": "workspace:*",
     "@allegedly-autonomous/core": "workspace:*",
     "viem": "2.58.8"
   }

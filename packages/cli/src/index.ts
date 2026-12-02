@@ -6,6 +6,7 @@ export { EXIT, LIMITS, UsageError, type Command } from './command.js';
 export { COMMANDS } from './commands/index.js';
 export { decodePaymentText, resolveCommand } from './commands/resolve.js';
 export { formatReport, replayCommand } from './commands/replay.js';
+export { bindCommand, formatChecks } from './commands/bind.js';
 export { nodeContext, readerFromEnv, type CliContext } from './context.js';
 
 function helpText(): string {

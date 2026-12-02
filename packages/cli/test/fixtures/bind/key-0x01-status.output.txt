@@ -1,0 +1,6 @@
+key          0x1a642f0E3c3aF545E7AcBD38b07251B3990914F1  public key 031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f
+network      testnet
+block        height 51586743, hash 09e1eaa1e880... (last finalized)
+binding      not bound
+agent        none linked to this key
+verdict      refuse: key_not_bound

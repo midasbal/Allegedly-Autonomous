@@ -21,6 +21,7 @@ import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { privateKeyToAccount } from 'viem/accounts';
 import {
   GrpcWebChainReader,
+  TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
   bytesToHex,
   compressPublicKey,
@@ -34,14 +35,20 @@ import {
 } from '@allegedly-autonomous/core';
 import {
   canonicalBindingMessage,
+  checkBindingProof,
+  parseBindingProofFile,
   registerAgentParameter,
   registerExternalKeyParameter,
   revokeAgentParameter,
+  toBindingRequest,
 } from '@allegedly-autonomous/binding';
 
 export interface OpsConfig {
-  /** The path of the file holding the EVM key to act on (0x-prefixed 32-byte hex). */
-  keyFile: string;
+  /**
+   * The path of the file holding the EVM key to act on (0x-prefixed 32-byte hex). Only the operations on the key itself
+   * (status, bind, register, revoke) need it. Submitting a proof does not: the owner never holds the agent's key.
+   */
+  keyFile?: string;
   /** The path of the file holding the owner wallet's seed phrase. Needed to send transactions. */
   seedFile?: string;
   /** The owner's Concordium account address (base58). Needed to send transactions. */
@@ -71,12 +78,21 @@ export interface TxResult {
 const registry = TESTNET_REGISTRY;
 
 export function createOps(config: OpsConfig) {
-  const evm = privateKeyToAccount(readFileSync(config.keyFile, 'utf8').trim() as Hex);
-  const uncompressed = hexToBytes(evm.publicKey);
-  const compressedHex = bytesToHex(compressPublicKey(uncompressed));
+  const account =
+    config.keyFile === undefined
+      ? undefined
+      : privateKeyToAccount(readFileSync(config.keyFile, 'utf8').trim() as Hex);
   const reader: ChainReader = config.reader ?? new GrpcWebChainReader();
 
+  /** The EVM key and its forms. Operations that act on the key call this; submitting a proof does not. */
+  function keyed() {
+    if (account === undefined) throw new Error('this operation needs the EVM key file (AA_OPS_KEY_FILE)');
+    const uncompressed = hexToBytes(account.publicKey);
+    return { evm: account, uncompressed, compressedHex: bytesToHex(compressPublicKey(uncompressed)) };
+  }
+
   async function status(): Promise<KeyStatus> {
+    const { evm, compressedHex } = keyed();
     const block = await reader.finalizedBlock();
     const [owner, agent] = await Promise.all([
       readOwnerOfKey(reader, registry, compressedHex, block.hash),
@@ -149,6 +165,7 @@ export function createOps(config: OpsConfig) {
 
   /** Binds the EVM key to the owner account in the CIS-8 key registry. */
   async function bind(): Promise<TxResult> {
+    const { evm, uncompressed } = keyed();
     if (!config.ownerAccount) throw new Error('binding needs the owner account');
     const request = {
       account: config.ownerAccount,
@@ -163,6 +180,7 @@ export function createOps(config: OpsConfig) {
 
   /** Registers an agent that carries the bound key as its external reference. */
   function register(): Promise<TxResult> {
+    const { uncompressed } = keyed();
     return send(
       'CIS-8004',
       'register',
@@ -183,5 +201,31 @@ export function createOps(config: OpsConfig) {
     return { ...result, revokedToken: current.agent.tokenId };
   }
 
-  return { evmAddress: evm.address, status, bind, register, revoke };
+  /**
+   * Submits a binding proof the agent signed (the file `allegedly bind sign` writes). It is the owner's side of the
+   * binding: the transaction is sent from the owner account, which must be the account the proof names. The proof is
+   * checked first, with the same independent checks as `allegedly bind verify`, and nothing is sent unless every one
+   * passes. The owner needs no key of the agent's.
+   */
+  async function submitProof(value: unknown): Promise<TxResult & { boundKeyAddress: string }> {
+    if (!config.ownerAccount) throw new Error('submitting a proof needs the owner account');
+    const checks = await checkBindingProof(value, {
+      genesisHash: TESTNET_GENESIS_HASH,
+      keyRegistry: registry.keyRegistry,
+      account: config.ownerAccount,
+    });
+    const failed = checks.filter((c) => c.result === 'fail');
+    if (failed.length > 0)
+      throw new Error(`the proof does not pass its checks: ${failed.map((c) => c.name).join(', ')}`);
+    const proof = parseBindingProofFile(value);
+    const request = toBindingRequest(proof.request, proof.publicKey);
+    const result = await send(
+      'CIS-8',
+      'registerExternalKey',
+      registerExternalKeyParameter(request, hexToBytes(proof.signature)),
+    );
+    return { ...result, boundKeyAddress: proof.address };
+  }
+
+  return { evmAddress: account?.address, status, bind, register, revoke, submitProof };
 }

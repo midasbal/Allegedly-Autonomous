@@ -20,9 +20,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@concordium/web-sdk": "12.1.0"
-  },
-  "devDependencies": {
+    "@concordium/web-sdk": "12.1.0",
     "viem": "2.58.8"
   }
 }

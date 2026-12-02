@@ -223,3 +223,42 @@ export async function readAgentOf(
   const { read, decoded } = await readAt(reader, registry, 'agentOf', blockHash, { token });
   return { read, record: parseAgentRecord(decoded) };
 }
+
+// ---------------------------------------------------------------------------------------------
+// Networks and warm-up
+
+/** The genesis hash of the Concordium testnet, which the registries above are deployed on. */
+export const TESTNET_GENESIS_HASH = '4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796';
+
+/**
+ * The networks this build trusts, each with its genesis hash and registries. A network that is not listed here has no
+ * trusted registry, so nothing can be bound or resolved on it. There is no mainnet deployment of the registries.
+ */
+export const NETWORKS = {
+  testnet: { genesisHash: TESTNET_GENESIS_HASH, registry: TESTNET_REGISTRY },
+} as const satisfies Record<string, { genesisHash: string; registry: RegistryAddresses }>;
+
+export type NetworkName = keyof typeof NETWORKS;
+
+/** A well-formed compressed secp256k1 key (the curve's generator point). Nothing is ever bound to it. */
+const WARM_KEY = '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+
+/**
+ * Makes the first real read cheap. It reads, for both registries, exactly what a resolution reads: the genesis hash,
+ * the finalized block, each contract's module reference, the module schema (which the reader keeps), and one full
+ * parameter-encode, invoke and decode round trip. The answers are discarded. It only reads, and a failure is thrown for
+ * the caller to log: warming is a speed-up, never a requirement for correctness.
+ */
+export async function warmRegistryReads(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+): Promise<{ block: { hash: string; height: string }; ms: number }> {
+  const started = performance.now();
+  await reader.genesisHash();
+  const block = await reader.finalizedBlock();
+  await Promise.all([
+    readOwnerOfKey(reader, registry, WARM_KEY, block.hash),
+    readAgentByExternalReference(reader, registry, WARM_KEY, block.hash),
+  ]);
+  return { block: { hash: block.hash, height: block.height }, ms: Math.round(performance.now() - started) };
+}

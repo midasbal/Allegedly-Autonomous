@@ -34,6 +34,8 @@ export {
 export {
   BINDING_KEY_TYPE,
   BINDING_NAMESPACE,
+  NETWORKS,
+  TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
   expectedParameterJson,
   parseAgentRecord,
@@ -42,8 +44,10 @@ export {
   readAgentOf,
   readOwnerOfKey,
   unwrapOption,
+  warmRegistryReads,
   type AgentRecord,
   type KeyRecord,
+  type NetworkName,
   type ReadResult,
 } from './registry.js';
 

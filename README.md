@@ -17,12 +17,12 @@ What exists today is the core library, the command line tool, a seller-side gate
 | Path               | What it is                                                                                                                         |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `packages/core`    | The library: x402 payment checks, key recovery, the chain reader, the resolver, receipts and replay. Runs in Node and in browsers. |
-| `packages/cli`     | The `allegedly` command line tool: `resolve` and `replay`. Node only.                                                              |
-| `packages/binding` | Builds the CIS-8 key binding proof and the registry contract parameters. Pure functions: it signs and sends nothing.               |
+| `packages/cli`     | The `allegedly` command line tool: `resolve`, `replay` and `bind`. Node only.                                                      |
+| `packages/binding` | The binding proof file format and its checker, and the registry contract parameters. Pure functions: it signs and sends nothing.   |
 | `packages/gate`    | The seller-side gate for x402 payments: x402 resource server hooks, throttling, trust on first use, signed receipts and a store.   |
 | `apps/web`         | Placeholder for the web app.                                                                                                       |
 | `apps/demo`        | A demo seller on Base Sepolia that uses the gate, a minimal headless paying agent, and an operator tool for the Concordium side.   |
-| `spec/`            | The receipt JSON Schema, test vectors and a Python verifier.                                                                       |
+| `spec/`            | The receipt and binding proof JSON Schemas, test vectors and Python verifiers.                                                     |
 
 ## Quick start
 
@@ -46,6 +46,7 @@ Build first, then run the tool from the repository root with `pnpm allegedly <co
 ```
 allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>]
 allegedly replay <receipt.json> [--evm-rpc <url>] [--json] [--no-recorder-check]
+allegedly bind request|sign|verify|status    (see "Binding an agent key" below)
 ```
 
 `resolve` takes the decoded x402 payment payload (or the base64 text of the `PAYMENT-SIGNATURE` header) and the seller's payment requirements. It prints a receipt, or writes it to `--out`. The exit code is 0 if the payment is accepted, 1 if it is refused and 2 for bad usage.
@@ -59,6 +60,68 @@ Settings come from environment variables. Values are paths or URLs, never keys. 
 | `AA_RECORDER_KEY_FILE`                              | Path to a key file. If set, `resolve` signs the receipt with that recorder key. |
 | `AA_CONCORDIUM_GRPC_URL`, `AA_CONCORDIUM_GRPC_PORT` | Concordium node to read. Defaults to the public testnet node.                   |
 | `AA_EVM_RPC_URL`                                    | EVM endpoint for the optional settlement check in `replay`.                     |
+| `AA_AGENT_KEY_FILE`                                 | Path to the agent's EVM key file, for `bind sign` and `bind status --key-file`. |
+
+### Binding an agent key: `allegedly bind`
+
+An agent's EVM key becomes accountable when its Concordium owner binds it to their account in the CIS-8 key registry. The binding needs the key's consent: a signature, by the agent's key, over bytes that name the account, the registry and the chain. `allegedly bind` does the agent's side of that and gives the owner a way to check the result without trusting any web page. Everything runs against the Concordium testnet; there is no mainnet deployment of the registries, and `--network mainnet` is refused.
+
+```
+allegedly bind request --account <concordium account> --label <text> [--network testnet] [--out <request.json>]
+allegedly bind sign <request.json> --out <proof.json> [--key-file <path>] [--expect-account <account>] [--yes]
+allegedly bind verify <proof.json> [--account <concordium account>] [--chain] [--json]
+allegedly bind status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--prior-token <hex>] [--expect-owner <account>] [--json]
+```
+
+1. **request** (the owner, or the owner console) writes a request file: the account, the network's genesis hash, the key registry (the trusted one for the network, from the build's configuration), the namespace `eip155`, the scheme `ethereum-personal-sign`, a label and a creation time. It carries no key.
+2. **sign** (the agent) reads the agent's EVM key from a file (`--key-file` or `AA_AGENT_KEY_FILE`; never the key itself on the command line), builds the canonical bytes itself from the structured request, prints a summary and waits for a typed `yes` (or `--yes`), signs with a standard `personal_sign` and writes the proof file. It refuses a request for another chain or for any registry other than the trusted one, it takes no raw bytes or hex to sign, and it never prints the key. `--expect-account` makes it refuse a request that names any other account.
+3. **verify** (the owner) recomputes everything from the fields: the canonical bytes, their sha256, the key the signature recovers to, and the address, and compares the network, the registry, the namespace and the scheme with what this build trusts. A declared value in the file is never taken on trust. With `--chain` it also reads the registry at the last finalized block and shows whether the key is bound yet (a `WARN` before the owner submits it is normal).
+4. The owner **submits** the proof from their own account. The demo operator tool does it: `pnpm --filter @allegedly-autonomous/demo ops submit-proof <proof.json>`. It runs the same checks first, and needs no key of the agent's.
+5. **status** shows the key's binding and the agent behind it at the last finalized block, with the verdict the gate would reach. The registry is keyed by public key, so `status` takes a public key, a proof file or the agent's key file. An EVM address alone cannot be looked up (observed: the registry does not index keys by address), and the command says so. When an agent used to stand behind the key, `--prior-token` names it and the output says whether it was revoked, transferred or unlinked; `--expect-owner` is the owner that relationship referred to.
+
+Unsafe input fails closed with exit code 2: an unknown network, a request that names another chain or an untrusted registry, a missing or extra field, a file that is not a regular file or is larger than 16 KiB, malformed JSON, a key given where a path belongs. An exit code of 1 means a check failed, or the agent said no.
+
+Example, from a live run on the testnet with a throwaway key and a throwaway account:
+
+```
+$ allegedly bind sign request.json --key-file agent.key --out proof.json
+BINDING SUMMARY (read this before signing)
+  agent EVM address     0x4FD9ecC044D86E7d9E853fEeAE4213655c703891
+  Concordium account    4XgvVdXrj3xEJXiuAwdJCUeUBJhXeo1Virtu5YsN9t3JrsKW1S
+  network               testnet (genesis 4221332d34e1...)
+  key registry          12801,0
+  namespace / scheme    eip155 / ethereum-personal-sign
+  label (not signed)    live test
+  message               239 bytes, sha256 beb132607f0e7a59ecb553aa3c9aab46d18957b19c2bf677a4e34c2f00c04ca2
+  Signing is permanent consent: whoever holds the proof can bind this key to that account at any time.
+Type "yes" to sign this binding: yes
+wrote the proof to proof.json
+
+$ allegedly bind verify proof.json --account 4XgvVdXr... --chain
+  PASS  format         all fields present, in form, and no others
+  PASS  network        the genesis hash is the expected network's
+  PASS  registry       the key registry is the trusted one (12801,0)
+  ...
+  PASS  signature      the signature over the recomputed bytes recovers to the declared public key
+  PASS  address        the address is the one the public key hashes to (0x4FD9ecC044D86E7d9E853fEeAE4213655c703891)
+  PASS  chain.genesis  the node is on the network the proof names
+  WARN  chain.binding  the key is not bound at finalized block d48804a8003f (height 51587627): the proof has not been submitted
+result: PASS
+
+$ allegedly bind status --key-file agent.key        (after the owner submitted the proof)
+key          0x4FD9ecC044D86E7d9E853fEeAE4213655c703891  public key 02ee723f2275f2c3667b37a7fa4a3e9c4b11560e881486cbb6623cb6bbdc8caeb8
+network      testnet
+block        height 51587636, hash 7f05c97f078c... (last finalized)
+binding      Active, owned by 4XgvVdXrj3xEJXiuAwdJCUeUBJhXeo1Virtu5YsN9t3JrsKW1S
+agent        none linked to this key
+verdict      refuse: key_bound_no_active_agent
+```
+
+The last verdict is correct: the key is bound, and the owner has not registered an agent for it yet.
+
+**A signed proof is permanent consent.** It has no nonce and no expiry, and nothing on chain consumes it. Whoever holds it can submit it again, from the account it names, whenever the key is not bound to that account, with no further signature from the key. This happened in the M0c testnet run: in transaction `635980e893f1fe92e028ed02c14e2a93989f8719e771faacb643053adc8e5458`, an owner re-registered a key that had been displaced, from its stored proof, without the key. (The chain shows that transaction to be a finalized `CIS-8.registerExternalKey` call on the key registry; that it reused a stored proof is the run's own record.) That is useful to an owner and a risk to an agent. Give a proof only to the owner of the account it names, and treat a proof as sensitive as the permission it is.
+
+**What the signature covers.** The account, the key registry, the genesis hash, the namespace, the key and the scheme. It does not cover the label or the creation time, which are there for the owner's eyes. Anyone who holds a proof can change them without invalidating it, so nothing may rest on them. The format check refuses a label with control, line-separator or invisible formatting characters, so a label cannot disturb a terminal when it is shown in the signing summary.
 
 ### Worked example: replay the recorded live receipt
 
@@ -150,9 +213,13 @@ The paid routes are `GET /api/ping` (0.001 USDC) and `GET /api/report` (0.002 US
 
 A receipt holds the payer's signed payment authorization, which anyone who has it can submit on chain until it is settled or expires. So the list endpoint shows a receipt only once it has a settlement or its authorization has expired, and a receipt is otherwise served only by its id, which only the payer is given. Treat receipt ids from live payments as private until then.
 
-The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call. The operator tool changes the Concordium side: `pnpm --filter @allegedly-autonomous/demo ops status|bind|register|revoke` with the variables in `.env.example`.
+At startup the seller also warms its chain reader: it reads both registries once (the genesis hash, the finalized block, each contract's module, the module schemas and one full lookup round trip), and it reports ready only when that has finished, failed or run for 20 seconds. A failed warm-up is logged and does not stop the seller, since a cold first read is slow and never wrong. `GET /health` shows `warmup` as `running`, `done`, `failed` or `skipped`. On 2026-12-02 the public testnet node was erratic (a cheap call took 30 to 140 ms most times and 2 to 8 s at others), so first-request times varied from 0.5 s to 20 s whatever the seller did. What warm-up removes is measurable apart from that noise: the first request's genesis read and parameter encoding (which carries the schema fetch) took a median of 3.5 to 4 s without it and 2 to 3 ms with it. `apps/demo/scripts/warmup-latency.ts` repeats the measurement.
+
+The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call. The operator tool changes the Concordium side: `pnpm --filter @allegedly-autonomous/demo ops status|bind|register|revoke|submit-proof` with the variables in `.env.example`. `ops submit-proof <proof.json>` is the owner's side of `allegedly bind sign`, and needs no key of the agent's.
 
 `pnpm test:live` runs the opt-in live scenarios (a settled payment, a refusal after the agent is revoked, and re-linking to a fresh agent). It spends testnet money, so it needs `AA_LIVE_TESTS=1`, which the script sets, and the key files named in `.env.example`. It starts the self-hosted facilitator itself. It first checks that the facilitator's account holds Base Sepolia ETH, checks again every 30 seconds for up to 15 minutes if it does not, and then stops with a message. `AA_LIVE_FACILITATOR=public` uses the public facilitator instead.
+
+`pnpm test:live:bind` runs one more opt-in scenario: it makes a throwaway agent key and a throwaway Concordium account (credential and faucet), then runs `bind request`, `sign`, `verify --chain`, submits the proof with the operator code, and checks that `bind status` shows the key bound. It spends testnet CCD only. It needs `AA_CONCORDIUM_SEED_FILE`, `AA_CONCORDIUM_IDENTITY_FILE` and `AA_LIVE_BIND_CRED`, a credential number that has not been used before under that seed, so each run needs a new one.
 
 `apps/demo/scripts/latency.ts` measures how long a revocation takes to turn into a refusal, using real revokes and no payments. It prints the timeline of each run: when the revoke was submitted, when its block was produced, when the client saw it finalized, when an independent poller did, and each of the gate's reads with the finalized block it used.
 
@@ -173,6 +240,12 @@ A receipt does not have to be trusted. Everything needed to check one is public 
 
   It checks the canonical form and the hashing. It does not check signatures or the chain reads.
 
+- **Binding proofs.** `spec/binding-proof-v1.schema.json` describes the binding proof file (and, at `#/$defs/request`, the request file), including the exact layout of the canonical bytes that are signed. `spec/vectors/binding-proof-v1.vectors.json` has 16 vectors: valid proofs (one of them a proof the testnet key registry accepted in an earlier run), tampered ones, malformed ones, and one that shows the label is not signed. Each vector lists the checks that must fail. `spec/verify_binding_vectors.py` checks them with no code shared with the TypeScript implementation, using only the Python standard library (it implements Keccak-256, secp256k1 key recovery, the base58 account address and the EIP-55 checksum itself):
+
+  ```
+  python3 -I spec/verify_binding_vectors.py spec/vectors/binding-proof-v1.vectors.json
+  ```
+
 To check a receipt fully, a verifier recomputes the payment digest and signer, then re-runs each recorded contract read at the recorded finalized block on any Concordium node and compares the return bytes, and finally re-derives the verdict from those bytes. `allegedly replay` does exactly this.
 
 A receipt is a resolution record. It shows that, at one finalized Concordium block, the key that signed an x402 authorization was or was not bound to an active registered agent with a matching owner. It does not show that any payment settled. The optional settlement addendum is unsigned, and `replay` can only confirm that the named EVM transaction used the same authorization nonce.
@@ -182,6 +255,9 @@ A receipt is a resolution record. It shows that, at one finalized Concordium blo
 - Only payments signed by an ordinary EVM key (EIP-3009 `transferWithAuthorization`) can be resolved. Permit2 payments and smart contract wallet signatures (ERC-1271, ERC-6492) are refused as unsupported.
 - A stolen key is accepted as the agent until its owner revokes the agent. Revocation shows up on the next read of a finalized block.
 - The default registry addresses are the testnet deployment.
+- A binding proof is permanent consent for the account it names (see `allegedly bind`), and its label and creation time are not signed. The agent should give a proof only to the owner of that account, and a checker must never decide anything from the label.
+- The registry cannot be queried by EVM address, only by public key, so `allegedly bind status` cannot answer for an address alone.
+- `allegedly bind sign` does not check the permissions of the key file. Keep it mode 600 in a private directory.
 - The public testnet node rate-limits bursts. The reader spaces its calls and backs off on HTTP 429, and it refuses when it cannot read the chain.
 - A replay shows that a receipt is consistent with the registries it names, not that those registries are the right ones. It reports `chain.registry` as a pass only for the registries the verifier trusts (the testnet deployment by default) and as a warning for any others.
 - The gate's abuse control raises the cost of flooding it, and does not remove it. Throttles are per client address (an IPv6 address counts as its /64) and per recovered payer key, and a flood from many addresses with many fresh keys is limited only by the cap on concurrent chain reads. Behind a reverse proxy, set `AA_TRUST_PROXY_HOPS`, or every caller shares one address. Refusals use at most three quarters of the receipt store, so a flood cannot stop accepted payments from being recorded, and the store never rotates, so an operator has to archive it.

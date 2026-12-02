@@ -12,6 +12,7 @@ import {
   hexToBytes,
   readAgentByExternalReference,
   readOwnerOfKey,
+  warmRegistryReads,
   DEFAULT_POLICY,
   type ChainReader,
   type Recorder,
@@ -90,6 +91,8 @@ const app = createSeller({
   corsOrigins: config.corsOrigins,
   trustProxyHops: config.trustProxyHops,
   log,
+  // reads both registries once at startup, so the first paid request is not a cold read
+  warmup: () => warmRegistryReads(reader, TESTNET_REGISTRY),
   remoteAddress: (c) => {
     try {
       return getConnInfo(c).remote.address;

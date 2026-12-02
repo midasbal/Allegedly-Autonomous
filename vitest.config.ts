@@ -9,6 +9,7 @@ export default defineConfig({
       '@allegedly-autonomous/core': src('./packages/core/src/index.ts'),
       '@allegedly-autonomous/gate': src('./packages/gate/src/index.ts'),
       '@allegedly-autonomous/binding': src('./packages/binding/src/index.ts'),
+      '@allegedly-autonomous/cli': src('./packages/cli/src/index.ts'),
     },
   },
   test: {

@@ -56,7 +56,11 @@ describe('the facilitator is down', () => {
     expect(paying.headers.get(RECEIPT_HEADER)).toBeNull();
 
     expect((await app.request('/health')).status).toBe(200);
-    expect(await (await app.request('/health')).json()).toEqual({ ok: true, facilitatorReady: false });
+    expect(await (await app.request('/health')).json()).toEqual({
+      ok: true,
+      facilitatorReady: false,
+      warmup: 'skipped',
+    });
     expect((await app.request('/receipts')).status).toBe(200);
 
     await new Promise((resolve) => setTimeout(resolve, 200)); // the failed attempts are logged as they end
@@ -90,7 +94,11 @@ describe('the facilitator is late', () => {
     const challenge = await app.request('/api/ping');
     expect(challenge.status).toBe(402);
     expect(challenge.headers.get('payment-required')).not.toBeNull();
-    expect(await (await app.request('/health')).json()).toEqual({ ok: true, facilitatorReady: true });
+    expect(await (await app.request('/health')).json()).toEqual({
+      ok: true,
+      facilitatorReady: true,
+      warmup: 'skipped',
+    });
     expect(facilitator.unexpected).toEqual([]);
   });
 

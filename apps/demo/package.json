@@ -26,5 +26,8 @@
     "@x402/hono": "2.32.0",
     "hono": "4.13.18",
     "viem": "2.58.8"
+  },
+  "devDependencies": {
+    "@allegedly-autonomous/cli": "workspace:*"
   }
 }

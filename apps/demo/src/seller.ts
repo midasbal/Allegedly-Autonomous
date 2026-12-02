@@ -40,6 +40,12 @@ export interface SellerOptions {
   facilitatorBackoff?: BackoffOptions;
   /** Stops the background retrying when aborted. */
   stopSignal?: AbortSignal;
+  /**
+   * Reads what the first paid request will read, so that request is not a cold read. The seller starts it at once and
+   * reports ready only after it has finished, failed or run for warmupTimeoutMs (default 20 s).
+   */
+  warmup?: () => Promise<unknown>;
+  warmupTimeoutMs?: number;
   /** The paid routes and their prices. Default: PAID_ROUTES. */
   paidRoutes?: Record<string, { price: string; description: string }>;
   /** Milliseconds since the epoch. Injected for tests. */
@@ -244,8 +250,43 @@ export function createSeller(options: SellerOptions): Hono {
   // The seller does not depend on the facilitator starting first. Its supported list is read in the background, with
   // a bounded backoff, and until that has worked every paid route answers 503 with a clear code.
   const httpServer = new x402HTTPResourceServer(server, routes);
+
+  // The chain reader is warmed at the same time, and the seller is not ready until that has finished (or has failed or
+  // timed out, which is logged and does not block: a cold first read is slow, never wrong, and the gate fails closed
+  // on its own reads). This way the first paid request does not pay for the schema fetches and the first reads.
+  let warmState: 'skipped' | 'running' | 'done' | 'failed' =
+    options.warmup === undefined ? 'skipped' : 'running';
+  const warmed: Promise<void> =
+    options.warmup === undefined
+      ? Promise.resolve()
+      : (async () => {
+          const started = performance.now();
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          try {
+            await Promise.race([
+              options.warmup!(),
+              new Promise<never>((_, reject) => {
+                timer = setTimeout(() => reject(new Error('timeout')), options.warmupTimeoutMs ?? 20_000);
+              }),
+            ]);
+            warmState = 'done';
+            log('info', 'warmup', { ms: Math.round(performance.now() - started) });
+          } catch (error) {
+            warmState = 'failed';
+            log('warn', 'warmup', {
+              failed: true,
+              reason: error instanceof Error && error.message === 'timeout' ? 'timeout' : 'chain_read',
+              ms: Math.round(performance.now() - started),
+            });
+          } finally {
+            if (timer !== undefined) clearTimeout(timer);
+          }
+        })();
+
   const readiness = trackReadiness({
-    initialize: () => httpServer.initialize(),
+    initialize: async () => {
+      await Promise.all([httpServer.initialize(), warmed]);
+    },
     log,
     ...(options.facilitatorBackoff !== undefined ? { backoff: options.facilitatorBackoff } : {}),
     ...(options.stopSignal !== undefined ? { signal: options.stopSignal } : {}),
@@ -264,7 +305,7 @@ export function createSeller(options: SellerOptions): Hono {
   );
 
   // free handlers
-  app.get('/health', (c) => c.json({ ok: true, facilitatorReady: readiness.isReady() }));
+  app.get('/health', (c) => c.json({ ok: true, facilitatorReady: readiness.isReady(), warmup: warmState }));
 
   const readGuard = (c: Context): Response | null => {
     const taken = reads.take(clientOf(c));
