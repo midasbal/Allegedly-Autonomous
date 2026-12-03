@@ -1,6 +1,18 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { x402Client, wrapFetchWithPayment, decodePaymentResponseHeader } from '@x402/fetch';
 import { registerExactEvmScheme } from '@x402/evm/exact/client';
+import {
+  ACCOUNTABILITY_EXTENSION_KEY,
+  bytesToHex,
+  compressPublicKey,
+  hexToBytes,
+  parseAdvert,
+  preflight,
+  readerFromEnv,
+  type ChainReader,
+  type TrustedModules,
+  type VerdictV2,
+} from '@allegedly-autonomous/core';
 import { RECEIPT_HEADER } from '@allegedly-autonomous/gate';
 import { NETWORK } from './config.js';
 import { readKeyFile } from './key-file.js';
@@ -13,6 +25,44 @@ export interface AgentOptions {
   /** The most the agent will pay for one call, in atomic token units. Default 10000 (0.01 USDC). */
   maxAmount?: bigint;
   fetch?: typeof globalThis.fetch;
+  /**
+   * The preflight policy. "auto" (the default): when the seller advertises its accountability requirements (the x402
+   * extension "allegedly-autonomous"), resolve this agent's own key against them at a finalized block BEFORE signing, and
+   * refuse to sign if the seller's gate would refuse. "skip": never preflight, whatever the seller advertises.
+   */
+  preflight?: 'auto' | 'skip';
+  /** The chain reader for the preflight. Default: the one the environment describes. */
+  reader?: ChainReader;
+  /** The modules this agent trusts to run the registries, for the preflight. Default: the configured set for the network. */
+  trustedModules?: TrustedModules;
+}
+
+/** What the preflight did. A preflight never changes what is signed: it only decides whether anything is. */
+export interface PreflightReport {
+  mode: 'auto' | 'skip';
+  /** The seller declared the extension. */
+  advertised: boolean;
+  /** The agent resolved itself against the advertised policy. False when it could not (see `why`). */
+  ran: boolean;
+  /** What the seller's gate would decide on the chain state the preflight read. */
+  verdict?: VerdictV2;
+  block?: { height: string; hash: string };
+  /** The agent did not sign because the gate would refuse. */
+  refused: boolean;
+  /** Why it did not run, in plain words, when it did not. */
+  why?: string;
+}
+
+/** The reason a refused preflight gives, in the same words the seller's response uses. */
+export function describeRefusal(verdict: VerdictV2): string {
+  if (verdict.decision !== 'refuse') return 'accepted';
+  const detail =
+    'detail' in verdict ? (verdict.detail as { field?: string } | string | undefined) : undefined;
+  const field =
+    typeof detail === 'object' && detail !== null && typeof detail.field === 'string'
+      ? `:${detail.field}`
+      : '';
+  return `aa_not_accountable:${verdict.reason}${field}`;
 }
 
 export interface AgentOutcome {
@@ -25,6 +75,7 @@ export interface AgentOutcome {
   settlement: { transaction: string; network: string; payer: string | null } | null;
   /** The response body: parsed JSON if it was JSON, otherwise a short text. */
   body: unknown;
+  preflight: PreflightReport;
 }
 
 const MAX_RESPONSE_BYTES = 1_048_576;
@@ -80,8 +131,74 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
         ),
     ],
   });
+  // The preflight: an x402 client extension. x402 runs its hook only when the seller declared the key, and before it creates
+  // (and so before it signs) any payload. The hook can only abort: it never edits the requirements or the payload.
+  const mode = options.preflight ?? 'auto';
+  const report: PreflightReport = { mode, advertised: false, ran: false, refused: false };
+  if (mode === 'auto') {
+    let reader = options.reader;
+    const publicKey = bytesToHex(compressPublicKey(hexToBytes(account.publicKey)));
+    client.registerExtension({
+      key: ACCOUNTABILITY_EXTENSION_KEY,
+      hooks: {
+        onBeforePaymentCreation: async (declaration, context) => {
+          report.advertised = true;
+          const parsed = parseAdvert(declaration);
+          if (!parsed.ok) {
+            report.why = `the advertisement was not used: ${parsed.why}`;
+            return undefined;
+          }
+          const chosen = context.selectedRequirements;
+          try {
+            reader ??= readerFromEnv(process.env);
+            const result = await preflight({
+              reader,
+              advert: parsed.advert,
+              publicKey,
+              payment: {
+                network: chosen.network,
+                asset: chosen.asset,
+                payTo: chosen.payTo,
+                value: chosen.amount,
+              },
+              ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
+            });
+            if (!result.ran) {
+              report.why = result.why;
+              return undefined;
+            }
+            report.ran = true;
+            report.verdict = result.verdict;
+            report.block = result.block;
+            if (result.verdict.decision === 'refuse') {
+              report.refused = true;
+              return { abort: true as const, reason: describeRefusal(result.verdict) };
+            }
+          } catch {
+            // The preflight is a courtesy and the seller's gate is the enforcement: a chain that cannot be read now does not stop the payment
+            report.why = 'the preflight could not read the chain, so it did not run';
+          }
+          return undefined;
+        },
+      },
+    });
+  }
   const paying = wrapFetchWithPayment(options.fetch ?? globalThis.fetch, client);
-  const response = await paying(options.url, { method: 'GET', redirect: 'error' });
+  let response: Response;
+  try {
+    response = await paying(options.url, { method: 'GET', redirect: 'error' });
+  } catch (error) {
+    // Aborted by the preflight: nothing was signed and nothing was sent to the facilitator. Any other failure is thrown on.
+    if (!report.refused) throw error;
+    return {
+      status: 0,
+      ok: false,
+      receiptId: null,
+      settlement: null,
+      body: { error: 'preflight_refused', reason: describeRefusal(report.verdict!) },
+      preflight: report,
+    };
+  }
 
   const receipt = response.headers.get(RECEIPT_HEADER);
   const settled = response.headers.get('payment-response') ?? response.headers.get('x-payment-response');
@@ -115,5 +232,6 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
     receiptId: receipt !== null && RECEIPT_ID.test(receipt) ? receipt : null,
     settlement,
     body: await readBody(response),
+    preflight: report,
   };
 }

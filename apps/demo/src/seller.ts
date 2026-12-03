@@ -11,9 +11,12 @@ import {
 } from '@x402/core/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { paymentMiddlewareFromHTTPServer } from '@x402/hono';
+import type { AccountabilityAdvert } from '@allegedly-autonomous/core';
 import {
   KeyedTokenBuckets,
   RECEIPT_HEADER,
+  accountabilityDeclaration,
+  accountabilityExtension,
   isPublishable,
   runInScope,
   type AccountabilityGate,
@@ -48,6 +51,12 @@ export interface SellerOptions {
   warmupTimeoutMs?: number;
   /** The paid routes and their prices. Default: PAID_ROUTES. */
   paidRoutes?: Record<string, { price: string; description: string }>;
+  /**
+   * What the seller advertises about its gate, as the x402 v2 extension "allegedly-autonomous" in PaymentRequired. Absent
+   * means no extension: the seller works with every agent exactly as before. The extension only informs; it never changes
+   * a payee, an amount, a scheme or a network.
+   */
+  advertise?: AccountabilityAdvert;
   /** Milliseconds since the epoch. Injected for tests. */
   now?: () => number;
   /** Looks up the caller's address when the app is run behind a Node server. Absent in tests. */
@@ -245,12 +254,16 @@ export function createSeller(options: SellerOptions): Hono {
     }),
   ).register(NETWORK, new ExactEvmScheme());
   gate.attach(server);
+  if (options.advertise !== undefined) server.registerExtension(accountabilityExtension());
   const routes: RoutesConfig = {};
   for (const [route, spec] of Object.entries(options.paidRoutes ?? PAID_ROUTES)) {
     routes[route] = {
       accepts: { scheme: 'exact', price: spec.price, network: NETWORK, payTo: options.payTo },
       description: spec.description,
       mimeType: 'application/json',
+      ...(options.advertise !== undefined
+        ? { extensions: accountabilityDeclaration(options.advertise) }
+        : {}),
     };
   }
   // The seller does not depend on the facilitator starting first. Its supported list is read in the background, with

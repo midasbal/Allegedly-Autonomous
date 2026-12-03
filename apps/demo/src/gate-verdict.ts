@@ -4,7 +4,7 @@
 // pin book (when a path is given), so asking changes nothing the seller will later see: a key that is asked about does not
 // get pinned, and a continuation is still a continuation when the real payment arrives.
 import { randomBytes } from 'node:crypto';
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -36,6 +36,10 @@ export interface GateVerdictInput {
   /** The seller's pin book. It is copied and the copy is used, so the original is never written. */
   pinBookPath?: string;
   mandate?: MandatePolicy;
+  /** The namespaces the gate accepts, in order. Default: the gate's default for the payment network. */
+  acceptNamespaces?: string[];
+  /** Where to write the receipt the gate made, as JSON, so it can be kept and replayed. The temporary store is thrown away. */
+  receiptOut?: string;
   /** Unix seconds. Default: now. */
   nowUnix?: number;
 }
@@ -118,7 +122,11 @@ export async function gateVerdict(input: GateVerdictInput): Promise<GateVerdict>
       reader: input.reader ?? new GrpcWebChainReader(),
       recorder,
       store,
-      policy: { ...DEFAULT_POLICY, mandate: input.mandate ?? 'enforce' },
+      policy: {
+        ...DEFAULT_POLICY,
+        mandate: input.mandate ?? 'enforce',
+        ...(input.acceptNamespaces ? { acceptNamespaces: input.acceptNamespaces } : {}),
+      },
       tofu: { book, pin: 'owner' },
       now: () => nowUnix * 1000,
     });
@@ -128,6 +136,8 @@ export async function gateVerdict(input: GateVerdictInput): Promise<GateVerdict>
     );
     const receipt = (await store.list({ limit: 10 })).find((i) => i.receipt.id === scope.receiptId)
       ?.receipt as ReceiptV2 | undefined;
+    if (input.receiptOut !== undefined && receipt !== undefined)
+      writeFileSync(input.receiptOut, `${JSON.stringify(receipt, null, 2)}\n`);
     const accepted = out === undefined;
     return {
       signer,

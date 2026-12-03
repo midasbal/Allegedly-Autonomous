@@ -1,0 +1,314 @@
+import { ChainReadError } from './chain/pacer.js';
+import type { BlockInfo, ChainReader } from './chain/reader.js';
+import { decideV2, type NamespaceView } from './decide-v2.js';
+import { MANDATE_KEY, applyMandate, type MandatePayment } from './mandate.js';
+import { isNamespace } from './namespaces.js';
+import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
+import { effectivePolicy } from './resolver-v2.js';
+import {
+  TESTNET_REGISTRY,
+  readAgentByExternalReferenceExt,
+  readMetadata,
+  readOwnerOfKey,
+} from './registry.js';
+import type { ContractId, Policy, RegistryAddresses } from './types.js';
+import type { DecodedV2, VerdictV2 } from './types-v2.js';
+
+// Accountability requirements as an x402 v2 extension. A seller that runs the gate says, in its PaymentRequired, what it will
+// check about the key that pays: the Concordium network and registries, the namespaces it accepts, its mandate and module
+// policy. A paying agent reads that BEFORE it signs anything and resolves itself against it, so it learns it would be refused
+// without having signed an authorization. This file holds the advertisement, its strict parser, and the agent's preflight.
+//
+// The extension informs and never changes a payment: it carries no payTo, no amount, no scheme and no network of the payment.
+
+/** The key under which the seller declares the extension, in PaymentRequired.extensions. */
+export const ACCOUNTABILITY_EXTENSION_KEY = 'allegedly-autonomous';
+export const ACCOUNTABILITY_SPEC_VERSION = '1';
+
+/** What a seller advertises. Every field is STATIC: it is the seller's configuration, the same on every response. */
+export interface AccountabilityAdvert {
+  specVersion: typeof ACCOUNTABILITY_SPEC_VERSION;
+  concordium: {
+    /** CAIP-2 chain id: `ccd:` and the first 32 hex characters of the genesis hash. */
+    network: string;
+    genesisHash: string;
+    keyRegistry: ContractId;
+    agentRegistry: ContractId;
+  };
+  /** The namespaces the gate reads the key under, in its order. */
+  acceptNamespaces: string[];
+  mandate: 'off' | 'enforce' | 'require';
+  modules: 'refuse' | 'record';
+  /** Reserved for a later stage: the seller's own accountability, so a payer can check who it pays. Null now. */
+  payee: null;
+}
+
+/** The advertisement a seller with this gate policy makes, for a payment on `paymentNetwork` (an eip155 chain id). */
+export function buildAdvert(input: {
+  policy: Policy;
+  paymentNetwork: string;
+  genesisHash: string;
+  registry: RegistryAddresses;
+}): AccountabilityAdvert {
+  const effective = effectivePolicy(input.policy, input.paymentNetwork);
+  return {
+    specVersion: ACCOUNTABILITY_SPEC_VERSION,
+    concordium: {
+      network: `ccd:${input.genesisHash.slice(0, 32)}`,
+      genesisHash: input.genesisHash,
+      keyRegistry: { index: input.registry.keyRegistry.index, subindex: input.registry.keyRegistry.subindex },
+      agentRegistry: {
+        index: input.registry.agentRegistry.index,
+        subindex: input.registry.agentRegistry.subindex,
+      },
+    },
+    acceptNamespaces: [...effective.acceptNamespaces],
+    mandate: effective.mandate ?? 'off',
+    modules: effective.modules ?? 'refuse',
+    payee: null,
+  };
+}
+
+/** The JSON Schema for the advertisement, which an x402 extension carries beside its `info`. */
+export const ADVERT_SCHEMA = {
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  type: 'object',
+  additionalProperties: false,
+  required: ['specVersion', 'concordium', 'acceptNamespaces', 'mandate', 'modules', 'payee'],
+  properties: {
+    specVersion: { const: ACCOUNTABILITY_SPEC_VERSION },
+    concordium: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['network', 'genesisHash', 'keyRegistry', 'agentRegistry'],
+      properties: {
+        network: { type: 'string', pattern: '^ccd:[0-9a-f]{32}$' },
+        genesisHash: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+        keyRegistry: { $ref: '#/$defs/contract' },
+        agentRegistry: { $ref: '#/$defs/contract' },
+      },
+    },
+    acceptNamespaces: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string' } },
+    mandate: { enum: ['off', 'enforce', 'require'] },
+    modules: { enum: ['refuse', 'record'] },
+    payee: { type: 'null' },
+  },
+  $defs: {
+    contract: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['index', 'subindex'],
+      properties: {
+        index: { type: 'string', pattern: '^[0-9]{1,20}$' },
+        subindex: { type: 'string', pattern: '^[0-9]{1,20}$' },
+      },
+    },
+  },
+} as const;
+
+/** The value the seller puts at `extensions["allegedly-autonomous"]`: the x402 convention of an `info` and its `schema`. */
+export const advertAsExtension = (
+  advert: AccountabilityAdvert,
+): { info: AccountabilityAdvert; schema: typeof ADVERT_SCHEMA } => ({
+  info: advert,
+  schema: ADVERT_SCHEMA,
+});
+
+const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const UINT = /^[0-9]{1,20}$/;
+
+function contractOf(value: unknown): ContractId | null {
+  if (!isObject(value) || typeof value['index'] !== 'string' || typeof value['subindex'] !== 'string')
+    return null;
+  if (!UINT.test(value['index']) || !UINT.test(value['subindex'])) return null;
+  return { index: value['index'], subindex: value['subindex'] };
+}
+
+export type AdvertParse = { ok: true; advert: AccountabilityAdvert } | { ok: false; why: string };
+
+/**
+ * Reads what a seller advertised, as untrusted input. It accepts the extension value (`{info, schema}`) or the bare info.
+ * Only the known fields are read, each strictly, and an unknown field, a wrong type or a version it does not know is refused:
+ * an agent never acts on an advertisement it does not fully understand. It never throws.
+ */
+export function parseAdvert(value: unknown): AdvertParse {
+  const info = isObject(value) && Object.prototype.hasOwnProperty.call(value, 'info') ? value['info'] : value;
+  if (!isObject(info)) return { ok: false, why: 'the advertisement is not an object' };
+  const allowed = ['specVersion', 'concordium', 'acceptNamespaces', 'mandate', 'modules', 'payee'];
+  const unknown = Object.keys(info).find((k) => !allowed.includes(k));
+  if (unknown !== undefined)
+    return { ok: false, why: `the advertisement has an unknown field ${unknown.slice(0, 40)}` };
+  if (info['specVersion'] !== ACCOUNTABILITY_SPEC_VERSION)
+    return { ok: false, why: 'the advertisement has a version this agent does not know' };
+  const c = info['concordium'];
+  if (!isObject(c)) return { ok: false, why: 'the advertisement names no Concordium network' };
+  const keyRegistry = contractOf(c['keyRegistry']);
+  const agentRegistry = contractOf(c['agentRegistry']);
+  const genesis = c['genesisHash'];
+  if (keyRegistry === null || agentRegistry === null)
+    return { ok: false, why: 'the advertised registries are not valid contract addresses' };
+  if (typeof genesis !== 'string' || !/^[0-9a-f]{64}$/.test(genesis))
+    return { ok: false, why: 'the advertised genesis hash is not a hash' };
+  if (c['network'] !== `ccd:${genesis.slice(0, 32)}`)
+    return { ok: false, why: 'the advertised network does not match its genesis hash' };
+  const namespaces = info['acceptNamespaces'];
+  if (
+    !Array.isArray(namespaces) ||
+    namespaces.length < 1 ||
+    namespaces.length > 8 ||
+    !namespaces.every((n) => typeof n === 'string' && isNamespace(n))
+  )
+    return { ok: false, why: 'acceptNamespaces is not a list of 1 to 8 namespaces' };
+  if (new Set(namespaces).size !== namespaces.length)
+    return { ok: false, why: 'acceptNamespaces repeats a namespace' };
+  const mandate = info['mandate'];
+  const modules = info['modules'];
+  if (mandate !== 'off' && mandate !== 'enforce' && mandate !== 'require')
+    return { ok: false, why: 'mandate is not off, enforce or require' };
+  if (modules !== 'refuse' && modules !== 'record')
+    return { ok: false, why: 'modules is not refuse or record' };
+  if (info['payee'] !== null) return { ok: false, why: 'payee is reserved and must be null in this version' };
+  return {
+    ok: true,
+    advert: {
+      specVersion: ACCOUNTABILITY_SPEC_VERSION,
+      concordium: { network: c['network'] as string, genesisHash: genesis, keyRegistry, agentRegistry },
+      acceptNamespaces: namespaces as string[],
+      mandate,
+      modules,
+      payee: null,
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The agent's preflight
+
+export interface PreflightInput {
+  reader: ChainReader;
+  /** What the seller advertised, already parsed. */
+  advert: AccountabilityAdvert;
+  /** The agent's own signing key, compressed, as 66 lowercase hex characters. */
+  publicKey: string;
+  /** The payment the agent is about to sign: the selected requirements, and the authorization it would make. */
+  payment: MandatePayment;
+  /** The registries this agent trusts. Default: the testnet registries. */
+  registry?: RegistryAddresses;
+  /** The modules this agent trusts to run them. Default: the set configured for the network the reader reports. */
+  trustedModules?: TrustedModules;
+  /** A finalized block already fetched. Default: the reader's last finalized block. */
+  block?: BlockInfo;
+}
+
+export type PreflightResult =
+  | {
+      /** It resolved the agent against the advertised policy at a finalized block, and `verdict` is what the gate would decide. */
+      ran: true;
+      verdict: VerdictV2;
+      block: { height: string; hash: string };
+      selected: DecodedV2['selected'];
+      mandate: DecodedV2['mandate'] | null;
+    }
+  | {
+      /** It could not judge: the advertisement is for another network or other registries than this agent trusts. */
+      ran: false;
+      why: string;
+    };
+
+const ROLES: RegistryRole[] = ['keyRegistry', 'agentRegistry'];
+const sameContract = (a: ContractId, b: ContractId): boolean =>
+  a.index === b.index && a.subindex === b.subindex;
+
+/**
+ * Resolves the paying agent against the policy a seller advertised, at a finalized block, BEFORE anything is signed: is its key
+ * bound under an accepted namespace, is its agent Active under the same owner, are the registries' modules trusted (when the
+ * seller refuses untrusted ones), and does its owner's mandate allow this payment. It decides with the functions the gate uses
+ * (`decideV2` and `applyMandate`), so the same chain state gives the same verdict.
+ *
+ * It cannot know what only the seller knows: a pin the seller holds for this key (`pin_mismatch`), the seller's throttling, or
+ * a chain that changes between now and the payment. It says what the chain says now. If a read fails it throws, and the caller
+ * decides; the gate stays the enforcement either way.
+ */
+export async function preflight(input: PreflightInput): Promise<PreflightResult> {
+  const registry = input.registry ?? TESTNET_REGISTRY;
+  const genesisHash = await input.reader.genesisHash();
+  const adv = input.advert.concordium;
+  if (adv.genesisHash !== genesisHash)
+    return {
+      ran: false,
+      why: 'the seller advertises another Concordium network than the one this agent reads',
+    };
+  if (
+    !sameContract(adv.keyRegistry, registry.keyRegistry) ||
+    !sameContract(adv.agentRegistry, registry.agentRegistry)
+  )
+    return { ran: false, why: 'the seller advertises other registries than the ones this agent trusts' };
+
+  const block = input.block ?? (await input.reader.finalizedBlock());
+  if (!block.finalized)
+    throw new ChainReadError('block_unavailable', 'the reader returned a block that is not finalized');
+  const blockRef = { height: block.height, hash: block.hash };
+
+  const trusted = input.trustedModules ??
+    networkByGenesis(genesisHash)?.trustedModules ?? { keyRegistry: [], agentRegistry: [] };
+  const moduleRefs = await Promise.all(
+    ROLES.map((role) => input.reader.moduleRefAt(registry[role], block.hash)),
+  );
+  const untrusted = ROLES.flatMap((role, i) =>
+    isTrustedModule(trusted, role, moduleRefs[i] as string)
+      ? []
+      : [{ registry: role, moduleRef: moduleRefs[i] as string }],
+  );
+  if (untrusted.length > 0 && input.advert.modules !== 'record')
+    return {
+      ran: true,
+      verdict: { decision: 'refuse', reason: 'module_untrusted', detail: untrusted[0]! },
+      block: blockRef,
+      selected: null,
+      mandate: null,
+    };
+
+  const views: NamespaceView[] = await Promise.all(
+    input.advert.acceptNamespaces.map(async (namespace) => {
+      const [owner, agent] = await Promise.all([
+        readOwnerOfKey(input.reader, registry, input.publicKey, block.hash, namespace),
+        readAgentByExternalReferenceExt(input.reader, registry, input.publicKey, block.hash, namespace),
+      ]);
+      return { namespace, key: owner.record, agent: agent.record };
+    }),
+  );
+  const decision = decideV2({ views, policy: {} });
+  if (
+    decision.verdict.decision !== 'accept' ||
+    decision.decoded.selected === null ||
+    input.advert.mandate === 'off'
+  )
+    return {
+      ran: true,
+      verdict: decision.verdict,
+      block: blockRef,
+      selected: decision.decoded.selected,
+      mandate: null,
+    };
+
+  // the owner mandate, read for the selected agent at the same block and applied by the same function the gate uses
+  const selected = decision.decoded.selected;
+  const metadata = await readMetadata(input.reader, registry, selected.tokenId, MANDATE_KEY, block.hash);
+  const applied = applyMandate({
+    verdict: decision.verdict,
+    decoded: decision.decoded,
+    policy: input.advert.mandate,
+    valueHex: metadata.record.valueHex,
+    slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
+    agentOwner: selected.keyOwner,
+    payment: input.payment,
+  });
+  return {
+    ran: true,
+    verdict: applied.verdict,
+    block: blockRef,
+    selected,
+    mandate: applied.decoded.mandate ?? null,
+  };
+}

@@ -1,7 +1,7 @@
 // Operator functions for the Concordium side of the lifecycle: look up, bind, register and revoke. They need the
 // owner's wallet seed, so they are for operators and live tests, not for the seller process. Nothing here prints or
 // returns a key, a seed or a passcode.
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { credentials } from '@grpc/grpc-js';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import {
@@ -20,21 +20,28 @@ import {
 } from '@concordium/web-sdk';
 import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { privateKeyToAccount } from 'viem/accounts';
+import { createCardFetcher } from '@allegedly-autonomous/core/node';
 import {
+  CARD_LIMITS,
   GrpcWebChainReader,
   MANDATE_KEY,
   TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
+  badgeShort,
   buildMandate,
   bytesToHex,
   compressPublicKey,
   hexToBytes,
   namespaceForChain,
+  parseAgentCard,
   parseMandate,
+  parseTokenAddress,
+  sha256Hex,
   readAgentByExternalReference,
   readMetadata,
   readOwnerOfKey,
   type AgentRecord,
+  type CardFetcher,
   type ChainReader,
   type Hex,
   type KeyRecord,
@@ -249,7 +256,9 @@ export function createOps(config: OpsConfig) {
   }
 
   /** Registers an agent that carries the key bound under the default namespace as its external reference. */
-  function register(): Promise<TxResult> {
+  function register(options?: { dryRun?: false }): Promise<TxResult>;
+  function register(options: { dryRun: boolean }): Promise<TxResult | DryRunResult>;
+  function register(options: { dryRun?: boolean } = {}): Promise<TxResult | DryRunResult> {
     const { uncompressed } = keyed();
     return send(
       'CIS-8004',
@@ -259,14 +268,26 @@ export function createOps(config: OpsConfig) {
         publicKey: uncompressed,
         namespace: defaultNamespace,
       }),
+      options.dryRun === true,
     );
   }
 
   /** Revokes the active agent that stands behind the key. Returns the revoked token. */
   async function revoke(
+    reason?: string,
+    namespace?: string,
+    options?: { dryRun?: false },
+  ): Promise<TxResult & { revokedToken: string }>;
+  async function revoke(
+    reason: string | undefined,
+    namespace: string | undefined,
+    options: { dryRun: boolean },
+  ): Promise<(TxResult | DryRunResult) & { revokedToken: string }>;
+  async function revoke(
     reason = 'revoked by the operator',
     namespace: string = defaultNamespace,
-  ): Promise<TxResult & { revokedToken: string }> {
+    options: { dryRun?: boolean } = {},
+  ): Promise<(TxResult | DryRunResult) & { revokedToken: string }> {
     const current = await status(namespace);
     if (current.agent === null || current.agent.status !== 'Active')
       throw new Error('no active agent stands behind this key');
@@ -274,6 +295,7 @@ export function createOps(config: OpsConfig) {
       'CIS-8004',
       'revoke',
       revokeAgentParameter({ tokenId: current.agent.tokenId, reason }),
+      options.dryRun === true,
     );
     return { ...result, revokedToken: current.agent.tokenId };
   }
@@ -512,6 +534,60 @@ export function createOps(config: OpsConfig) {
   }
 
   /**
+   * Sets the agent's card: `agent_uri` and `metadata_hash`, in ONE transaction (CIS-8004.setAgentURI replaces both). The
+   * hash is the SHA-256 of the card file's bytes. Nothing is sent unless the bytes the URL serves right now hash to the same
+   * value (fetched with every limit of the card fetcher: https only, public addresses only, at most 2 redirects, 300 KB, 5
+   * seconds), because a hash that the served card does not match makes the badge fail from the first moment. It also refuses
+   * a card that is not a JSON object, or whose badge extension does not name this token. The node is asked first, always.
+   */
+  async function setCard(options: {
+    uri: string;
+    file: string;
+    tokenId?: string;
+    dryRun?: boolean;
+    fetchCard?: CardFetcher;
+  }): Promise<(TxResult | DryRunResult) & { token: string; uri: string; metadataHash: string }> {
+    if (new TextEncoder().encode(options.uri).length > 4096)
+      throw new Error('the agent_uri may not exceed 4096 bytes');
+    const info = statSync(options.file);
+    if (!info.isFile() || info.size > CARD_LIMITS.maxBytes)
+      throw new Error(`the card file must be a regular file of at most ${CARD_LIMITS.maxBytes} bytes`);
+    const fileBytes = new Uint8Array(readFileSync(options.file));
+    const metadataHash = sha256Hex(fileBytes);
+    const token = await mandateToken(options.tokenId);
+
+    const parsed = parseAgentCard(fileBytes);
+    if (!parsed.ok) throw new Error(`the card file is not usable: ${parsed.why}`);
+    const named = parsed.fields.badge?.tokenAddress;
+    const expected = badgeShort(registry, token);
+    const namedToken = named === undefined || named === null ? null : parseTokenAddress(named);
+    if (namedToken === null || !namedToken.ok || namedToken.short !== expected)
+      throw new Error(
+        `the card's badge extension does not name this token (${expected}): the badge would fail, so nothing was sent`,
+      );
+
+    const got = await (options.fetchCard ?? createCardFetcher())(options.uri);
+    if (!got.ok)
+      throw new Error(
+        `the card could not be fetched from ${options.uri} (${got.error}: ${got.detail}). Publish it first. Nothing was sent`,
+      );
+    const served = sha256Hex(got.bytes);
+    if (served !== metadataHash)
+      throw new Error(
+        `the bytes served at ${options.uri} hash to ${served}, not to the file's ${metadataHash}. Host the file exactly as it is, byte for byte. Nothing was sent`,
+      );
+
+    const hashBytes = (metadataHash.match(/../g) ?? []).map((h) => parseInt(h, 16));
+    const result = await send(
+      'CIS-8004',
+      'setAgentURI',
+      { token_id: token, agent_uri: { Some: [options.uri] }, metadata_hash: { Some: [hashBytes] } },
+      options.dryRun === true,
+    );
+    return { ...result, token, uri: options.uri, metadataHash };
+  }
+
+  /**
    * Rotates the agent from this key to a new one, owner continuity kept, in four steps, each one asked of the node as a
    * dry run first and then sent. It stops at the first dry run that is rejected and at the first transaction that fails. Between the steps the agent is resolvable under
    * one of the two keys:
@@ -611,6 +687,7 @@ export function createOps(config: OpsConfig) {
     mandateOf,
     setMandate,
     clearMandate,
+    setCard,
     rotate,
   };
 }

@@ -5,6 +5,9 @@ const USAGE = `agent <url> [--json]
 
 Calls a paid URL, pays from the key named by AA_PAYER_KEY_FILE if the seller asks, and prints the outcome and
 the receipt id. Base Sepolia only, and never more than 0.01 USDC per call.
+When the seller advertises its accountability requirements (the x402 extension "allegedly-autonomous"), the agent first
+resolves its own key against them at a finalized block and does not sign if the seller's gate would refuse it.
+AA_AGENT_PREFLIGHT=skip turns that off (default auto).
 Exit code 0 means the call succeeded, 1 means it did not, 2 means bad usage.`;
 
 let parsed;
@@ -29,11 +32,21 @@ if (!url || !keyFile) {
   process.exit(2);
 }
 
+const preflightSetting = process.env['AA_AGENT_PREFLIGHT'] ?? 'auto';
+if (preflightSetting !== 'auto' && preflightSetting !== 'skip') {
+  console.error('AA_AGENT_PREFLIGHT must be auto or skip');
+  process.exit(2);
+}
+
 try {
-  const outcome = await runAgent({ url, keyFile });
+  const outcome = await runAgent({ url, keyFile, preflight: preflightSetting });
   if (values.json) {
     console.log(JSON.stringify(outcome, null, 2));
   } else {
+    const p = outcome.preflight;
+    console.log(
+      `preflight   ${p.mode === 'skip' ? 'skipped by policy' : !p.advertised ? 'the seller advertises no requirements' : p.refused ? `REFUSED before signing: ${outcome.body && typeof outcome.body === 'object' ? JSON.stringify((outcome.body as { reason?: string }).reason) : ''}` : p.ran ? 'passed' : `did not run (${p.why ?? 'unknown'})`}`,
+    );
     console.log(`status      ${outcome.status}${outcome.ok ? ' (ok)' : ''}`);
     console.log(`receipt id  ${outcome.receiptId ?? '(none)'}`);
     if (outcome.settlement)

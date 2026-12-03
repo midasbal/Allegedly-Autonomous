@@ -1,5 +1,6 @@
 import type { Command } from '../command.js';
 import { bindCommand } from './bind.js';
+import { cardCommand } from './card.js';
 import { mandateCommand } from './mandate.js';
 import { modulesCommand } from './modules.js';
 import { replayCommand } from './replay.js';
@@ -12,4 +13,5 @@ export const COMMANDS: readonly Command[] = [
   bindCommand,
   modulesCommand,
   mandateCommand,
+  cardCommand,
 ];

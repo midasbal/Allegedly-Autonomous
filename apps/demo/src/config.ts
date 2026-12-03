@@ -21,6 +21,11 @@ export interface SellerConfig {
    * "off"; the demo seller enforces one when the owner has set one, and accepts an agent that has none.
    */
   mandate: 'off' | 'enforce' | 'require';
+  /**
+   * Whether the seller advertises its gate policy to paying agents, as the x402 v2 extension "allegedly-autonomous". On by
+   * default for the demo seller. Off, the seller works with every agent exactly as before.
+   */
+  advertise: boolean;
 }
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -134,6 +139,8 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
   const mandate = env['AA_MANDATE'] ?? 'enforce';
   if (mandate !== 'off' && mandate !== 'enforce' && mandate !== 'require')
     throw new Error('AA_MANDATE must be off, enforce or require');
+  const advertise = env['AA_ADVERTISE'] ?? 'on';
+  if (advertise !== 'on' && advertise !== 'off') throw new Error('AA_ADVERTISE must be on or off');
   return {
     host: env['AA_SELLER_HOST'] ?? '127.0.0.1',
     port,
@@ -150,5 +157,6 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
     trustProxyHops: hops,
     tofu,
     mandate,
+    advertise: advertise === 'on',
   };
 }

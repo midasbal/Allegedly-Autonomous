@@ -15,6 +15,9 @@ Item kinds:
          and what it does to an accepted payment under policy "enforce" or "require"
   {"kind": "pin", "matches": [...], "expectedOwner"?, "continuedFrom"?}
       -> {"reason", "pin"}: the decision with a pin, where a pin that names a previous signer is a continuation
+  {"kind": "binding", "account", "keyRegistry": {"index", "subindex"}, "genesisHash", "namespace", "publicKeyHex"}
+      -> {"bytesHex", "sha256"}: the CIS-8 canonical bytes a key signs to consent to a binding, for the legacy and the
+         eip155:<chain id> namespace forms, or {"error": true} where the specification refuses the request
 
 Usage: python3 -I spec/differential_check.py corpus.json
 """
@@ -23,6 +26,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -85,6 +89,41 @@ def pin_result(item):
     return {"reason": "accountable", "pin": "pass" if expected is not None else "none"}
 
 
+verify_binding = load("verify_binding_vectors")
+
+
+def binding_result(item):
+    """The CIS-8 canonical bytes of a binding request, built here from the spec, or an error where the spec refuses it.
+
+    The checks are the specification's rules restated: the genesis hash is 64 lowercase hex characters, the key is 65 bytes in
+    uncompressed form (a 04 prefix), the contract index and subindex are decimal numbers below 2^64, the namespace is eip155 or
+    eip155:<chain id>, and the account is a Concordium base58check address. Nothing is shared with the TypeScript.
+    """
+    try:
+        request = item["keyRegistry"]
+        if re.fullmatch(r"[0-9a-f]{64}", item["genesisHash"]) is None:
+            return {"error": True}
+        if re.fullmatch(r"04[0-9a-f]{128}", item["publicKeyHex"]) is None:
+            return {"error": True}
+        if not (verify_binding._is_u64(request["index"]) and verify_binding._is_u64(request["subindex"])):
+            return {"error": True}
+        if not verify_binding.namespace_ok(2, item["namespace"]):
+            return {"error": True}
+        raw = verify_binding.canonical(
+            {
+                "concordiumAccount": item["account"],
+                "keyRegistry": request,
+                "genesisHash": item["genesisHash"],
+                "namespace": item["namespace"],
+                "scheme": "ethereum-personal-sign",
+            },
+            bytes.fromhex(item["publicKeyHex"]),
+        )
+    except (ValueError, KeyError, OverflowError, TypeError, IndexError):
+        return {"error": True}
+    return {"bytesHex": raw.hex(), "sha256": hashlib.sha256(raw).hexdigest()}
+
+
 def main(path):
     with open(path, encoding="utf8") as fh:
         corpus = json.load(fh)
@@ -98,6 +137,8 @@ def main(path):
             results.append(mandate_result(item))
         elif item["kind"] == "pin":
             results.append(pin_result(item))
+        elif item["kind"] == "binding":
+            results.append(binding_result(item))
         else:
             raise ValueError(f"unknown item kind {item['kind']!r}")
     json.dump(results, sys.stdout)

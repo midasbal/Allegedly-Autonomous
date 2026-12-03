@@ -57,7 +57,9 @@ describe('receipt v2 spec vectors', () => {
       'accept-module-untrusted-flagged-by-record-policy',
       'accept-after-failover-from-closed-port',
       'accept-with-crosscheck-agreed',
-      // recorded from the live Stage 2 pass 1 run (owner mandate, key rotation), carried unchanged
+      // recorded from the live Stage 2 runs (pass 1: owner mandate, key rotation; pass 2: the card fields), carried unchanged
+      'card-recorded-after-owner-set-it',
+      'card-recorded-with-extension-and-preflight',
       'mandate-absent-accept-after-clear',
       'mandate-accept-within-limits',
       'mandate-refuse-above-max',

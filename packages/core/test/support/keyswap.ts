@@ -16,6 +16,17 @@ export const compressedOf = (account: PrivateKeyAccount): string =>
 
 const numbers = (compressedHex: string): number[] => [...hexToBytes(compressedHex)];
 
+/** The compressed key a recording was made for: the one its first ownerOfKey parameter names. */
+export function originalKeyOf(calls: RecordedCall[]): string {
+  const call = calls.find(
+    (c) => c.method === 'encodeParameter' && (c.args as { entrypoint?: string }).entrypoint === 'ownerOfKey',
+  );
+  const bytes = (call?.args as { json?: { external_key?: { public_key?: number[] } } } | undefined)?.json
+    ?.external_key?.public_key;
+  if (!Array.isArray(bytes)) throw new Error('this recording holds no ownerOfKey read to take a key from');
+  return bytesToHex(Uint8Array.from(bytes.map(Number)));
+}
+
 export function swapKey(calls: RecordedCall[], from: string, to: string): RecordedCall[] {
   let text = JSON.stringify(calls);
   const a = numbers(from);

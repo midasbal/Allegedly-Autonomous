@@ -2,6 +2,7 @@ import { readFile, stat, writeFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline/promises';
 import {
   readerFromEnv as coreReaderFromEnv,
+  type CardFetcher,
   type ChainReader,
   type ConfiguredNetworkName,
 } from '@allegedly-autonomous/core';
@@ -22,6 +23,8 @@ export interface CliContext {
   confirm?(prompt: string): Promise<boolean>;
   /** The current time. Absent means the system clock. */
   now?(): Date;
+  /** How a card is fetched. Absent means the Node fetcher with all of its limits. Only tests substitute it. */
+  fetchCard?: CardFetcher;
   /**
    * Builds the chain reader. Called only by commands that need to read the chain. The network picks the default
    * endpoints when the environment names none (default: testnet).

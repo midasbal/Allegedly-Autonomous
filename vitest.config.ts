@@ -11,6 +11,8 @@ const gateSuites = ['packages/gate/test/gate.test.ts', 'packages/gate/test/harde
 export default defineConfig({
   resolve: {
     alias: {
+      // the Node-only entry point, before the package name that is its prefix
+      '@allegedly-autonomous/core/node': src('./packages/core/src/node.ts'),
       '@allegedly-autonomous/core': src('./packages/core/src/index.ts'),
       '@allegedly-autonomous/gate': src('./packages/gate/src/index.ts'),
       '@allegedly-autonomous/binding': src('./packages/binding/src/index.ts'),

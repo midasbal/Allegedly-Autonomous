@@ -5,7 +5,9 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { hashMessage, recoverPublicKey } from 'viem';
 import {
   DEFAULT_POLICY,
+  NETWORK_CONFIGS,
   TESTNET_REGISTRY,
+  buildAdvert,
   bytesToHex,
   compressPublicKey,
   decideV2,
@@ -68,11 +70,22 @@ const moduleConfig = await moduleSettings(process.env);
 const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
 const pins = config.tofu === 'off' ? undefined : await FilePinBook.open(join(config.dataDir, 'pins.json'));
 
+// One policy object, used by the gate and by the advertisement, so what the seller says is what the gate does
+const gatePolicy = { ...DEFAULT_POLICY, modules: moduleConfig.modules, mandate: config.mandate };
+const advertise = config.advertise
+  ? buildAdvert({
+      policy: gatePolicy,
+      paymentNetwork: NETWORK,
+      genesisHash: NETWORK_CONFIGS.testnet.genesisHash,
+      registry: TESTNET_REGISTRY,
+    })
+  : undefined;
+
 const gate = new AccountabilityGate({
   reader,
   recorder,
   store,
-  policy: { ...DEFAULT_POLICY, modules: moduleConfig.modules, mandate: config.mandate },
+  policy: gatePolicy,
   ...(moduleConfig.trustedModules ? { trustedModules: moduleConfig.trustedModules } : {}),
   ...(pins
     ? {
@@ -86,6 +99,7 @@ const gate = new AccountabilityGate({
 });
 
 const app = createSeller({
+  ...(advertise ? { advertise } : {}),
   gate,
   store,
   payTo: config.payTo,
@@ -117,6 +131,7 @@ const server = serve(
       payTo: config.payTo,
       tofu: config.tofu,
       mandate: config.mandate,
+      advertise: advertise !== undefined,
       facilitator: config.facilitator,
       facilitatorUrl: config.facilitatorUrl,
       nodes: reader.endpoints.map((n) => `${n.transport}://${n.endpoint}`).join(','),

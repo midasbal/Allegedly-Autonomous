@@ -162,5 +162,43 @@ export {
   type SettlementChecker,
 } from './settlement.js';
 
+export {
+  BADGE_EXTENSION_URI,
+  CARD_LIMITS,
+  CARD_NOTICE,
+  badgeCaip19,
+  badgeShort,
+  ccdChainId,
+  checkAgentCard,
+  contractCaip10,
+  decideBadge,
+  parseAgentCard,
+  parseTokenAddress,
+  type BadgeResult,
+  type CardBadge,
+  type CardEvidence,
+  type CardFetchError,
+  type CardFetcher,
+  type CardFields,
+  type CardParse,
+  type CardRegistration,
+  type CardService,
+  type FetchedCard,
+} from './card.js';
+
+export {
+  ACCOUNTABILITY_EXTENSION_KEY,
+  ACCOUNTABILITY_SPEC_VERSION,
+  ADVERT_SCHEMA,
+  advertAsExtension,
+  buildAdvert,
+  parseAdvert,
+  preflight,
+  type AccountabilityAdvert,
+  type AdvertParse,
+  type PreflightInput,
+  type PreflightResult,
+} from './accountability.js';
+
 export type * from './types.js';
 export type * from './types-v2.js';

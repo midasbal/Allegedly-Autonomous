@@ -30,6 +30,10 @@
 //   ops mandate clear [--expired] [--token <hex>] [--dry-run]
 //                  the agent registry has no entrypoint that removes a metadata entry, so this writes an EMPTY value, which
 //                  the gate reads as no mandate. With --expired it writes an explicitly expired mandate instead.
+//   ops card set --uri <https url> --file <card.json> [--token <hex>] [--dry-run]
+//                  set the agent's card: agent_uri and metadata_hash in ONE transaction. The hash is the SHA-256 of the
+//                  file. Nothing is sent unless the bytes the URL serves right now hash to the same value, and the card's
+//                  badge extension names this token. The node is asked first, always.
 //   ops rotate --new-key-file <path> [--amount <atomic units>]
 //                  rotate the agent from the key in AA_OPS_KEY_FILE to the new key, owner continuity kept: the new key signs
 //                  a binding proof, the owner submits it, the agent is repointed at the new key, the old key's binding is
@@ -70,6 +74,8 @@ const { positionals, values } = parseArgs({
     expired: { type: 'boolean' },
     'new-key-file': { type: 'string' },
     amount: { type: 'string' },
+    uri: { type: 'string' },
+    file: { type: 'string' },
   },
 });
 const command = positionals[0];
@@ -174,6 +180,22 @@ else if (command === 'submit-proof') {
       ),
     );
   else throw new Error('usage: ops mandate <show|set|clear> ...');
+} else if (command === 'card') {
+  if (positionals[1] !== 'set')
+    throw new Error('usage: ops card set --uri <https url> --file <card.json> [--token <hex>] [--dry-run]');
+  if (values.uri === undefined || values.file === undefined) throw new Error('give --uri and --file');
+  console.log(
+    JSON.stringify(
+      await ops.setCard({
+        uri: values.uri,
+        file: values.file,
+        ...(values.token ? { tokenId: values.token } : {}),
+        dryRun: values['dry-run'] === true,
+      }),
+      null,
+      2,
+    ),
+  );
 } else if (command === 'rotate') {
   const newKeyFile = values['new-key-file'];
   if (newKeyFile === undefined) throw new Error('usage: ops rotate --new-key-file <path>');
@@ -239,5 +261,5 @@ else if (command === 'submit-proof') {
   );
 } else
   throw new Error(
-    'usage: ops <status|bind|register|revoke|set-reference|revoke-key|submit-proof <proof.json>|mandate <show|set|clear>|rotate --new-key-file <path>> [--namespace <ns>] [--token <hex>] [--from <ns>] [--legacy-namespace]',
+    'usage: ops <status|bind|register|revoke|set-reference|revoke-key|submit-proof <proof.json>|mandate <show|set|clear>|card set|rotate --new-key-file <path>> [--namespace <ns>] [--token <hex>] [--from <ns>] [--legacy-namespace]',
   );

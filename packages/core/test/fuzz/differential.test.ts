@@ -5,7 +5,10 @@ import { join, resolve } from 'node:path';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '../../src/bytes.js';
-import { canonicalBytes, canonicalHash, canonicalJson } from '../../src/canonical-json.js';
+import { AccountAddress } from '@concordium/web-sdk';
+import { privateKeyToAccount } from 'viem/accounts';
+import { canonicalBindingMessage } from '../../../binding/src/message.js';
+import { canonicalBytes, canonicalHash, canonicalJson, sha256Hex } from '../../src/canonical-json.js';
 import { decideV2 } from '../../src/decide-v2.js';
 import { applyMandate, assessMandate, buildMandate } from '../../src/mandate.js';
 import { recorderMessage } from '../../src/receipt.js';
@@ -131,6 +134,120 @@ function buildCorpus(): Corpus {
       }),
     ],
   };
+}
+
+const BINDINGS = FUZZ_LONG ? 8000 : 600;
+const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'.split('');
+const lowerHex = fc.constantFrom(...'0123456789abcdef'.split(''));
+const hexOfLength = (n: number): fc.Arbitrary<string> =>
+  fc.array(lowerHex, { minLength: n, maxLength: n }).map((a) => a.join(''));
+const mostlyValid = <T>(valid: fc.Arbitrary<T>, invalid: fc.Arbitrary<T>): fc.Arbitrary<T> =>
+  fc.oneof({ weight: 8, arbitrary: valid }, { weight: 1, arbitrary: invalid });
+
+const validAccount = fc
+  .uint8Array({ minLength: 32, maxLength: 32 })
+  .map((b) => AccountAddress.fromBuffer(Uint8Array.from(b).buffer).address);
+const account = mostlyValid(
+  validAccount,
+  fc.oneof(
+    // a real address with one character changed: its checksum no longer holds
+    fc.tuple(validAccount, fc.nat(), fc.constantFrom(...BASE58)).map(([a, at, ch]) => {
+      const i = at % a.length;
+      return a[i] === ch ? a : `${a.slice(0, i)}${ch}${a.slice(i + 1)}`;
+    }),
+    fc.array(fc.constantFrom(...BASE58), { minLength: 40, maxLength: 60 }).map((a) => a.join('')),
+    fc.constantFrom('', 'x', '0OIl'),
+  ),
+);
+const u64Text = mostlyValid(
+  fc.oneof(
+    fc.bigInt({ min: 0n, max: (1n << 64n) - 1n }).map(String),
+    fc.constantFrom('0', '1', '12801', '12802', '18446744073709551615'),
+  ),
+  fc.constantFrom(
+    '18446744073709551616',
+    '99999999999999999999999',
+    '-1',
+    '01',
+    '',
+    '1.5',
+    'abc',
+    ' 1',
+    '0x10',
+  ),
+);
+const genesis = mostlyValid(
+  hexOfLength(64),
+  fc.oneof(
+    hexOfLength(64).map((h) =>
+      h
+        .toUpperCase()
+        .replace(/^([0-9A-F])/, 'A$1')
+        .slice(0, 64),
+    ),
+    hexOfLength(63),
+    hexOfLength(65),
+    fc.constant(''),
+  ),
+);
+const namespaceText = mostlyValid(
+  fc.oneof(
+    fc.constant('eip155'),
+    fc.bigInt({ min: 0n, max: 10n ** 20n - 1n }).map((n) => `eip155:${n}`),
+    fc.constantFrom('eip155:1', 'eip155:84532', 'eip155:8453', 'eip155:0'),
+  ),
+  fc.constantFrom(
+    'eip155:',
+    'eip155:01',
+    'eip155:-1',
+    'EIP155',
+    'eip155:1:2',
+    'solana:1',
+    '',
+    'eip155:100000000000000000000',
+    ' eip155',
+    'eip155 ',
+  ),
+);
+const publicKeyHex = mostlyValid(
+  fc
+    .uint8Array({ minLength: 32, maxLength: 32 })
+    .filter((k) => k.some((b) => b !== 0))
+    .map((k) => privateKeyToAccount(`0x${Buffer.from(k).toString('hex')}`).publicKey.slice(2)),
+  fc.oneof(
+    hexOfLength(128),
+    hexOfLength(66).map((h) => `02${h.slice(2)}`),
+    hexOfLength(130).map((h) => `05${h.slice(2)}`),
+  ),
+);
+const bindingCase = fc.record({
+  account,
+  keyRegistry: fc.record({ index: u64Text, subindex: u64Text }),
+  genesisHash: genesis,
+  namespace: namespaceText,
+  publicKeyHex,
+});
+
+/** What the TypeScript gives for a binding request: the canonical bytes and their SHA-256, or an error. */
+function tsBinding(item: {
+  account: string;
+  keyRegistry: { index: string; subindex: string };
+  genesisHash: string;
+  namespace: string;
+  publicKeyHex: string;
+}): Record<string, unknown> {
+  try {
+    const bytes = canonicalBindingMessage({
+      account: item.account,
+      keyRegistry: item.keyRegistry,
+      genesisHash: item.genesisHash,
+      namespace: item.namespace,
+      publicKey: Uint8Array.from(item.publicKeyHex.match(/../g) ?? [], (p) => parseInt(p, 16)),
+    });
+    return { bytesHex: bytesToHex(bytes), sha256: sha256Hex(bytes) };
+  } catch {
+    return { error: true };
+  }
 }
 
 const MANDATES = FUZZ_LONG ? 8000 : 500;
@@ -376,6 +493,53 @@ describe('TypeScript against the independent Python implementation', () => {
     for (const [name, count] of Object.entries(seen)) expect(count, name).toBeGreaterThan(5);
     console.log(
       `[fuzz] differential: seed ${FUZZ_SEED}, ${items.length} items (${MANDATES} mandates: ${JSON.stringify(seen)}; ${PINS} pin decisions): TypeScript and Python agree`,
+    );
+  });
+
+  it(`agree on the CIS-8 canonical binding bytes of ${BINDINGS} generated requests, in both namespace forms, byte for byte`, () => {
+    const requests = fc.sample(bindingCase, { numRuns: BINDINGS, seed: FUZZ_SEED + 4 });
+    const dir = mkdtempSync(join(tmpdir(), 'allegedly-differential-'));
+    const file = join(dir, 'corpus.json');
+    writeFileSync(file, JSON.stringify(requests.map((r) => ({ kind: 'binding', ...r }))));
+    let out: string;
+    try {
+      out = execFileSync('python3', ['-I', resolve(SPEC_DIR, 'differential_check.py'), file], {
+        encoding: 'utf8',
+        maxBuffer: 1 << 28,
+        timeout: 60_000,
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const python = JSON.parse(out) as Record<string, unknown>[];
+    expect(python).toHaveLength(requests.length);
+
+    const disagreements: { item: unknown; typescript: unknown; python: unknown }[] = [];
+    let built = 0;
+    let refused = 0;
+    let legacy = 0;
+    let chained = 0;
+    requests.forEach((item, i) => {
+      const ts = tsBinding(item);
+      if (ts['error'] === true) refused++;
+      else {
+        built++;
+        if (item.namespace === 'eip155') legacy++;
+        else chained++;
+      }
+      if (canonicalJson(ts) !== canonicalJson(python[i]!))
+        disagreements.push({ item, typescript: ts, python: python[i] });
+    });
+    if (disagreements.length > 0)
+      throw new Error(
+        `${disagreements.length} of ${requests.length} requests disagree. First:\n${JSON.stringify(disagreements[0], null, 2)}`,
+      );
+    // the corpus built bytes in both namespace forms and met refusals, or it agreed by never meeting the hard cases
+    expect(legacy).toBeGreaterThan(20);
+    expect(chained).toBeGreaterThan(100);
+    expect(refused).toBeGreaterThan(40);
+    console.log(
+      `[fuzz] differential: seed ${FUZZ_SEED}, ${requests.length} binding requests (${built} built: ${legacy} legacy, ${chained} eip155:<chain id>; ${refused} refused by both): TypeScript and Python agree byte for byte`,
     );
   });
 

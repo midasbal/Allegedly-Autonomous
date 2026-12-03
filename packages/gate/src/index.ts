@@ -15,6 +15,11 @@ export {
   type SettleResultHookContext,
   type TofuOptions,
 } from './gate.js';
+export {
+  accountabilityDeclaration,
+  accountabilityExtension,
+  type AccountabilityServerExtension,
+} from './extension.js';
 export { ConcurrencyLimiter, KeyedTokenBuckets, type BucketOptions, type Take } from './limits.js';
 export { FilePinBook, type PinBook, type PinRecord } from './pins.js';
 export { loadRecorder } from './recorder.js';
