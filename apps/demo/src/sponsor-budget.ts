@@ -5,6 +5,9 @@
  * one run of the service: a total fee budget and a count of settlements, with a worst-case amount reserved before each
  * settlement is submitted, so that settlements in flight can never carry the spend past the budget.
  *
+ * The worst case is not a guess made here: the caller derives it from the cap the gate puts on a transaction's energy and the
+ * price of energy on chain (`worstCaseFeeMicroCcd` in the core package) and passes it to `reserve`.
+ *
  * It is in memory on purpose: the budget is "for the run". A restart is a new run, with a new budget the operator chose.
  */
 export interface SponsorBudgetOptions {
@@ -12,7 +15,10 @@ export interface SponsorBudgetOptions {
   maxTotalMicroCcd: bigint;
   /** The most settlements in this run. */
   maxSettlements: number;
-  /** What one settlement is assumed to cost until its real cost is known, in microCCD. A worst case, not an average. */
+  /**
+   * The worst case of one settlement to reserve when the caller names none, in microCCD. The facilitator service always names
+   * one (derived from the energy cap and the fee rate), so this is only the reference the snapshot's `exhausted` is judged by.
+   */
   reservePerSettlementMicroCcd: bigint;
 }
 
@@ -44,18 +50,19 @@ export class SponsorBudget {
       throw new Error('the sponsor budget needs a non-negative settlement count');
   }
 
-  /** Whether one more settlement could be reserved right now. */
-  available(): boolean {
+  /** Whether one more settlement with this worst case could be reserved right now. */
+  available(worstCaseMicroCcd: bigint = this.options.reservePerSettlementMicroCcd): boolean {
     return (
+      worstCaseMicroCcd > 0n &&
       this.count < this.options.maxSettlements &&
-      this.spent + this.reserved + this.options.reservePerSettlementMicroCcd <= this.options.maxTotalMicroCcd
+      this.spent + this.reserved + worstCaseMicroCcd <= this.options.maxTotalMicroCcd
     );
   }
 
   /** Reserves the worst case of one settlement, or null when the budget does not allow another. */
-  reserve(): Reservation | null {
-    if (!this.available()) return null;
-    const amount = this.options.reservePerSettlementMicroCcd;
+  reserve(worstCaseMicroCcd: bigint = this.options.reservePerSettlementMicroCcd): Reservation | null {
+    if (!this.available(worstCaseMicroCcd)) return null;
+    const amount = worstCaseMicroCcd;
     this.reserved += amount;
     this.count += 1;
     let done = false;

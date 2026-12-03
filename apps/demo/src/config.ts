@@ -36,7 +36,7 @@ export interface FacilitatorCcdConfig {
   payToAllow: string[];
   /** The most one native payment may carry, in the atomic units of its asset. */
   maxAmount: bigint;
-  budget: { maxTotalMicroCcd: bigint; maxSettlements: number; reservePerSettlementMicroCcd: bigint };
+  budget: { maxTotalMicroCcd?: bigint; maxSettlements: number };
 }
 
 export interface SellerConfig {
@@ -188,11 +188,13 @@ function readFacilitatorCcd(env: Record<string, string | undefined>): Facilitato
     payToAllow: allow,
     maxAmount: bigint('AA_CCD_MAX_AMOUNT', '100000'),
     budget: {
-      // Measured on testnet: one sponsored transfer cost 635 energy, 5,689,316 microCCD (5.69 CCD), all of it the sponsor's.
-      // The defaults are a run of three settlements with a worst case of 9 CCD each.
-      maxTotalMicroCcd: bigint('AA_CCD_SPONSOR_MAX_FEE_MICROCCD', '30000000'),
+      // The worst case reserved for one settlement is NOT set here: it is derived from the energy cap the gate enforces and the
+      // price of energy on chain (measured on testnet: one sponsored transfer cost 635 energy, 5,689,316 microCCD, all of it the
+      // sponsor's). The total defaults to the settlement count times that worst case, and can be set lower or higher.
+      ...(env['AA_CCD_SPONSOR_MAX_FEE_MICROCCD']
+        ? { maxTotalMicroCcd: bigint('AA_CCD_SPONSOR_MAX_FEE_MICROCCD', '1') }
+        : {}),
       maxSettlements: settlements,
-      reservePerSettlementMicroCcd: bigint('AA_CCD_SPONSOR_RESERVE_MICROCCD', '9000000'),
     },
   };
 }

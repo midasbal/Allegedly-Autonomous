@@ -138,11 +138,25 @@ describe('an accepted native payment', () => {
       matched: 'ccd-account',
     });
     expect(r.body.policy.acceptNamespaces).toEqual(['ccd-account']);
+    // nothing in the receipt looks read from the key registry when it was not: the match is an agent-wallet binding with null
+    // key fields, and the selection names the owner of the AGENT (agentOf), not a key owner
+    expect(r.body.decoded?.matches).toEqual([
+      {
+        namespace: 'ccd-account',
+        via: 'agent-wallet',
+        keyOwner: null,
+        keyStatus: null,
+        agentOwner: owner.address,
+        agentStatus: 'Active',
+        tokenId: TOKEN,
+      },
+    ]);
     expect(r.body.decoded?.selected).toEqual({
       namespace: 'ccd-account',
-      keyOwner: owner.address,
+      owner: owner.address,
       tokenId: TOKEN,
     });
+    expect(JSON.stringify(r.body.decoded)).not.toContain('keyOwner":"');
     expect(r.body.decoded?.agentWallet).toBe(sender.address);
     expect(r.body.decoded?.agentWalletIsOwner).toBe(false);
     // the keys were read once, at the pinned block, and the response is recorded as a hash, not as keys
@@ -177,6 +191,19 @@ describe('an accepted native payment', () => {
       payloadKind: 'ccd-exact-sponsored-v1',
       transaction: { kind: 'plt', asset: 'EUDemo', amount: '2500000', decimals: '6' },
     });
+    await sealedAndReplayed(r);
+  });
+
+  it('records the token decimals it read at the pinned block, by response hash, and replays them', async () => {
+    const r = await run({ req: { asset: 'EUDemo', amount: '2500000' }, tx: { tokenId: 'EUDemo' } });
+    expect(r.body.nodeReads?.map((n) => n.id)).toEqual(['accountKeys', 'tokenInfo']);
+    expect(r.body.nodeReads?.[1]).toMatchObject({
+      id: 'tokenInfo',
+      tokenId: 'EUDemo',
+      blockHash: WORLD_BLOCK.hash,
+    });
+    // a CCD transfer reads no token
+    expect((await run()).reader.calls).not.toContain('tokenInfo');
     await sealedAndReplayed(r);
   });
 
@@ -219,6 +246,11 @@ describe('refused before any chain read', () => {
       'sponsor_not_fee_payer',
     ],
     ['a sender that sponsors itself', { tx: { sponsor: sender.address } }, 'sender_is_sponsor'],
+    [
+      'a signed execution energy above the cap',
+      { tamper: (t: any) => void (t.header.executionEnergyAmount = 601) },
+      'energy_too_high',
+    ],
     ['an expiry in the past', { tx: { expiry: NOW } }, 'expired'],
     ['an expiry too far out', { tx: { expiry: NOW + 61 } }, 'expiry_too_far'],
   ] as [string, Setup, string][])('%s: %s', async (_name, setup, detail) => {
@@ -288,11 +320,29 @@ describe('the claimed agent and its wallet', () => {
     await sealedAndReplayed(r);
   });
 
-  it('a token that does not exist: key_not_bound, and the wallet is never read', async () => {
+  it('a token that does not exist: wallet_mismatch (no agent, so no registered wallet to be), and the wallet is never read', async () => {
     const r = await run({ token: '0000000000000000' });
-    expect(r.verdict).toEqual({ decision: 'refuse', reason: 'key_not_bound' });
+    expect(r.verdict).toEqual({ decision: 'refuse', reason: 'wallet_mismatch' });
     expect(r.reader.calls).toEqual(['accountKeys', 'invoke:agentOf']);
+    expect(r.body.decoded?.matches[0]).toMatchObject({
+      via: 'agent-wallet',
+      keyOwner: null,
+      agentStatus: null,
+    });
     await sealedAndReplayed(r);
+  });
+
+  it('an agent whose token is revoked refuses before the wallet is read, and its match is still a null-key binding', async () => {
+    const r = await run({
+      world: { agents: { [TOKEN]: { owner: owner.address, wallet: sender.address, status: 'Revoked' } } },
+    });
+    expect(r.body.decoded?.matches[0]).toMatchObject({
+      via: 'agent-wallet',
+      keyOwner: null,
+      keyStatus: null,
+      agentStatus: 'Revoked',
+    });
+    expect(r.reader.calls).not.toContain('invoke:getAgentWallet');
   });
 
   it('a revoked agent: key_bound_no_active_agent', async () => {
@@ -315,6 +365,49 @@ describe('the claimed agent and its wallet', () => {
     expect(r.verdict.decision).toBe('accept');
     expect(r.body.pin).toEqual({ result: 'pass' });
     await sealedAndReplayed(r);
+  });
+});
+
+describe('a token transfer is written in the decimals the token has at the pinned block', () => {
+  const token = { req: { asset: 'EUDemo', amount: '2500000' }, tx: { tokenId: 'EUDemo' } } as const;
+
+  it('refuses a transfer written with other decimals, as token_invalid, after the signature and the agent were accepted', async () => {
+    const r = await run({ ...token, tx: { tokenId: 'EUDemo', decimals: 2 } });
+    expect(r.verdict).toEqual({ decision: 'refuse', reason: 'token_invalid', detail: 'decimals_mismatch' });
+    // the payer is the verified account, and the agent was accepted: only the token is wrong
+    expect(r.body.payer).toEqual({ kind: 'ccd-account', address: sender.address, signature: 'verified' });
+    expect(r.body.decoded?.selected).not.toBeNull();
+    expect(r.body.nodeReads?.map((n) => n.id)).toEqual(['accountKeys', 'tokenInfo']);
+    await sealedAndReplayed(r);
+  });
+
+  it('refuses a transfer of a token the chain does not know at that block', async () => {
+    const r = await run({ ...token, world: { tokens: {} } });
+    expect(r.verdict).toEqual({ decision: 'refuse', reason: 'token_invalid', detail: 'unknown_token' });
+    await sealedAndReplayed(r);
+  });
+
+  it('refuses when the chain says the token has other decimals than the transfer was written with', async () => {
+    const r = await run({ ...token, world: { tokens: { EUDemo: 8 } } });
+    expect(r.verdict).toEqual({ decision: 'refuse', reason: 'token_invalid', detail: 'decimals_mismatch' });
+    await sealedAndReplayed(r);
+  });
+
+  it('reads the token only for an agent that was accepted: a wrong wallet costs no token read', async () => {
+    const r = await run({ ...token, from: stranger });
+    expect(r.verdict.reason).toBe('wallet_mismatch');
+    expect(r.reader.calls).not.toContain('tokenInfo');
+  });
+
+  it('a replay catches a token read that no longer reproduces, and a verdict edited past the decimals check', async () => {
+    const r = await run(token);
+    const receipt = await seal(r.body);
+    const changed = await replay(receipt, offline(world({ tokens: { EUDemo: 8 } })));
+    expect(failed(changed)).toContain('nodeRead.tokenInfo');
+    const wrong = await run({ ...token, tx: { tokenId: 'EUDemo', decimals: 2 } });
+    const forged = clone(wrong.body);
+    forged.verdict = { decision: 'accept', reason: 'accountable' };
+    expect((await replay(await seal(forged), offline(wrong.world))).ok).toBe(false);
   });
 });
 

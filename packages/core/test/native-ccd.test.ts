@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BASE_COST_ENERGY,
   CCD_PAYLOAD_KIND,
+  MAX_EXECUTION_ENERGY,
   evaluateCcdPayment,
   parseSignedTransaction,
   tokenClaimOf,
+  tokenInvalidOf,
   verifyCcdSenderSignature,
+  worstCaseFeeMicroCcd,
 } from '../src/native-ccd.js';
 import type { X402Requirements } from '../src/types.js';
 import { buildSponsoredTx, clone, throwawayAccount, type TestAccount } from './support/ccd-tx.js';
@@ -206,6 +210,34 @@ describe('what the seller asked for', () => {
       ).toBe(detail);
   });
 
+  it('refuses a signed execution energy above the cap for its kind, and takes what the SDK signs and the cap itself', async () => {
+    // the SDK signs 300 for a CCD transfer and 400 for a token transfer (measured, scripts/energy-probe.ts)
+    const withEnergy = (tx: Record<string, any>, energy: number) => ({
+      ...tx,
+      header: { ...tx['header'], executionEnergyAmount: energy },
+    });
+    const evaluate = (tx: Record<string, any>, req: X402Requirements) =>
+      detailOf(evaluateCcdPayment(payload(tx, {}, req), req, options));
+    const ccdTx = (await ccd()).signedTransaction as Record<string, any>;
+    expect(ccdTx['header']['executionEnergyAmount']).toBe(300);
+    expect(evaluate(ccdTx, requirements())).toBeNull();
+    expect(evaluate(withEnergy(ccdTx, MAX_EXECUTION_ENERGY.ccd), requirements())).toBeNull();
+    expect(evaluate(withEnergy(ccdTx, MAX_EXECUTION_ENERGY.ccd + 1), requirements())).toBe('energy_too_high');
+    expect(evaluate(withEnergy(ccdTx, 1_000_000), requirements())).toBe('energy_too_high');
+    const pltReq = requirements({ asset: 'EUDemo', amount: '2500000' });
+    const pltTx = (await ccd({ tokenId: 'EUDemo', amount: 2_500_000n })).signedTransaction as Record<
+      string,
+      any
+    >;
+    expect(pltTx['header']['executionEnergyAmount']).toBe(400);
+    expect(evaluate(pltTx, pltReq)).toBeNull();
+    expect(evaluate(withEnergy(pltTx, MAX_EXECUTION_ENERGY.plt), pltReq)).toBeNull();
+    expect(evaluate(withEnergy(pltTx, MAX_EXECUTION_ENERGY.plt + 1), pltReq)).toBe('energy_too_high');
+    // the cap is for the kind: what a token transfer may carry, a CCD transfer may not
+    expect(MAX_EXECUTION_ENERGY.plt).toBeGreaterThan(MAX_EXECUTION_ENERGY.ccd);
+    expect(evaluate(withEnergy(ccdTx, MAX_EXECUTION_ENERGY.plt), requirements())).toBe('energy_too_high');
+  });
+
   it('judges the expiry by the clock it is given: past is expired, and further out than the timeout is too far', async () => {
     expect(
       detailOf(
@@ -336,5 +368,53 @@ describe("the sender's signature, against the keys the node reports", () => {
     const tx = parseSignedTransaction((await ccd()).signedTransaction)!;
     const twoOfTwo = { ...sender.keys, threshold: 2 } as TestAccount['keys'];
     expect(await verifyCcdSenderSignature(tx, twoOfTwo)).toBe(false);
+  });
+});
+
+describe('the decimals of a token transfer', () => {
+  it('agree only when the token is known at the block and has the decimals the amount was written in', async () => {
+    const six = parseSignedTransaction((await ccd({ tokenId: 'EUDemo' })).signedTransaction)!;
+    const two = parseSignedTransaction((await ccd({ tokenId: 'EUDemo', decimals: 2 })).signedTransaction)!;
+    expect(six.decimals).toBe('6');
+    expect(two.decimals).toBe('2');
+    expect(tokenInvalidOf(six, { tokenId: 'EUDemo', decimals: 6 })).toBeNull();
+    expect(tokenInvalidOf(two, { tokenId: 'EUDemo', decimals: 6 })).toBe('decimals_mismatch');
+    expect(tokenInvalidOf(six, { tokenId: 'EUDemo', decimals: 8 })).toBe('decimals_mismatch');
+    expect(tokenInvalidOf(six, null)).toBe('unknown_token');
+    // a CCD transfer has no token to check
+    const plain = parseSignedTransaction((await ccd()).signedTransaction)!;
+    expect(tokenInvalidOf(plain, null)).toBeNull();
+  });
+});
+
+describe('the sponsor fee reservation, derived from the energy cap and the price of energy', () => {
+  // measured on testnet: one sponsored CCD transfer was charged 635 energy at 8,960.x microCCD per energy: 5,689,316 microCCD
+  const MEASURED = 5_689_316n;
+  const rate = { numerator: '10542966514995454976', denominator: '1176729173350000' };
+
+  it('is at least what the measured settlement cost, for both kinds, and is the cap plus the base cost at the rate plus a quarter', () => {
+    // the exact rate of the measured block: euroPerEnergy 1/50000 x microGTUPerEuro 10542966514995454976/23534583467
+    const exact = { numerator: '10542966514995454976', denominator: String(50000n * 23534583467n) };
+    expect(worstCaseFeeMicroCcd('ccd', exact)).toBeGreaterThanOrEqual(MEASURED);
+    expect(worstCaseFeeMicroCcd('plt', exact)).toBeGreaterThan(worstCaseFeeMicroCcd('ccd', exact));
+    const energy = BigInt(MAX_EXECUTION_ENERGY.ccd + BASE_COST_ENERGY);
+    const direct =
+      (energy * BigInt(exact.numerator) * 125n + BigInt(exact.denominator) * 100n - 1n) /
+      (BigInt(exact.denominator) * 100n);
+    expect(worstCaseFeeMicroCcd('ccd', exact)).toBe(direct);
+    // and it is NOT a fixed number: it moves with the price
+    expect(worstCaseFeeMicroCcd('ccd', { numerator: '2', denominator: '1' })).toBe(
+      (BigInt(MAX_EXECUTION_ENERGY.ccd + BASE_COST_ENERGY) * 2n * 125n) / 100n,
+    );
+    expect(worstCaseFeeMicroCcd('ccd', rate)).not.toBe(
+      worstCaseFeeMicroCcd('ccd', { numerator: '1', denominator: '1' }),
+    );
+  });
+
+  it('rounds up and never reserves nothing for a real price', () => {
+    expect(worstCaseFeeMicroCcd('ccd', { numerator: '1', denominator: '3' })).toBeGreaterThan(0n);
+    expect(worstCaseFeeMicroCcd('plt', { numerator: '1', denominator: '1000000' })).toBe(
+      (BigInt(MAX_EXECUTION_ENERGY.plt + BASE_COST_ENERGY) * 125n + 99_999_999n) / 100_000_000n,
+    );
   });
 });

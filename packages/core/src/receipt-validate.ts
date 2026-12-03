@@ -2,6 +2,7 @@ import { ATTESTATION_FAILURES } from './attestation.js';
 import { CCD_ACCOUNT_NAMESPACE, isNamespace } from './namespaces.js';
 import { parsePolicyV2 } from './policy.js';
 import { validateReceiptV1 } from './receipt-validate-v1.js';
+import { TOKEN_INVALID_DETAILS } from './types-v2.js';
 
 // Validation of receipts read from untrusted JSON. validateReceipt dispatches on the receipt's `v`: version 1 is the
 // frozen validator in receipt-validate-v1.ts, version 2 is validateReceiptV2 below, which mirrors
@@ -28,7 +29,7 @@ const MAX_URI = 4096;
 const MAX_SIGNATURE_TEXT = 16_384;
 const MAX_HEX_CHARS = 131_072;
 const MAX_READS = 32;
-const MAX_NODE_READS = 4;
+const MAX_NODE_READS = 5;
 const MAX_ATTACHMENT_CHARS = 65_536;
 const META_KEY = /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,63}$/;
 const CRED_ID = /^[0-9a-f]{96}$/;
@@ -66,6 +67,7 @@ const PRECHECK_DETAILS = [
   'sponsor_not_fee_payer',
   'sender_is_sponsor',
   'unsupported_transaction',
+  'energy_too_high',
 ];
 const UNSUPPORTED_DETAILS = ['permit2', 'erc6492', 'non_ecdsa_length'];
 const CHAIN_FAILURE_DETAILS = [
@@ -537,7 +539,7 @@ export function validateReceiptV2(value: unknown): string[] {
         const o = obj(
           r,
           path,
-          ['id', 'blockHash', 'credId', 'account', 'responseSha256'],
+          ['id', 'blockHash', 'credId', 'account', 'tokenId', 'responseSha256'],
           ['id', 'blockHash', 'responseSha256'],
         );
         if (!o) return;
@@ -546,6 +548,7 @@ export function validateReceiptV2(value: unknown): string[] {
           'cryptographicParameters',
           'blockInfo',
           'accountKeys',
+          'tokenInfo',
         ]);
         text(o['blockHash'], `${path}.blockHash`, HEX64);
         text(o['responseSha256'], `${path}.responseSha256`, HEX64);
@@ -557,6 +560,11 @@ export function validateReceiptV2(value: unknown): string[] {
         if ('account' in o) text(o['account'], `${path}.account`, CCD_ACCOUNT);
         if (o['id'] === 'accountKeys' && !nativePayment)
           bad(`${path}.id`, 'an accountKeys read belongs to a native payment');
+        if ((o['id'] === 'tokenInfo') !== 'tokenId' in o)
+          bad(`${path}.tokenId`, 'is present exactly for a tokenInfo read');
+        if ('tokenId' in o) text(o['tokenId'], `${path}.tokenId`, /^[A-Za-z0-9._-]{1,128}$/, 128);
+        if (o['id'] === 'tokenInfo' && !nativePayment)
+          bad(`${path}.id`, 'a tokenInfo read belongs to a native payment');
       });
     }
   }
@@ -751,10 +759,18 @@ export function validateReceiptV2(value: unknown): string[] {
       matches.forEach((m: unknown, i: number) => {
         const path = `body.decoded.matches[${i}]`;
         const mk = ['namespace', 'keyOwner', 'keyStatus', 'agentOwner', 'agentStatus', 'tokenId'];
-        const mo = obj(m, path, mk, mk);
+        const mo = obj(m, path, [...mk, 'via'], mk);
         if (!mo) return;
         namespace(mo['namespace'], `${path}.namespace`);
         names.push(mo['namespace']);
+        // a native match is an agent-wallet binding with NO key fields (no key was read); an EVM match is a key lookup
+        if (nativePayment) {
+          if (mo['via'] !== 'agent-wallet') bad(`${path}.via`, 'must be "agent-wallet" for a native payment');
+          if (mo['keyOwner'] !== null || mo['keyStatus'] !== null)
+            bad(path, 'a native payment binds no key, so its key fields are null');
+        } else if ('via' in mo) {
+          bad(`${path}.via`, 'is only for a native payment');
+        }
         nullable(mo['keyOwner'], (v) => void text(v, `${path}.keyOwner`, CCD_ACCOUNT));
         nullable(mo['keyStatus'], (v) => void oneOf(v, `${path}.keyStatus`, STATUSES));
         nullable(mo['agentOwner'], (v) => void text(v, `${path}.agentOwner`, CCD_ACCOUNT));
@@ -766,16 +782,18 @@ export function validateReceiptV2(value: unknown): string[] {
     }
     let selectedNamespace: string | null = null;
     nullable(o['selected'], (s) => {
+      // a native selection names the owner of the agent, as agentOf says; an EVM one the owner of the key
+      const ownerField = nativePayment ? 'owner' : 'keyOwner';
       const so = obj(
         s,
         'body.decoded.selected',
-        ['namespace', 'keyOwner', 'tokenId'],
-        ['namespace', 'keyOwner', 'tokenId'],
+        ['namespace', ownerField, 'tokenId'],
+        ['namespace', ownerField, 'tokenId'],
       );
       if (so) {
         if (namespace(so['namespace'], 'body.decoded.selected.namespace'))
           selectedNamespace = so['namespace'] as string;
-        text(so['keyOwner'], 'body.decoded.selected.keyOwner', CCD_ACCOUNT);
+        text(so[ownerField], `body.decoded.selected.${ownerField}`, CCD_ACCOUNT);
         text(so['tokenId'], 'body.decoded.selected.tokenId', TOKEN_ID);
       }
     });
@@ -847,6 +865,7 @@ export function validateReceiptV2(value: unknown): string[] {
       'module_untrusted',
       'mandate_violation',
       'attestation_invalid',
+      'token_invalid',
     ];
     if (
       oneOf(verdict['decision'], 'body.verdict.decision', ['accept', 'refuse']) &&
@@ -897,6 +916,9 @@ export function validateReceiptV2(value: unknown): string[] {
           ]);
       } else if (reason === 'attestation_invalid') {
         oneOf(verdict['detail'], 'body.verdict.detail', ATTESTATION_FAILURES);
+      } else if (reason === 'token_invalid') {
+        oneOf(verdict['detail'], 'body.verdict.detail', TOKEN_INVALID_DETAILS);
+        if (!nativePayment) bad('body.verdict.reason', 'token_invalid belongs to a native payment');
       } else if (reason === 'module_untrusted') {
         const d = obj(
           verdict['detail'],

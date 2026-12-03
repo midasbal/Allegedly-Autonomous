@@ -22,6 +22,8 @@ export interface NativeWorld {
   /** token -> metadata key -> value in hex (absent: no entry). */
   metadata: Record<string, Record<string, string>>;
   transactions: Record<string, TransactionRecord>;
+  /** The protocol-level tokens the chain knows at the world's block, by id, with their decimals. */
+  tokens: Record<string, number>;
 }
 
 export const WORLD_BLOCK: BlockInfo = {
@@ -38,6 +40,7 @@ export const newWorld = (over: Partial<NativeWorld> = {}): NativeWorld => ({
   keys: {},
   metadata: {},
   transactions: {},
+  tokens: { EUDemo: 6 },
   ...over,
 });
 
@@ -107,6 +110,13 @@ export function nativeReader(world: NativeWorld): CountingNativeReader {
       block(blockHash);
       return Promise.resolve(world.keys[address] ?? null);
     },
+    tokenInfo: (tokenId, blockHash) => {
+      calls.push('tokenInfo');
+      block(blockHash);
+      const decimals = world.tokens[tokenId];
+      return Promise.resolve(decimals === undefined ? null : { tokenId, decimals });
+    },
+    energyRate: () => Promise.resolve({ numerator: '8960', denominator: '1' }),
     transactionByHash: (hash) => {
       calls.push('transactionByHash');
       return Promise.resolve(world.transactions[hash] ?? null);

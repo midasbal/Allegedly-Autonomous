@@ -4,6 +4,8 @@ import { DEFAULT_DEADLINE_MS, GrpcWebChainReader } from './grpc-web-reader.js';
 import { ChainReadError, type PacerOptions } from './pacer.js';
 import type {
   AccountKeysRecord,
+  EnergyRateRecord,
+  TokenInfoRecord,
   BlockInfo,
   ChainReader,
   CredentialAccountRecord,
@@ -252,6 +254,12 @@ export class FailoverChainReader implements ChainReader {
   transactionByHash(hash: string): Promise<TransactionRecord | null> {
     return this.session().transactionByHash!(hash);
   }
+  tokenInfo(tokenId: string, blockHash: string): Promise<TokenInfoRecord | null> {
+    return this.session().tokenInfo!(tokenId, blockHash);
+  }
+  energyRate(blockHash?: string): Promise<EnergyRateRecord> {
+    return this.session().energyRate!(blockHash);
+  }
 
   /** Nodes not cooling down first, in configured order, then the cooling ones as a last resort. */
   private order(): Handle[] {
@@ -375,6 +383,21 @@ export class FailoverChainReader implements ChainReader {
           if (r.transactionByHash === undefined)
             throw new ChainReadError('unexpected_shape', 'this node reader cannot read transactions');
           return r.transactionByHash(hash);
+        }),
+      // a token's decimals at the pinned block only; the price of energy is not tied to a resolution
+      tokenInfo: async (tokenId, blockHash) => {
+        this.sameBlock(tracker, blockHash);
+        return this.route(tracker, (r) => {
+          if (r.tokenInfo === undefined)
+            throw new ChainReadError('unexpected_shape', 'this node reader cannot read token information');
+          return r.tokenInfo(tokenId, blockHash);
+        });
+      },
+      energyRate: async (blockHash) =>
+        this.route(tracker, (r) => {
+          if (r.energyRate === undefined)
+            throw new ChainReadError('unexpected_shape', 'this node reader cannot read the energy rate');
+          return r.energyRate(blockHash);
         }),
       cryptographicParameters: async (blockHash) => {
         this.sameBlock(tracker, blockHash);

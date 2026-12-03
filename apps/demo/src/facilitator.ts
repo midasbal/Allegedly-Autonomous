@@ -115,6 +115,12 @@ export interface FacilitatorServiceOptions {
     /** The most one payment may carry, in the atomic units of its asset (microCCD, or the token's own). */
     maxAmount: bigint;
     sponsor: SponsorBudget;
+    /**
+     * The most one settlement of this asset can cost the sponsor, in microCCD, derived from the energy cap the gate enforces
+     * and the price of energy on chain (`worstCaseFeeMicroCcd`). It rejects when the price cannot be read, and then nothing is
+     * submitted.
+     */
+    worstCaseFee: (asset: string) => Promise<bigint>;
     /** The fee a finalized settlement cost the sponsor, in microCCD, or null when it cannot be read. */
     feeOf: (transactionHash: string) => Promise<bigint | null>;
   };
@@ -246,6 +252,9 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     return { payload: body['paymentPayload'] as never, requirements: req as never };
   };
 
+  const assetOf = (requirements: unknown): string =>
+    isRecord(requirements) && typeof requirements['asset'] === 'string' ? requirements['asset'] : '';
+
   const isCcd = (requirements: unknown): boolean =>
     ccd !== undefined && isRecord(requirements) && requirements['network'] === ccd.network;
 
@@ -257,7 +266,16 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
    * so it keeps the reservation too: the budget errs towards spending less.
    */
   const settleSponsored = async (payload: never, requirements: never): Promise<unknown> => {
-    const reservation = ccd!.sponsor.reserve();
+    // the worst case of this settlement: the largest energy the gate lets a payment sign, plus the base cost, at the price of
+    // energy on chain. If the price cannot be read the sponsor cannot size what it risks, so it submits nothing.
+    let worstCase: bigint;
+    try {
+      worstCase = await ccd!.worstCaseFee(assetOf(requirements));
+    } catch {
+      log('warn', 'sponsor_fee_unknown', {});
+      return { success: false, errorReason: 'sponsor_fee_unknown', transaction: '', network: ccd!.network };
+    }
+    const reservation = ccd!.sponsor.reserve(worstCase);
     if (reservation === null) {
       log('warn', 'sponsor_budget_exhausted', { ...ccd!.sponsor.snapshot() });
       return {
@@ -328,8 +346,16 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     if (parsed instanceof Response) return parsed;
     const started = performance.now();
     // a native payment is not verified once the sponsor could not pay for its settlement
-    if (isCcd(parsed.requirements) && !ccd!.sponsor.available())
-      return c.json({ isValid: false, invalidReason: 'sponsor_budget_exhausted' });
+    if (isCcd(parsed.requirements)) {
+      let worstCase: bigint | undefined;
+      try {
+        worstCase = await ccd!.worstCaseFee(assetOf(parsed.requirements));
+      } catch {
+        return c.json({ isValid: false, invalidReason: 'sponsor_fee_unknown' });
+      }
+      if (!ccd!.sponsor.available(worstCase))
+        return c.json({ isValid: false, invalidReason: 'sponsor_budget_exhausted' });
+    }
     try {
       const result = await facilitator.verify(parsed.payload, parsed.requirements);
       const valid = isRecord(result) && result['isValid'] === true;

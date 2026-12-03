@@ -97,7 +97,7 @@ if (command === 'dry') {
   );
 } else if (command === 'refuse') {
   const kind = arg ?? '';
-  const asset = 'CCD';
+  const asset = process.env['AA_LIVE_ASSET'] ?? 'CCD';
   const built =
     kind === 'no-token'
       ? await build(asset, wallet(), { token: null })

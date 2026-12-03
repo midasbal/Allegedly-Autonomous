@@ -140,7 +140,7 @@ describe('native payments through the gate hooks', () => {
     [
       'names a token that does not exist',
       { token: '0000000000000000' },
-      'aa_not_accountable:key_not_bound',
+      'aa_not_accountable:wallet_mismatch',
       2,
     ],
     [

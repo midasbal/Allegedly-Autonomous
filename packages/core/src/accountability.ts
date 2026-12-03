@@ -6,9 +6,9 @@ import {
 import { ChainReadError } from './chain/pacer.js';
 import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
-import { decideV2, type NamespaceView } from './decide-v2.js';
+import { decideNative, decideV2, type NamespaceView } from './decide-v2.js';
 import { MANDATE_KEY, applyMandate, type MandatePayment } from './mandate.js';
-import { CCD_ACCOUNT_NAMESPACE, isNamespace } from './namespaces.js';
+import { isNamespace } from './namespaces.js';
 import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
 import { effectivePolicy } from './resolver-v2.js';
 import {
@@ -20,7 +20,7 @@ import {
   readOwnerOfKey,
 } from './registry.js';
 import type { ContractId, Policy, RegistryAddresses } from './types.js';
-import type { DecodedV2, VerdictV2 } from './types-v2.js';
+import { selectedOwner, type DecodedV2, type VerdictV2 } from './types-v2.js';
 
 // Accountability requirements as an x402 v2 extension. A seller that runs the gate says, in its PaymentRequired, what it will
 // check about the key that pays: the Concordium network and registries, the namespaces it accepts, its mandate and module
@@ -471,7 +471,7 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
     policy: input.advert.mandate,
     valueHex: metadata.record.valueHex,
     slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
-    agentOwner: selected.keyOwner,
+    agentOwner: selectedOwner(selected),
     payment: input.payment,
   });
   return {
@@ -542,22 +542,14 @@ export async function preflightNative(input: PreflightNativeInput): Promise<Pref
     };
 
   const agent = await readAgentOfExt(input.reader, registry, input.token, block.hash);
-  const decision = decideV2({
-    views: [
-      {
-        namespace: CCD_ACCOUNT_NAMESPACE,
-        key: agent.record === null ? null : { owner: agent.record.owner, status: 'Active' },
-        agent: agent.record,
-      },
-    ],
-    policy: {},
-  });
-  let verdict: VerdictV2 = decision.verdict;
+  // the same explicit native decision the gate makes: the agent, then its registered wallet at the same block
+  const wallet =
+    agent.record?.status === 'Active'
+      ? (await readAgentWallet(input.reader, registry, agent.record.tokenId, block.hash)).record.wallet
+      : undefined;
+  const decision = decideNative({ agent: agent.record, wallet, sender: input.sender, policy: {} });
+  const verdict: VerdictV2 = decision.verdict;
   const selected = decision.decoded.selected;
-  if (verdict.decision === 'accept' && selected !== null) {
-    const wallet = await readAgentWallet(input.reader, registry, selected.tokenId, block.hash);
-    if (wallet.record.wallet !== input.sender) verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
-  }
   if (verdict.decision !== 'accept' || selected === null || input.advert.mandate === 'off')
     return { ran: true, verdict, block: blockRef, selected, mandate: null };
   const metadata = await readMetadata(input.reader, registry, selected.tokenId, MANDATE_KEY, block.hash);
@@ -567,7 +559,7 @@ export async function preflightNative(input: PreflightNativeInput): Promise<Pref
     policy: input.advert.mandate,
     valueHex: metadata.record.valueHex,
     slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
-    agentOwner: selected.keyOwner,
+    agentOwner: selectedOwner(selected),
     payment: input.payment,
   });
   return {

@@ -14,7 +14,13 @@ import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
 import { CrossCheckError } from './chain/failover-reader.js';
 import { ChainReadError, classifyChainError } from './chain/pacer.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
-import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
+import {
+  decideNative,
+  decideV2,
+  referenceOwnerV2,
+  type DecisionV2,
+  type NamespaceView,
+} from './decide-v2.js';
 import { MANDATE_KEY, applyMandate } from './mandate.js';
 import { defaultAcceptNamespaces, parseAcceptNamespaces } from './namespaces.js';
 import {
@@ -31,6 +37,7 @@ import {
   ccdPaymentVerdict,
   evaluateCcdPayment,
   isCcdRequirements,
+  tokenInvalidOf,
   verifyCcdSenderSignature,
 } from './native-ccd.js';
 import { evaluatePayment } from './payment.js';
@@ -63,6 +70,7 @@ import type {
   UntrustedModule,
   VerdictV2,
 } from './types-v2.js';
+import { selectedOwner } from './types-v2.js';
 
 export interface ResolveInputV2 {
   /** The decoded x402 PaymentPayload (not the base64 header). */
@@ -172,6 +180,12 @@ function withModuleMemo(inner: ChainReader): ChainReader {
       : {}),
     ...(inner.transactionByHash !== undefined
       ? { transactionByHash: (hash: string) => inner.transactionByHash!(hash) }
+      : {}),
+    ...(inner.tokenInfo !== undefined
+      ? { tokenInfo: (tokenId: string, blockHash: string) => inner.tokenInfo!(tokenId, blockHash) }
+      : {}),
+    ...(inner.energyRate !== undefined
+      ? { energyRate: (blockHash?: string) => inner.energyRate!(blockHash) }
       : {}),
   };
 }
@@ -360,8 +374,9 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     }
 
     let nodeReads: ReceiptNodeReadV2[] | undefined;
-    let views: NamespaceView[];
+    let views: NamespaceView[] = [];
     let reads: ReceiptReadV2[];
+    let nativeDecision: DecisionV2 | undefined;
     if (nativeTransaction !== null) {
       // THE NATIVE RAIL. First the signature: the sender's signature must verify against the keys the node holds for the sender
       // account at the pinned block (never keys the payment brings). It is checked before anything else is read about the
@@ -389,18 +404,23 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
           nodeReads,
         });
       }
-      // then the agent the payment names. The "key" is the account itself, owned by the agent's owner: what binds the payer to
-      // the agent here is not a registered key but the check, below, that the sender is the agent's registered wallet.
+      // then the agent the payment names and, for an Active one, its registered wallet. No key is bound on this rail and none is
+      // looked up or invented: what ties the payer to the agent is that the sender is the agent's registered wallet.
       const token = nativeEvaluation!.payment.tokenClaim!;
       const agent = await readAgentOfExt(reader, registry, token, block.hash);
-      views = [
-        {
-          namespace: CCD_ACCOUNT_NAMESPACE,
-          key: agent.record === null ? null : { owner: agent.record.owner, status: 'Active' },
-          agent: agent.record,
-        },
-      ];
       reads = [toReadV2(agent.read, CCD_ACCOUNT_NAMESPACE)];
+      let wallet: string | null | undefined;
+      if (agent.record?.status === 'Active') {
+        const read = await readAgentWallet(reader, registry, agent.record.tokenId, block.hash);
+        reads.push(toReadV2(read.read));
+        wallet = read.record.wallet;
+      }
+      nativeDecision = decideNative({
+        agent: agent.record,
+        wallet,
+        sender: nativeTransaction.sender,
+        policy,
+      });
     } else {
       // every accepted namespace, both reads, at the one pinned block
       const perNamespace = await Promise.all(
@@ -422,7 +442,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
         toReadV2(p.agent.read, p.namespace),
       ]);
     }
-    let decision = decideV2({ views, policy });
+    let decision = nativeDecision ?? decideV2({ views, policy });
 
     // Continuity. A signer with no pin of its own that is accepted on a token an earlier signer was pinned to continues
     // that relationship, if the owner is the same. The lookup result goes into the policy's pin, so that the receipt says
@@ -434,6 +454,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       nativeTransaction === null &&
       decision.verdict.decision === 'accept' &&
       selectedNow !== null &&
+      selectedNow.keyOwner !== undefined &&
       policy.pin === undefined &&
       input.continuity
     ) {
@@ -455,14 +476,24 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     let decoded = decision.decoded;
     const selectedAgent = decoded.selected;
 
-    // The native rail's last identity check: the sender must be the wallet the claimed agent registered. getAgentWallet is read
-    // at the pinned block, and a sender that is not that wallet is refused (the signature proved who the sender is, not that
-    // the agent is theirs). Read only for an agent that was otherwise accepted.
-    if (nativeTransaction !== null && verdict.decision === 'accept' && selectedAgent !== null) {
-      const wallet = await readAgentWallet(reader, registry, selectedAgent.tokenId, block.hash);
-      reads.push(toReadV2(wallet.read));
-      if (wallet.record.wallet !== nativeTransaction.sender)
-        verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
+    // A native payment of a protocol-level token must be written in the decimals the token has at the pinned block (the sender
+    // signed an amount in the token's smallest unit, and the amount only means what the seller priced if the decimals agree).
+    // Read only for an agent that was otherwise accepted, after the signature that makes the payer a payer.
+    if (nativeTransaction?.kind === 'plt' && verdict.decision === 'accept') {
+      if (reader.tokenInfo === undefined)
+        throw new ChainReadError('unexpected_shape', 'this node reader cannot read token information');
+      const info = await reader.tokenInfo(nativeTransaction.asset, block.hash);
+      nodeReads = [
+        ...(nodeReads ?? []),
+        {
+          id: 'tokenInfo',
+          blockHash: block.hash,
+          tokenId: nativeTransaction.asset,
+          responseSha256: canonicalHash(info),
+        },
+      ];
+      const invalid = tokenInvalidOf(nativeTransaction, info);
+      if (invalid !== null) verdict = { decision: 'refuse', reason: 'token_invalid', detail: invalid };
     }
 
     if (
@@ -481,7 +512,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
         valueHex: metadata.record.valueHex,
         // the clock is the pinned block's, never the local one
         slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
-        agentOwner: selectedAgent.keyOwner,
+        agentOwner: selectedOwner(selectedAgent),
         payment: mandateTerms,
       });
       verdict = applied.verdict;
@@ -527,7 +558,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
         anchor: anchorText(anchor.record.valueHex),
         requirement: requirement.requirement,
         tokenAddress: badgeShort(registry, selectedAgent.tokenId),
-        owner: selectedAgent.keyOwner,
+        owner: selectedOwner(selectedAgent),
         block,
         network: network === NETWORK_CONFIGS.mainnet ? 'Mainnet' : 'Testnet',
       });

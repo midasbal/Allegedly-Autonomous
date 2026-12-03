@@ -6,6 +6,7 @@ import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
 import { CCD_ACCOUNT_NAMESPACE } from './namespaces.js';
 import {
   ccdMandateTerms,
+  tokenInvalidOf,
   ccdPaymentVerdict,
   ccdSignableJson,
   evaluateCcdPayment,
@@ -14,7 +15,13 @@ import {
 } from './native-ccd.js';
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
-import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
+import {
+  decideNative,
+  decideV2,
+  referenceOwnerV2,
+  type DecisionV2,
+  type NamespaceView,
+} from './decide-v2.js';
 import { MANDATE_KEY, applyMandate } from './mandate.js';
 import {
   NETWORK_CONFIGS,
@@ -44,6 +51,7 @@ import {
 import type { ContractId, ReceiptPayment, RegistryAddresses, Settlement, X402Requirements } from './types.js';
 import {
   REPLAYABLE_READ_IDS,
+  selectedOwner,
   type ReceiptBodyV2,
   type ReceiptEvmPaymentV2,
   type ReceiptReadV2,
@@ -65,7 +73,7 @@ function toV1Payment(p: ReceiptEvmPaymentV2): ReceiptPayment {
 }
 
 /** The payment payload a native receipt's payment was read from, rebuilt from what the receipt records of it. */
-function reconstructCcdPayload(p: ReceiptCcdPaymentV2): unknown {
+export function reconstructCcdPayload(p: ReceiptCcdPaymentV2): unknown {
   return {
     x402Version: 2,
     ...(p.accepted === null
@@ -78,7 +86,7 @@ function reconstructCcdPayload(p: ReceiptCcdPaymentV2): unknown {
   };
 }
 
-function reconstructCcdRequirements(p: ReceiptCcdPaymentV2): X402Requirements {
+export function reconstructCcdRequirements(p: ReceiptCcdPaymentV2): X402Requirements {
   const r = p.requirements;
   return {
     scheme: r.scheme,
@@ -621,6 +629,10 @@ async function replayChainV2(
         if (reader.accountKeys === undefined || nodeRead.account === undefined)
           return { ok: false, detail: 'this reader cannot read account keys' };
         response = await reader.accountKeys(nodeRead.account, nodeRead.blockHash);
+      } else if (nodeRead.id === 'tokenInfo') {
+        if (reader.tokenInfo === undefined || nodeRead.tokenId === undefined)
+          return { ok: false, detail: 'this reader cannot read token information' };
+        response = await reader.tokenInfo(nodeRead.tokenId, nodeRead.blockHash);
       } else {
         try {
           const info = await reader.blockInfo(nodeRead.blockHash);
@@ -713,14 +725,24 @@ async function replayChainV2(
         returnHex: read.returnHex,
       });
     const views: NamespaceView[] = [];
+    let decision: DecisionV2;
+    let walletNote = '';
     if (native !== null) {
-      // the same synthetic view the gate used: the account stands in for a key, owned by the owner of the agent the payment names
+      // the explicit native decision, over the recorded reads: the agent, and its wallet when the agent was Active
       const agent = parseAgentRecordExt(await decode(find('agentOf', CCD_ACCOUNT_NAMESPACE)!));
-      views.push({
-        namespace: CCD_ACCOUNT_NAMESPACE,
-        key: agent === null ? null : { owner: agent.owner, status: 'Active' },
+      const walletRead = replayable.find((r) => r.id === 'getAgentWallet');
+      if (agent?.status === 'Active' && walletRead === undefined)
+        return { ok: false, detail: 'the receipt names an Active agent but has no getAgentWallet read' };
+      if (agent?.status !== 'Active' && walletRead !== undefined)
+        return { ok: false, detail: 'the receipt has a getAgentWallet read for an agent that is not Active' };
+      const wallet = walletRead === undefined ? undefined : parseAgentWallet(await decode(walletRead)).wallet;
+      decision = decideNative({
         agent,
+        wallet,
+        sender: native.transaction!.sender,
+        policy: body.policy,
       });
+      if (wallet !== undefined) walletNote = `; the agent's registered wallet is ${wallet ?? 'none'}`;
     } else {
       for (const namespace of body.binding.accepted) {
         views.push({
@@ -729,18 +751,23 @@ async function replayChainV2(
           agent: parseAgentRecordExt(await decode(find('agentByExternalReference', namespace)!)),
         });
       }
+      decision = decideV2({ views, policy: body.policy });
     }
-    const decision = decideV2({ views, policy: body.policy });
     let verdict: VerdictV2 = decision.verdict;
     let decoded = decision.decoded;
-    let walletNote = '';
-    if (native !== null && verdict.decision === 'accept' && decoded.selected !== null) {
-      const walletRead = replayable.find((r) => r.id === 'getAgentWallet');
-      if (walletRead === undefined)
-        return { ok: false, detail: 'an accepted native receipt has no getAgentWallet read' };
-      const wallet = parseAgentWallet(await decode(walletRead)).wallet;
-      if (wallet !== native.transaction?.sender) verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
-      walletNote = `; the agent's registered wallet is ${wallet ?? 'none'}`;
+    // a native payment of a token must be written in the decimals the token had at the pinned block
+    if (native?.transaction?.kind === 'plt' && verdict.decision === 'accept') {
+      const tokenRead = body.nodeReads?.find((r) => r.id === 'tokenInfo');
+      if (tokenRead === undefined)
+        return { ok: false, detail: 'an accepted native payment of a token has no tokenInfo node read' };
+      if (reader.tokenInfo === undefined)
+        return { ok: false, detail: 'this reader cannot read token information' };
+      const info = await reader.tokenInfo(native.transaction.asset, tokenRead.blockHash);
+      if (canonicalHash(info) !== tokenRead.responseSha256)
+        return { ok: false, detail: 'the token information does not reproduce' };
+      const invalid = tokenInvalidOf(native.transaction, info);
+      if (invalid !== null) verdict = { decision: 'refuse', reason: 'token_invalid', detail: invalid };
+      walletNote += `; the token has ${info?.decimals ?? 'no'} decimals at the pinned block`;
     }
     // the owner mandate, re-evaluated from the recorded read at the pinned block by the same function the gate used
     const mandatePolicy = body.policy.mandate;
@@ -780,7 +807,7 @@ async function replayChainV2(
         policy: mandatePolicy,
         valueHex: record.valueHex,
         slotUnix: Math.floor(Date.parse(chain.block.slotTime) / 1000),
-        agentOwner: decoded.selected.keyOwner,
+        agentOwner: selectedOwner(decoded.selected),
         payment: terms,
       });
       verdict = applied.verdict;
@@ -833,7 +860,7 @@ async function replayChainV2(
           anchor,
           requirement: attestationRequirement,
           tokenAddress: badgeShort(registry, decoded.selected.tokenId),
-          owner: decoded.selected.keyOwner,
+          owner: selectedOwner(decoded.selected),
           block: {
             hash: chain.block.hash,
             height: chain.block.height,

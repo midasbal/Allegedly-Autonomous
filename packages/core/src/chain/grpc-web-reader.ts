@@ -10,6 +10,7 @@ import {
   ModuleReference,
   Parameter,
   ReceiveName,
+  TokenId,
   TransactionHash,
   deserializeReceiveReturnValue,
   serializeUpdateContractParameters,
@@ -25,7 +26,9 @@ import type {
   CryptographicParametersRecord,
   DecodeArgs,
   EncodeArgs,
+  EnergyRateRecord,
   InvokeArgs,
+  TokenInfoRecord,
   TransactionRecord,
 } from './reader.js';
 
@@ -300,6 +303,35 @@ export class GrpcWebChainReader implements ChainReader {
       };
     }
     return { accountAddress: info.accountAddress.address, threshold: info.accountThreshold, credentials };
+  }
+
+  async tokenInfo(tokenId: string, blockHash: string): Promise<TokenInfoRecord | null> {
+    try {
+      const info = await this.guarded(`tokenInfo:${tokenId}:${blockHash}`, () =>
+        this.client.getTokenInfo(TokenId.fromString(tokenId), BlockHash.fromHexString(blockHash)),
+      );
+      return { tokenId: String(info.id), decimals: info.state.decimals };
+    } catch (error) {
+      // a token the node does not know is a null answer; the pinned block being unavailable is not
+      if (error instanceof ChainReadError && error.kind === 'block_unavailable') return null;
+      throw error;
+    }
+  }
+
+  async energyRate(blockHash?: string): Promise<EnergyRateRecord> {
+    const parameters = (await this.guarded(`energyRate:${blockHash ?? 'last'}`, () =>
+      this.client.getBlockChainParameters(
+        blockHash === undefined ? undefined : BlockHash.fromHexString(blockHash),
+      ),
+    )) as unknown as {
+      euroPerEnergy: { numerator: bigint; denominator: bigint };
+      microGTUPerEuro: { numerator: bigint; denominator: bigint };
+    };
+    // microCCD per energy = (euro per energy) x (microCCD per euro)
+    return {
+      numerator: (parameters.euroPerEnergy.numerator * parameters.microGTUPerEuro.numerator).toString(),
+      denominator: (parameters.euroPerEnergy.denominator * parameters.microGTUPerEuro.denominator).toString(),
+    };
   }
 
   async transactionByHash(hash: string): Promise<TransactionRecord | null> {

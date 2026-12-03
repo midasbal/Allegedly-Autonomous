@@ -58,14 +58,19 @@ describe('the facilitator settings of the native rail', () => {
     expect(config.ccd).toBeUndefined();
   });
 
-  it('default to the seller as the only recipient, a cap, and a budget that holds three settlements of 9 CCD', () => {
+  it('default to the seller as the only recipient and a cap; the reservation is not configured, it is derived from the chain', () => {
     const ccd = facilitator().ccd!;
     expect(ccd.payToAllow).toEqual([SELLER]);
     expect(ccd.maxAmount).toBe(100000n);
-    expect(ccd.budget).toEqual({
-      maxTotalMicroCcd: 30_000_000n,
+    // no total and no reservation here: the facilitator derives the worst case from the energy cap and the fee rate
+    expect(ccd.budget).toEqual({ maxSettlements: 5 });
+    expect(facilitator({ AA_CCD_SPONSOR_MAX_FEE_MICROCCD: '40000000' }).ccd!.budget).toEqual({
+      maxTotalMicroCcd: 40_000_000n,
       maxSettlements: 5,
-      reservePerSettlementMicroCcd: 9_000_000n,
+    });
+    // the old fixed reservation setting is gone: setting it changes nothing
+    expect(facilitator({ AA_CCD_SPONSOR_RESERVE_MICROCCD: '9000000' }).ccd!.budget).toEqual({
+      maxSettlements: 5,
     });
     expect(ccd.node).toEqual({ host: 'grpc.testnet.concordium.com', port: 20000, useTls: true });
   });

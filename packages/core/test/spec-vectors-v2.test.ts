@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '../src/bytes.js';
 import { canonicalBytes, canonicalHash, canonicalJson } from '../src/canonical-json.js';
-import { decideV2 } from '../src/decide-v2.js';
+import { decideNative, decideV2 } from '../src/decide-v2.js';
 import { applyAttestation } from '../src/attestation.js';
 import { applyMandate } from '../src/mandate.js';
 import { RECORDER_MESSAGE_PREFIX_V2, verifyRecorderSignature } from '../src/receipt.js';
@@ -80,6 +80,8 @@ describe('receipt v2 spec vectors', () => {
       // recorded from the live Stage 3 runs of the native Concordium rail (those refused before any chain read pin no block and
       // are live fixtures, not vectors)
       'native-accept-ccd-sponsored-settled',
+      'native-accept-eudemo-agent-wallet-settled',
+      'native-refuse-eudemo-from-owner-wallet-mismatch',
       'native-refuse-signature-mismatch-nonce-changed',
       'native-refuse-wallet-mismatch',
     ]);
@@ -139,14 +141,36 @@ describe('receipt v2 spec vectors', () => {
               },
       }));
       const pin = vector.body['policy'].pin;
-      const decision = decideV2({ views, policy: pin === undefined ? {} : { pin } });
-      // a native payment is accepted only if the sender is the registered wallet of the agent it names
-      if (
-        native &&
-        decision.verdict.decision === 'accept' &&
-        decoded.agentWallet !== vector.body['payment'].transaction.sender
-      )
-        decision.verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
+      const policy = pin === undefined ? {} : { pin };
+      const match = decoded.matches[0];
+      // a native payment is decided by its own function over what the receipt records of the agent and its wallet: no key
+      // record exists, and none is made up for the occasion
+      const decision = native
+        ? decideNative({
+            agent:
+              match.tokenId === null
+                ? null
+                : {
+                    tokenId: match.tokenId,
+                    owner: match.agentOwner,
+                    status: match.agentStatus,
+                    agentWallet: decoded.agentWallet,
+                    hasExternalReference: false,
+                    revocationReason: null,
+                    revokedAt: null,
+                    agentUri: decoded.agentUri,
+                    metadataHash: decoded.metadataHash,
+                  },
+            wallet: match.agentStatus === 'Active' ? decoded.agentWallet : undefined,
+            sender: vector.body['payment'].transaction.sender,
+            policy,
+          })
+        : decideV2({ views, policy });
+      if (native) {
+        expect(match.via).toBe('agent-wallet');
+        expect(match.keyOwner).toBeNull();
+        expect(match.keyStatus).toBeNull();
+      }
       const mandate = decoded.mandate;
       const attestation = decoded.attestation;
       if (decision.verdict.decision !== 'accept') {

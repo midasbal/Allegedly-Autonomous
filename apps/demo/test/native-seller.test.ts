@@ -122,6 +122,7 @@ async function startRig(
       payToAllow: [receiving.address],
       maxAmount: 1_000_000n,
       sponsor: budget,
+      worstCaseFee: async () => 10_000n,
       feeOf: async () => 1234n,
     },
   });

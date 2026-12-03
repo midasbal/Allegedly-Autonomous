@@ -12,6 +12,7 @@ import {
   evmExactRegistration,
 } from './facilitator.js';
 import { readCcdKeyFile, readKeyFile, readTokenFile } from './key-file.js';
+import { createWorstCaseFee } from './fee-rate.js';
 import { jsonLogger } from './log.js';
 import { SponsorBudget } from './sponsor-budget.js';
 import { GrpcWebChainReader } from '@allegedly-autonomous/core';
@@ -49,18 +50,33 @@ const facilitator = buildFacilitator([
       ]
     : []),
 ]);
+// The worst case of one settlement is derived (energy cap x price of energy), never typed in. The price must be readable at
+// start-up: a sponsor that cannot size what it risks does not start.
+const worstCaseFee = feeReader ? createWorstCaseFee(feeReader) : undefined;
+const largestWorstCase = worstCaseFee ? await worstCaseFee('token') : undefined;
+const ccdWorstCase = worstCaseFee ? await worstCaseFee('CCD') : undefined;
+const sponsorBudget =
+  ccd && largestWorstCase !== undefined
+    ? new SponsorBudget({
+        maxSettlements: ccd.budget.maxSettlements,
+        // unless the operator set a total, the budget is the settlements it allows at their worst case
+        maxTotalMicroCcd: ccd.budget.maxTotalMicroCcd ?? largestWorstCase * BigInt(ccd.budget.maxSettlements),
+        reservePerSettlementMicroCcd: largestWorstCase,
+      })
+    : undefined;
 const app = createFacilitatorApp({
   facilitator,
   log,
   networks: [NETWORK],
   maxAmount: config.maxAmount,
-  ...(ccd && feeReader
+  ...(ccd && feeReader && worstCaseFee && sponsorBudget
     ? {
         ccd: {
           network: ccd.network,
           payToAllow: ccd.payToAllow,
           maxAmount: ccd.maxAmount,
-          sponsor: new SponsorBudget(ccd.budget),
+          sponsor: sponsorBudget,
+          worstCaseFee,
           feeOf: async (hash: string) => {
             const found = await feeReader.transactionByHash(hash);
             return found === null || found.cost === null ? null : BigInt(found.cost);
@@ -95,8 +111,10 @@ const server = serve(
             ccdSponsor: ccd.sponsorAddress,
             ccdPayToAllowed: ccd.payToAllow.length,
             ccdMaxAmount: ccd.maxAmount.toString(),
-            sponsorBudgetMicroCcd: ccd.budget.maxTotalMicroCcd.toString(),
+            sponsorBudgetMicroCcd: (sponsorBudget?.snapshot().remainingMicroCcd ?? '0').toString(),
             sponsorMaxSettlements: ccd.budget.maxSettlements,
+            worstCaseCcdFeeMicroCcd: ccdWorstCase?.toString(),
+            worstCaseTokenFeeMicroCcd: largestWorstCase?.toString(),
           }
         : {}),
     });

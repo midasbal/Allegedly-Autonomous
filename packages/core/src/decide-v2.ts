@@ -1,3 +1,4 @@
+import { CCD_ACCOUNT_NAMESPACE } from './namespaces.js';
 import type { AgentRecordExt } from './registry.js';
 import type { KeyRecord } from './registry.js';
 import type { PinResult, Policy } from './types.js';
@@ -147,6 +148,88 @@ export function decideV2(input: { views: NamespaceView[]; policy: Pick<Policy, '
     (v) => v.agent !== null && v.agent.status === 'Active' && v.agent.owner !== v.key.owner,
   );
   return refuse(mismatch ? 'owner_mismatch' : 'key_bound_no_active_agent');
+}
+
+export interface NativeDecisionInput {
+  /** The agent the payment names, from `agentOf` at the pinned block, or null when that token has no agent. */
+  agent: AgentRecordExt | null;
+  /** The agent's registered wallet from `getAgentWallet` at the pinned block, null when it has none, undefined when not read. */
+  wallet: string | null | undefined;
+  /** The sender of the transaction, whose signature has been verified. */
+  sender: string;
+  policy: Pick<Policy, 'pin'>;
+}
+
+/**
+ * The decision for a NATIVE payment, written for what it is and not as a key lookup: no key is bound on this rail, so no key
+ * record is read or invented. The payer is tied to the agent the payment names by one thing, the agent's registered wallet.
+ * In order: the token has an agent (else `wallet_mismatch`: there is no registered wallet for the sender to be); the agent is
+ * Active (else `key_bound_no_active_agent`, the existing reason for a revoked agent); its wallet at the pinned block is the
+ * sender (else `wallet_mismatch`); and a configured pin on the owner or the token holds (`pin_mismatch`). The owner is the
+ * agent's owner, as `agentOf` says. The receipt's match carries `via: 'agent-wallet'` and null key fields.
+ */
+export function decideNative(input: NativeDecisionInput): DecisionV2 {
+  const { agent, wallet, sender, policy } = input;
+  const match: DecodedMatch = {
+    namespace: CCD_ACCOUNT_NAMESPACE,
+    keyOwner: null,
+    keyStatus: null,
+    agentOwner: agent?.owner ?? null,
+    agentStatus: agent?.status ?? null,
+    tokenId: agent?.tokenId ?? null,
+    via: 'agent-wallet',
+  };
+  const noPin: PinResult = { result: 'none' };
+  const refuse = (verdict: VerdictV2, recordsWallet = false): DecisionV2 => ({
+    verdict,
+    pin: noPin,
+    decoded: {
+      matches: [match],
+      ...NOTHING_SELECTED,
+      // a wallet that was read is recorded even when it is not the sender: it is the evidence of the refusal
+      ...(recordsWallet && wallet !== undefined
+        ? {
+            agentWallet: wallet,
+            agentWalletIsOwner: wallet === null || agent === null ? null : wallet === agent.owner,
+          }
+        : {}),
+    },
+  });
+  if (agent === null) return refuse({ decision: 'refuse', reason: 'wallet_mismatch' });
+  if (agent.status !== 'Active') return refuse({ decision: 'refuse', reason: 'key_bound_no_active_agent' });
+  if (wallet === undefined || wallet !== sender)
+    return refuse({ decision: 'refuse', reason: 'wallet_mismatch' }, true);
+
+  const decoded: DecodedV2 = {
+    matches: [match],
+    selected: { namespace: CCD_ACCOUNT_NAMESPACE, owner: agent.owner, tokenId: agent.tokenId },
+    agentUri: agent.agentUri,
+    metadataHash: agent.metadataHash,
+    agentWallet: wallet,
+    agentWalletIsOwner: wallet === agent.owner,
+  };
+  const pin = policy.pin;
+  if (pin?.expectedOwner !== undefined && pin.expectedOwner !== agent.owner) {
+    const detail = { field: 'owner' as const, expected: pin.expectedOwner, got: agent.owner };
+    return {
+      verdict: { decision: 'refuse', reason: 'pin_mismatch', detail },
+      pin: { result: 'fail', ...detail },
+      decoded,
+    };
+  }
+  if (pin?.expectedToken !== undefined && pin.expectedToken !== agent.tokenId) {
+    const detail = { field: 'token' as const, expected: pin.expectedToken, got: agent.tokenId };
+    return {
+      verdict: { decision: 'refuse', reason: 'pin_mismatch', detail },
+      pin: { result: 'fail', ...detail },
+      decoded,
+    };
+  }
+  return {
+    verdict: { decision: 'accept', reason: 'accountable' },
+    pin: pin === undefined ? noPin : { result: 'pass' },
+    decoded,
+  };
 }
 
 /**

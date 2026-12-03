@@ -46,6 +46,18 @@ export interface AccountKeysRecord {
   >;
 }
 
+/** What a transfer of a protocol-level token must agree with: the decimals its amounts are written in. */
+export interface TokenInfoRecord {
+  tokenId: string;
+  decimals: number;
+}
+
+/** The price of one unit of energy in microCCD: `numerator / denominator`, both whole numbers as decimal strings. */
+export interface EnergyRateRecord {
+  numerator: string;
+  denominator: string;
+}
+
 /** A transaction of an account as the node reports it once it is in a block: what a settlement check compares with. */
 export interface TransactionRecord {
   hash: string;
@@ -131,6 +143,16 @@ export interface ChainReader {
   cryptographicParameters?(blockHash: string): Promise<CryptographicParametersRecord>;
   /** Optional, needed only for the native Concordium rail. The keys of an account at the given block, or null if there is none. */
   accountKeys?(address: string, blockHash: string): Promise<AccountKeysRecord | null>;
+  /**
+   * Optional, needed only for a native payment of a protocol-level token. What the chain says about the token at the given
+   * block (its decimals), or null when it has no such token there.
+   */
+  tokenInfo?(tokenId: string, blockHash: string): Promise<TokenInfoRecord | null>;
+  /**
+   * Optional, needed only to size the sponsor's fee reservation. The price of one unit of energy in microCCD at the given block
+   * (default: the last finalized block), as a ratio of two whole numbers.
+   */
+  energyRate?(blockHash?: string): Promise<EnergyRateRecord>;
   /**
    * Optional, needed only to check a native settlement. The transaction with this hash, once the node has it in a block, or
    * null when the node does not know it. It does not depend on a pinned block: a settlement happens after the pin.

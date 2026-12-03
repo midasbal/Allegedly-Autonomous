@@ -62,6 +62,7 @@ export const NODE_READ_IDS = [
   'cryptographicParameters',
   'blockInfo',
   'accountKeys',
+  'tokenInfo',
 ] as const;
 export type NodeReadId = (typeof NODE_READ_IDS)[number];
 
@@ -79,6 +80,8 @@ export interface ReceiptNodeReadV2 {
   credId?: string;
   /** Only for accountKeys: the account whose keys were read, which is the payment's sender. */
   account?: string;
+  /** Only for tokenInfo: the protocol-level token whose decimals were read (a native payment of that token). */
+  tokenId?: string;
   /** SHA-256 of the RFC 8785 canonical form of the response, or of null when the node had none. */
   responseSha256: string;
 }
@@ -184,22 +187,54 @@ export type VerdictV2 =
   /** A native payment that names no agent token: the payer cannot be tied to an agent. */
   | { decision: 'refuse'; reason: 'token_claim_missing' }
   /** A native payment whose sender is not the wallet the claimed agent registered. */
-  | { decision: 'refuse'; reason: 'wallet_mismatch' };
+  | { decision: 'refuse'; reason: 'wallet_mismatch' }
+  /**
+   * A native payment of a protocol-level token that the chain at the pinned block does not support as written: the token is
+   * unknown there, or the transfer was written with other decimals than the token has. It is a refusal of its own because it can
+   * only be known from a chain read, so it cannot be a precheck (prechecks reproduce without the chain).
+   */
+  | { decision: 'refuse'; reason: 'token_invalid'; detail: TokenInvalidDetail };
+
+export type TokenInvalidDetail = 'decimals_mismatch' | 'unknown_token';
+export const TOKEN_INVALID_DETAILS: readonly TokenInvalidDetail[] = ['decimals_mismatch', 'unknown_token'];
 
 export interface DecodedMatch {
   namespace: string;
+  /**
+   * What the key registry says about the key. Null for a native payment, which binds no key: nothing was read here, so nothing
+   * is recorded here (see `via`).
+   */
   keyOwner: string | null;
   keyStatus: 'Active' | 'Revoked' | null;
   agentOwner: string | null;
   agentStatus: 'Active' | 'Revoked' | null;
   tokenId: string | null;
+  /**
+   * Present only on the match of a native payment: the payer is tied to the agent by its registered wallet (`getAgentWallet`),
+   * not by a key. The key fields of such a match are null.
+   */
+  via?: 'agent-wallet';
 }
 
-export interface SelectedMatch {
+/** What a decision rests on: for an EVM payment the owner of the key; for a native one the owner of the agent, as `agentOf` says. */
+export interface EvmSelectedMatch {
   namespace: string;
   keyOwner: string;
   tokenId: string;
+  owner?: undefined;
 }
+export interface NativeSelectedMatch {
+  namespace: string;
+  owner: string;
+  tokenId: string;
+  /** A native match has no key, so no key owner. */
+  keyOwner?: undefined;
+}
+export type SelectedMatch = EvmSelectedMatch | NativeSelectedMatch;
+
+/** The owner a selected match is accountable to. */
+export const selectedOwner = (selected: SelectedMatch): string =>
+  selected.owner !== undefined ? selected.owner : (selected.keyOwner as string);
 
 export interface DecodedV2 {
   /** One entry per accepted namespace, in policy order. */

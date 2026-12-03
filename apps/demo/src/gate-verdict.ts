@@ -19,6 +19,7 @@ import {
   type MandatePolicy,
   type PinResultV2,
   type ReceiptV2,
+  type SelectedMatch,
   type X402Requirements,
 } from '@allegedly-autonomous/core';
 import {
@@ -64,7 +65,7 @@ export interface GateVerdict {
   pin: PinResultV2 | null;
   matched: string | null;
   /** The owner and agent token the gate selected, when it accepted. */
-  selected: { namespace: string; keyOwner: string; tokenId: string } | null;
+  selected: SelectedMatch | null;
   mandate: string | null;
   /** What the receipt recorded about the owner attestation, when the policy asked for one. */
   attestation: NonNullable<ReceiptV2['body']['decoded']>['attestation'] | null;

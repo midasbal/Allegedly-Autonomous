@@ -115,7 +115,8 @@ export type PrecheckDetail =
   | 'expiry_too_far'
   | 'sponsor_not_fee_payer'
   | 'sender_is_sponsor'
-  | 'unsupported_transaction';
+  | 'unsupported_transaction'
+  | 'energy_too_high';
 
 export type UnsupportedSignatureDetail = 'permit2' | 'erc6492' | 'non_ecdsa_length';
 

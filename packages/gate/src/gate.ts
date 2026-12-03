@@ -8,6 +8,7 @@ import {
   parseAcceptNamespaces,
   parseAttestationRequirement,
   parseRequirements,
+  selectedOwner,
   resolveV2,
   type Admission,
   type AnyReceipt,
@@ -536,7 +537,7 @@ export class AccountabilityGate {
       mode = 'reread';
       const selected = verifyBody.decoded?.selected;
       const pin: Pin = {
-        ...(selected?.keyOwner ? { expectedOwner: selected.keyOwner } : {}),
+        ...(selected ? { expectedOwner: selectedOwner(selected) } : {}),
         ...(selected?.tokenId ? { expectedToken: selected.tokenId } : {}),
       };
       const resolution = await resolveV2({
@@ -674,15 +675,16 @@ export class AccountabilityGate {
       // A continued signer inherits the pin record of the signer it continues: the first receipt and the first time seen
       // stay those of the relationship, not of the new key. It does so only for the owner the record names.
       const previous = body.pin.result === 'continued' ? tofu.book.get(body.pin.previousSigner) : undefined;
-      const inherits = previous !== undefined && previous.owner === selected.keyOwner;
+      const owner = selectedOwner(selected);
+      const inherits = previous !== undefined && previous.owner === owner;
       await tofu.book.put(signer, {
-        owner: selected.keyOwner,
+        owner,
         token: selected.tokenId,
         firstReceiptId: inherits ? previous.firstReceiptId : receiptId,
         firstSeenUnix: inherits ? previous.firstSeenUnix : nowUnix,
         updatedUnix: nowUnix,
       });
-    } else if (existing.owner !== selected.keyOwner) {
+    } else if (existing.owner !== selectedOwner(selected)) {
       // A pin appeared for another owner while this payment was being checked. Do not accept it under the old pin.
       throw new Error('the pin changed while the payment was being checked');
     } else if (existing.token !== selected.tokenId) {

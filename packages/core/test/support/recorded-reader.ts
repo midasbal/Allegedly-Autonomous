@@ -13,6 +13,7 @@ import type {
   EncodeArgs,
   InvokeArgs,
   ReaderSession,
+  TokenInfoRecord,
 } from '../../src/chain/reader.js';
 import type { ContractId } from '../../src/types.js';
 
@@ -28,6 +29,7 @@ export interface RecordedCall {
     | 'accountByCredId'
     | 'cryptographicParameters'
     | 'accountKeys'
+    | 'tokenInfo'
     | 'transactionByHash';
   args: unknown;
   result: unknown;
@@ -86,6 +88,8 @@ export class RecordingChainReader implements ChainReader {
     );
   accountKeys = (address: string, blockHash: string) =>
     this.record('accountKeys', { address, blockHash }, () => this.inner.accountKeys!(address, blockHash));
+  tokenInfo = (tokenId: string, blockHash: string) =>
+    this.record('tokenInfo', { tokenId, blockHash }, () => this.inner.tokenInfo!(tokenId, blockHash));
   transactionByHash = (hash: string) =>
     this.record('transactionByHash', { hash }, () => this.inner.transactionByHash!(hash));
 }
@@ -119,5 +123,7 @@ export class RecordedChainReader implements ChainReader {
   // the two reads of the native rail
   accountKeys = (address: string, blockHash: string) =>
     this.get<AccountKeysRecord | null>('accountKeys', { address, blockHash });
+  tokenInfo = (tokenId: string, blockHash: string) =>
+    this.get<TokenInfoRecord | null>('tokenInfo', { tokenId, blockHash });
   transactionByHash = (hash: string) => this.get<TransactionRecord | null>('transactionByHash', { hash });
 }

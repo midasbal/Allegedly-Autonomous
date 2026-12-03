@@ -148,6 +148,7 @@ function summary(stored: StoredReceipt) {
   const body = receipt.body;
   // The store holds receipts of both versions: v2 names the payer and the selected match differently from v1.
   const payer = receipt.v === '2' ? receipt.body.payer?.address : receipt.body.recovered?.address;
+  // (a native payment binds no key: it has no key owner, and the summary says null)
   const keyOwner =
     receipt.v === '2' ? receipt.body.decoded?.selected?.keyOwner : receipt.body.decoded?.keyOwner;
   return {

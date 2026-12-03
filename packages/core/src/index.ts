@@ -28,6 +28,8 @@ export type {
   BlockInfo,
   ChainReader,
   AccountKeysRecord,
+  EnergyRateRecord,
+  TokenInfoRecord,
   CredentialAccountRecord,
   TransactionRecord,
   CryptographicParametersRecord,
@@ -273,10 +275,17 @@ export {
   type PreflightResult,
 } from './accountability.js';
 
+export { decideNative, type NativeDecisionInput } from './decide-v2.js';
+export { TOKEN_INVALID_DETAILS, selectedOwner } from './types-v2.js';
+
 export {
+  BASE_COST_ENERGY,
   CCD_ACCOUNT_NAMESPACE,
   CCD_PAYLOAD_KIND,
   MAX_CCD_EXPIRY_SECONDS,
+  MAX_EXECUTION_ENERGY,
+  tokenInvalidOf,
+  worstCaseFeeMicroCcd,
   ccdMandateTerms,
   ccdPaymentVerdict,
   ccdSignableJson,

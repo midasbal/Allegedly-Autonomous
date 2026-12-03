@@ -1,7 +1,8 @@
 {
   "name": "native-refuse-signature-mismatch-nonce-changed",
-  "note": "The nonce changed after the sender signed, a field only the signature covers: the signature does not verify against the account keys at the pinned block.",
+  "note": "The nonce changed after the sender signed, a field only the signature covers: the signature does not verify against the account keys at the pinned block. Re-derived from the same pinned block and node answers after the native decision was made explicit (the match is an agent-wallet binding with null key fields): the id differs from the live receipt and the recorder signature of the original does not apply.",
   "recorded": "RECORDED from Concordium testnet. Do not edit by hand.",
+  "migrated": true,
   "receipt": {
     "body": {
       "type": "allegedly-autonomous/receipt",
@@ -67,14 +68,7 @@
         "agentRegistry": {
           "index": "12802",
           "subindex": "0"
-        },
-        "nodes": [
-          {
-            "endpoint": "grpc.testnet.concordium.com:20000",
-            "transport": "tls",
-            "role": "primary"
-          }
-        ]
+        }
       },
       "binding": {
         "keyType": "ccd-account",
@@ -113,12 +107,8 @@
       "verdict": {
         "decision": "refuse",
         "reason": "signature_mismatch"
-      },
-      "recorder": {
-        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
       }
-    },
-    "recorderSignature": "0x1a520624bf553b8b237dc1c949dce987fbe7263ebc6e5737b0851ca4c614627b3fe2e6acb593b6a7939e439fc2556f3c2a06ec3f115ccb4fd85c74193c3f8f741b"
+    }
   },
   "calls": [
     {
@@ -127,16 +117,26 @@
       "result": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796"
     },
     {
-      "method": "blockInfo",
+      "method": "moduleRefAt",
       "args": {
-        "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b"
+        "contract": {
+          "index": "12801",
+          "subindex": "0"
+        },
+        "blockHash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b"
       },
-      "result": {
-        "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b",
-        "height": "51613501",
-        "slotTime": "2026-12-03T08:22:04.605Z",
-        "finalized": true
-      }
+      "result": "3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd"
+    },
+    {
+      "method": "moduleRefAt",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "blockHash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b"
+      },
+      "result": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"
     },
     {
       "method": "accountKeys",
@@ -158,6 +158,18 @@
             }
           }
         }
+      }
+    },
+    {
+      "method": "blockInfo",
+      "args": {
+        "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b"
+      },
+      "result": {
+        "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b",
+        "height": "51613501",
+        "slotTime": "2026-12-03T08:22:04.605Z",
+        "finalized": true
       }
     }
   ]

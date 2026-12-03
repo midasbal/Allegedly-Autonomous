@@ -15,6 +15,7 @@ function rig(
     budget?: Partial<ConstructorParameters<typeof SponsorBudget>[0]>;
     fee?: bigint | null;
     settleResult?: unknown;
+    rateUnreadable?: boolean;
   } = {},
 ) {
   const reached = { verify: 0, settle: 0 };
@@ -50,6 +51,12 @@ function rig(
       payToAllow: [SELLER],
       maxAmount: 5_000n,
       sponsor: budget,
+      // a token transfer may carry more energy than a CCD one, so its worst case is larger (the real one is derived, see
+      // worstCaseFeeMicroCcd); a rate that cannot be read rejects
+      worstCaseFee: async (asset) => {
+        if (options.rateUnreadable) throw new Error('no rate');
+        return asset === 'CCD' ? 10_000n : 12_000n;
+      },
       feeOf: async () => (options.fee === undefined ? 1_700n : options.fee),
     },
   });
@@ -199,6 +206,37 @@ describe('the sponsor fee budget', () => {
     const answers = await Promise.all(Array.from({ length: 4 }, () => post('/settle', requirements())));
     expect(answers.every((a) => a.status === 200)).toBe(true);
     expect(reached.settle).toBe(3);
+  });
+});
+
+describe('the reservation is the derived worst case of the asset, per settlement', () => {
+  it('reserves what the worst-case function says for each asset, and a token settlement needs more room than a CCD one', async () => {
+    // 11,000 microCCD of room: a CCD settlement (worst case 10,000) fits, a token one (12,000) does not
+    const { post, requirements, reached, budget } = rig({
+      fee: null,
+      budget: { maxTotalMicroCcd: 11_000n },
+    });
+    const token = await post('/settle', requirements({ asset: 'EUDemo' }));
+    expect(await token.json()).toMatchObject({ success: false, errorReason: 'sponsor_budget_exhausted' });
+    expect(reached.settle).toBe(0);
+    const ccd = await post('/settle', requirements());
+    expect(await ccd.json()).toMatchObject({ success: true });
+    // with the cost unread, the worst case that was reserved is what is recorded as spent
+    expect(budget.snapshot().spentMicroCcd).toBe('10000');
+  });
+
+  it('submits nothing and says why when the price of energy cannot be read', async () => {
+    const { post, requirements, reached, budget } = rig({ rateUnreadable: true });
+    expect(await (await post('/settle', requirements())).json()).toMatchObject({
+      success: false,
+      errorReason: 'sponsor_fee_unknown',
+    });
+    expect(await (await post('/verify', requirements())).json()).toEqual({
+      isValid: false,
+      invalidReason: 'sponsor_fee_unknown',
+    });
+    expect(reached).toEqual({ verify: 0, settle: 0 });
+    expect(budget.snapshot().settlements).toBe(0);
   });
 });
 

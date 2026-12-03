@@ -60,6 +60,26 @@ def decide_v2(matches):
     return "key_bound_no_active_agent", None
 
 
+def selected_owner(selected):
+    """The owner a selected match is accountable to: the agent's owner for a native payment, the key's for an EVM one."""
+    return selected["owner"] if "owner" in selected else selected["keyOwner"]
+
+
+def decide_native(decoded, sender):
+    """The decision for a NATIVE payment, written from the specification and not from the TypeScript: no key is bound, so none
+    is read. The payer is tied to the agent the payment names by the agent's registered wallet. In order: the token has an agent
+    (else wallet_mismatch: there is no registered wallet to be the sender); the agent is Active (else key_bound_no_active_agent);
+    its registered wallet is the sender (else wallet_mismatch). Returns (reason, matched namespace or None)."""
+    match = decoded["matches"][0]
+    if match["agentStatus"] is None:
+        return "wallet_mismatch", None
+    if match["agentStatus"] != "Active":
+        return "key_bound_no_active_agent", None
+    if decoded["agentWallet"] != sender:
+        return "wallet_mismatch", None
+    return "accountable", match["namespace"]
+
+
 import re
 from datetime import datetime
 
@@ -172,7 +192,7 @@ def check_mandate(body):
         return checks
     selected = decoded["selected"]
     slot = int(datetime.fromisoformat(body["chain"]["block"]["slotTime"].replace("Z", "+00:00")).timestamp())
-    status, parsed = assess_mandate(mandate["valueHex"], selected["keyOwner"], slot)
+    status, parsed = assess_mandate(mandate["valueHex"], selected_owner(selected), slot)
     checks["mandate.status"] = mandate["status"] == status
     checks["mandate.parsed"] = mandate.get("parsed") == parsed
     checks["mandate.ownerMatches"] = mandate["ownerMatches"] == (
@@ -326,8 +346,8 @@ def check_attestation(vector):
     reason = body["verdict"]["reason"]
     checks = {}
     if mode is None:
-        # (the read of a native payer's account keys is not an attestation read)
-        attestation_reads = [r for r in body.get("nodeReads", []) if r["id"] != "accountKeys"]
+        # (the reads of a native payer's account keys and of a token's decimals are not attestation reads)
+        attestation_reads = [r for r in body.get("nodeReads", []) if r["id"] not in ("accountKeys", "tokenInfo")]
         checks["attestation.absent-means-off"] = att is None and not attestation_reads and reason not in (
             "attestation_required",
             "attestation_invalid",
@@ -365,12 +385,12 @@ def check_attestation(vector):
         checks["attestation.hash-check"] = recorded["hash"]["result"] == ("pass" if sha is not None and sha == anchored else "fail")
         token = token_address(body["chain"]["agentRegistry"]["index"], body["chain"]["agentRegistry"]["subindex"], selected["tokenId"])
         given = {g["label"]: g["context"] for g in presentation["presentationContext"]["given"]}
-        nonce_ok = given.get("Nonce") == attestation_nonce(token, selected["keyOwner"]) and given.get("ResourceID") == token
+        nonce_ok = given.get("Nonce") == attestation_nonce(token, selected_owner(selected)) and given.get("ResourceID") == token
         if recorded["nonce"]["result"] != "skip":
             checks["attestation.nonce-check"] = recorded["nonce"]["result"] == ("pass" if nonce_ok else "fail")
     if att["credential"] is not None and recorded.get("owner", {}).get("result") not in (None, "skip"):
         checks["attestation.owner-check"] = recorded["owner"]["result"] == (
-            "pass" if att["credential"]["account"] == selected["keyOwner"] else "fail"
+            "pass" if att["credential"]["account"] == selected_owner(selected) else "fail"
         )
     if att["credential"] is not None and recorded.get("status", {}).get("result") not in (None, "skip"):
         checks["attestation.status-check"] = recorded["status"]["result"] == (
@@ -395,7 +415,7 @@ def check_attestation(vector):
             checks["attestation." + name] = recorded[name]["result"] == ("pass" if ok else "fail") and (
                 ok or recorded[name].get("detail") == detail
             )
-    node_ids = [r["id"] for r in body.get("nodeReads", []) if r["id"] != "accountKeys"]
+    node_ids = [r["id"] for r in body.get("nodeReads", []) if r["id"] not in ("accountKeys", "tokenInfo")]
     checks["attestation.node-reads"] = node_ids in ([], ["accountByCredId", "cryptographicParameters"], ["accountByCredId", "cryptographicParameters", "blockInfo"])
     if att["status"] == "absent":
         checks["attestation.absent-has-no-reads"] = node_ids == []
@@ -496,8 +516,11 @@ def check_native(body):
         and tx["asset"] == req["asset"]
         and len(tx["senderSignatures"]) == int(tx["numSignatures"])
     )
+    # the most execution energy a payment may be signed with, by kind (the sponsor's exposure is bounded by it)
+    checks["native.energy"] = int(tx["energy"]) <= {"ccd": 600, "plt": 800}[tx["kind"]]
     reached_signature = chain is not None
     node_reads = [r for r in body.get("nodeReads", []) if r["id"] == "accountKeys"]
+    token_reads = [r for r in body.get("nodeReads", []) if r["id"] == "tokenInfo"]
     if reached_signature:
         checks["native.keys-read"] = (
             len(node_reads) == 1
@@ -510,14 +533,38 @@ def check_native(body):
     elif reached_signature and verdict["reason"] not in ("module_untrusted", "chain_read_failed", "rate_limited"):
         checks["native.payer"] = body["payer"] == {"kind": "ccd-account", "address": tx["sender"], "signature": "verified"}
         decoded = body["decoded"]
-        if verdict["decision"] == "accept":
-            checks["native.wallet-accept"] = decoded["agentWallet"] == tx["sender"] and any(
-                r["id"] == "getAgentWallet" for r in body["reads"]
+        match = decoded["matches"][0]
+        # no key was read on this rail, so nothing about a key is recorded: the match is an agent-wallet binding, and the
+        # selection (if any) names the agent's owner as agentOf says, never a key owner
+        checks["native.match"] = (
+            len(decoded["matches"]) == 1
+            and match["via"] == "agent-wallet"
+            and match["keyOwner"] is None
+            and match["keyStatus"] is None
+            and (
+                decoded["selected"] is None
+                or (
+                    set(decoded["selected"]) == {"namespace", "owner", "tokenId"}
+                    and decoded["selected"]["owner"] == match["agentOwner"]
+                    and decoded["selected"]["tokenId"] == match["tokenId"]
+                )
             )
-        if verdict["reason"] == "wallet_mismatch":
-            checks["native.wallet-refusal"] = decoded["agentWallet"] != tx["sender"] and any(
-                r["id"] == "getAgentWallet" for r in body["reads"]
-            )
+        )
+        # the wallet is read exactly for an Active agent, and an accepted agent's wallet is the sender
+        wallet_reads = [r for r in body["reads"] if r["id"] == "getAgentWallet"]
+        checks["native.wallet-read"] = len(wallet_reads) == (1 if match["agentStatus"] == "Active" else 0)
+        if decoded["selected"] is not None:
+            checks["native.wallet-accept"] = decoded["agentWallet"] == tx["sender"]
+        if verdict["reason"] == "wallet_mismatch" and match["agentStatus"] == "Active":
+            checks["native.wallet-refusal"] = decoded["agentWallet"] != tx["sender"]
+        # a token's decimals are read at the pinned block exactly for a token payment whose agent was accepted
+        expected_token_reads = 1 if (tx["kind"] == "plt" and decoded["selected"] is not None) else 0
+        checks["native.token-read"] = len(token_reads) == expected_token_reads and all(
+            r["tokenId"] == tx["asset"] and r["blockHash"] == chain["block"]["hash"] for r in token_reads
+        )
+        checks["native.token-verdict"] = (verdict["reason"] == "token_invalid") <= (expected_token_reads == 1) and (
+            verdict["reason"] != "token_invalid" or verdict["detail"] in ("decimals_mismatch", "unknown_token")
+        )
     return checks
 
 
@@ -528,11 +575,11 @@ def check_v2_body(vector):
     decoded = body.get("decoded")
     if decoded is None:
         return checks
-    reason, matched = decide_v2(decoded["matches"])
-    if body["payment"]["payloadKind"] == "ccd-exact-sponsored-v1" and reason == "accountable":
-        # an agent that is accountable is accepted for a native payment only if the sender is its registered wallet
-        if decoded["agentWallet"] != body["payment"]["transaction"]["sender"]:
-            reason = "wallet_mismatch"
+    native = body["payment"]["payloadKind"] == "ccd-exact-sponsored-v1"
+    if native:
+        reason, matched = decide_native(decoded, body["payment"]["transaction"]["sender"])
+    else:
+        reason, matched = decide_v2(decoded["matches"])
     verdict = body["verdict"]
     decision = {
         "decision.reason": verdict["reason"] == reason,
@@ -541,7 +588,7 @@ def check_v2_body(vector):
     }
     mandate_on = body["policy"].get("mandate", "off") != "off"
     attestation_on = body["policy"].get("attestation") is not None
-    if (mandate_on or attestation_on) and reason == "accountable":
+    if (mandate_on or attestation_on or verdict["reason"] == "token_invalid") and reason == "accountable":
         # the mandate is applied after an accept, so the base decision is accountable and the mandate says the rest
         decision.pop("decision.reason")
         decision["decision.base-accountable"] = True

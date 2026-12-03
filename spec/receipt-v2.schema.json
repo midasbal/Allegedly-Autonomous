@@ -274,10 +274,17 @@
       "additionalProperties": false,
       "required": ["id", "blockHash", "responseSha256"],
       "properties": {
-        "id": { "enum": ["accountByCredId", "cryptographicParameters", "blockInfo", "accountKeys"] },
+        "id": {
+          "enum": ["accountByCredId", "cryptographicParameters", "blockInfo", "accountKeys", "tokenInfo"]
+        },
         "blockHash": { "$ref": "#/$defs/hex64" },
         "credId": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
         "account": { "$ref": "#/$defs/ccdAccount" },
+        "tokenId": {
+          "description": "Only for tokenInfo: the protocol-level token whose decimals were read at the pinned block.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9._-]{1,128}$"
+        },
         "responseSha256": { "$ref": "#/$defs/hex64" }
       },
       "allOf": [
@@ -290,6 +297,11 @@
           "if": { "properties": { "id": { "const": "accountKeys" } }, "required": ["id"] },
           "then": { "required": ["account"], "properties": { "account": true } },
           "else": { "not": { "type": "object", "properties": { "account": true }, "required": ["account"] } }
+        },
+        {
+          "if": { "properties": { "id": { "const": "tokenInfo" } }, "required": ["id"] },
+          "then": { "required": ["tokenId"], "properties": { "tokenId": true } },
+          "else": { "not": { "type": "object", "properties": { "tokenId": true }, "required": ["tokenId"] } }
         }
       ]
     },
@@ -374,8 +386,14 @@
         "keyStatus": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/status" }] },
         "agentOwner": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
         "agentStatus": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/status" }] },
-        "tokenId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/tokenId" }] }
-      }
+        "tokenId": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/tokenId" }] },
+        "via": {
+          "description": "Only on the match of a native payment: it is tied to the agent by the agent's registered wallet (getAgentWallet), not by a key, so keyOwner and keyStatus are null (nothing was read from the key registry).",
+          "const": "agent-wallet"
+        }
+      },
+      "if": { "properties": { "via": true }, "required": ["via"] },
+      "then": { "properties": { "keyOwner": { "type": "null" }, "keyStatus": { "type": "null" } } }
     },
     "body": {
       "type": "object",
@@ -625,7 +643,7 @@
           "type": "array",
           "items": { "$ref": "#/$defs/nodeRead" },
           "minItems": 1,
-          "maxItems": 4
+          "maxItems": 5
         },
         "decoded": {
           "oneOf": [
@@ -650,7 +668,7 @@
                   "maxItems": 6
                 },
                 "selected": {
-                  "description": "The namespace, key owner and token the decision rests on, or null when nothing was selected.",
+                  "description": "The namespace, owner and token the decision rests on, or null when nothing was selected. For an EVM payment the owner is the key's (keyOwner); for a native payment, which binds no key, it is the agent's, as agentOf says (owner).",
                   "oneOf": [
                     { "type": "null" },
                     {
@@ -660,6 +678,16 @@
                       "properties": {
                         "namespace": { "$ref": "#/$defs/namespace" },
                         "keyOwner": { "$ref": "#/$defs/ccdAccount" },
+                        "tokenId": { "$ref": "#/$defs/tokenId" }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["namespace", "owner", "tokenId"],
+                      "properties": {
+                        "namespace": { "const": "ccd-account" },
+                        "owner": { "$ref": "#/$defs/ccdAccount" },
                         "tokenId": { "$ref": "#/$defs/tokenId" }
                       }
                     }
@@ -868,7 +896,8 @@
                 "attestation_required",
                 "attestation_invalid",
                 "token_claim_missing",
-                "wallet_mismatch"
+                "wallet_mismatch",
+                "token_invalid"
               ]
             },
             "detail": {
@@ -977,7 +1006,8 @@
                       "expiry_too_far",
                       "sponsor_not_fee_payer",
                       "sender_is_sponsor",
-                      "unsupported_transaction"
+                      "unsupported_transaction",
+                      "energy_too_high"
                     ]
                   }
                 }
@@ -1041,6 +1071,13 @@
               },
               "then": {
                 "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
+              }
+            },
+            {
+              "if": { "properties": { "reason": { "const": "token_invalid" } }, "required": ["reason"] },
+              "then": {
+                "required": ["detail"],
+                "properties": { "detail": { "enum": ["decimals_mismatch", "unknown_token"] } }
               }
             },
             {

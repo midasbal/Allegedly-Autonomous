@@ -67,8 +67,9 @@ export async function buildSponsoredTx(args: {
   sponsor: string;
   payTo: string;
   amount: bigint;
-  /** Default CCD. A token id makes it a protocol-level token transfer with 6 decimals. */
+  /** Default CCD. A token id makes it a protocol-level token transfer, written with `decimals` (default 6). */
   tokenId?: string;
+  decimals?: number;
   nonce?: number;
   expiry: number;
   /** Signs with this key instead of the sender's, to make a signature the account's keys do not hold. */
@@ -92,7 +93,7 @@ export async function buildSponsoredTx(args: {
           operations: Cbor.encode([
             {
               [TokenOperationType.Transfer]: {
-                amount: TokenAmount.create(args.amount, 6),
+                amount: TokenAmount.create(args.amount, args.decimals ?? 6),
                 recipient: CborAccountAddress.fromAccountAddress(to),
                 memo: undefined,
               },

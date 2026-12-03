@@ -1,9 +1,9 @@
 import { AccountAddress, Cbor, CborAccountAddress, TokenAmount, Transaction } from '@concordium/web-sdk';
 import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
-import type { AccountKeysRecord } from './chain/reader.js';
+import type { AccountKeysRecord, TokenInfoRecord } from './chain/reader.js';
 import { CCD_ACCOUNT_NAMESPACE } from './namespaces.js';
 import type { PrecheckDetail, Verdict, X402Requirements } from './types.js';
-import type { VerdictV2 } from './types-v2.js';
+import type { TokenInvalidDetail, VerdictV2 } from './types-v2.js';
 
 // The native Concordium rail of x402 (@x402/concordium, scheme "exact", network ccd:<genesis prefix>): the payer signs a V1
 // SPONSORED transaction (a CCD transfer, or a protocol-level token transfer) naming the facilitator's account as sponsor, and
@@ -22,6 +22,50 @@ const CCD_NETWORK = /^ccd:[0-9a-f]{32}$/;
 const TOKEN_ID = /^[0-9a-f]{16}$/;
 /** The longest a sponsored payment may be valid for, in seconds: the facilitator scheme's own cap. */
 export const MAX_CCD_EXPIRY_SECONDS = 600;
+
+/**
+ * The most execution energy a native payment may be signed with, by kind of transfer. The sponsor pays for what a transaction
+ * uses, and for the whole of the signed amount if it runs out, so the signed amount bounds what a payer can make the sponsor
+ * spend. Measured (testnet, SDK 12.1.0): the SDK signs 300 for a CCD transfer and 400 for a token transfer, and one settled
+ * CCD transfer was charged 635 energy in all (the 300, and 335 of base cost for its size and two signatures). The caps are twice
+ * what the SDK signs: room for the SDK to change its defaults, nowhere near the 1,000,000 a hostile payer could write.
+ */
+export const MAX_EXECUTION_ENERGY = { ccd: 600, plt: 800 } as const;
+/**
+ * The base cost of a transaction in energy that is not execution energy (its size and signatures). Measured 335 for a
+ * transfer with one sender and one sponsor signature; the worst-case estimate takes twice that, for accounts with more keys.
+ */
+export const BASE_COST_ENERGY = 700;
+/** The worst-case estimate allows the price of energy to rise by a quarter between the estimate and the settlement. */
+const RATE_MARGIN_PERCENT = 125n;
+
+/**
+ * The most one native settlement can cost the sponsor, in microCCD, by the kind of transfer and the price of energy
+ * (`rate.numerator / rate.denominator` microCCD per energy): the largest signed execution energy the gate accepts plus the
+ * base cost, at the rate plus a margin, rounded up. The facilitator reserves this before it submits anything.
+ */
+export function worstCaseFeeMicroCcd(
+  kind: 'ccd' | 'plt',
+  rate: { numerator: string; denominator: string },
+): bigint {
+  const energy = BigInt(MAX_EXECUTION_ENERGY[kind] + BASE_COST_ENERGY);
+  const numerator = energy * BigInt(rate.numerator) * RATE_MARGIN_PERCENT;
+  const denominator = BigInt(rate.denominator) * 100n;
+  return (numerator + denominator - 1n) / denominator;
+}
+
+/**
+ * What a transfer of a protocol-level token must agree with at the pinned block: the token exists there, and its decimals are
+ * the ones the sender wrote the amount in. Null when it does. A CCD transfer has nothing to check.
+ */
+export function tokenInvalidOf(
+  tx: CcdTransactionRecord,
+  info: TokenInfoRecord | null,
+): TokenInvalidDetail | null {
+  if (tx.kind !== 'plt') return null;
+  if (info === null) return 'unknown_token';
+  return tx.decimals === String(info.decimals) ? null : 'decimals_mismatch';
+}
 
 export interface CcdSignature {
   credential: string;
@@ -404,6 +448,9 @@ export function evaluateCcdPayment(
   if (transaction.toAddress !== requirements.payTo) return refuse(payment, 'pay_to_mismatch');
   if (transaction.amount !== requirements.amount) return refuse(payment, 'amount_mismatch');
   if (transaction.asset !== requirements.asset) return refuse(payment, 'asset_mismatch');
+  // the signed execution energy bounds what the sponsor can be made to pay for this payment (see MAX_EXECUTION_ENERGY)
+  if (Number(transaction.energy) > MAX_EXECUTION_ENERGY[transaction.kind])
+    return refuse(payment, 'energy_too_high');
 
   const expiry = Number(transaction.expiry);
   if (expiry <= options.nowUnix) return refuse(payment, 'expired');
