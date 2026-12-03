@@ -45,6 +45,8 @@ const rig = (
   options: {
     simulate?: OwnerSponsorChain['simulate'];
     waitFinalized?: OwnerSponsorChain['waitFinalized'];
+    /** cosignAndSubmit throws after the sponsor signed: the transaction may have reached the node. */
+    cosignAfterSubmitting?: boolean;
     limits?: OwnerSponsorLimits;
     budgetTotal?: bigint;
     keys?: Parameters<typeof newWorld>[0];
@@ -69,7 +71,10 @@ const rig = (
       }),
     cosignAndSubmit: (signable) => {
       signed.push(signable);
-      return Promise.resolve(HASH);
+      return options.cosignAfterSubmitting === true
+        ? // the transaction reached the node, and then the call failed (a dropped connection while the node answered)
+          Promise.reject(new Error('connection reset after the node took it'))
+        : Promise.resolve(HASH);
     },
     waitFinalized:
       options.waitFinalized ??
@@ -347,6 +352,41 @@ describe('the bounds', () => {
     expect(response.status).toBe(502);
     expect(await response.json()).toMatchObject({ error: 'failed_on_chain', transaction: HASH });
     expect(r.budget.snapshot().spentMicroCcd).toBe('5000000');
+  });
+
+  it('a submit that throws after the sponsor signed counts the worst case as spent and keeps the slots (the fee may be spent)', async () => {
+    const worst = ownerWorstCaseFeeMicroCcd(parseOwnerTransaction(await registerKey())!, RATE)!;
+    const r = rig({ cosignAfterSubmitting: true });
+    const response = await post(r, await registerKey({ nonce: 1 }));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toEqual({ error: 'unconfirmed' });
+    // the worst case is spent, nothing is left reserved, and the call is counted
+    expect(r.budget.snapshot()).toMatchObject({
+      spentMicroCcd: worst.toString(),
+      reservedMicroCcd: '0',
+      settlements: 1,
+    });
+    expect(r.logs.some((line) => line.includes('owner_sponsor_unconfirmed'))).toBe(true);
+    // the slots stay taken: of the three calls an account may make in a day, one is used by the thrown one
+    let accepted = 0;
+    for (let nonce = 2; nonce <= 5; nonce++) {
+      const next = await post(r, await registerKey({ nonce }));
+      if (next.status !== 429) accepted++;
+    }
+    expect(accepted).toBe(2);
+  });
+
+  it('a failure BEFORE the sponsor signs still gives the reservation and the slots back', async () => {
+    const r = rig({
+      simulate: () => Promise.reject(new Error('node unreachable')),
+    });
+    for (let nonce = 1; nonce <= 5; nonce++) {
+      const response = await post(r, await registerKey({ nonce }));
+      expect(response.status).toBe(500);
+    }
+    // five failures, and the allowance of three was never used up: nothing was submitted, so nothing was counted
+    expect(r.signed).toEqual([]);
+    expect(r.budget.snapshot()).toMatchObject({ spentMicroCcd: '0', reservedMicroCcd: '0', settlements: 0 });
   });
 
   it('a transaction submitted whose outcome could not be read keeps its worst case as spent', async () => {

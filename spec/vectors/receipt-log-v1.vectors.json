@@ -1,0 +1,2205 @@
+{
+  "description": "Test vectors for the seller receipt log (receipt-log-v1.schema.json), its anchors, and the paying agent log (agent-log-v1.schema.json). The hash of an entry is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of the entry without its hash; the first prev is 64 zeros. The receipt ids are those of real receipts (their bodies are what the resolver produced from reads recorded on the live Concordium testnet); the entries, anchors and agent entries are constructed over them. The txHash and block of an anchor record are made up: no transaction has them, so an anchor is checked against the log only. Every broken case says which entry breaks first and why.",
+  "provenance": {
+    "receipts": "recorded (reads of the live testnet), signed by a throwaway recorder key",
+    "logsAndAnchors": "constructed"
+  },
+  "entryHashAlgorithm": "lowercase hex of SHA-256 over the RFC 8785 canonical UTF-8 bytes of the entry without its hash field",
+  "genesisPrev": "0000000000000000000000000000000000000000000000000000000000000000",
+  "anchor": {
+    "tag": "aa-log/v1",
+    "bytes": 81,
+    "registerDataLimitBytes": 256,
+    "layout": "tag (9 ASCII bytes), seller account address (32 bytes), seq (8 bytes, big endian), head hash (32 bytes)"
+  },
+  "logs": [
+    {
+      "name": "valid",
+      "note": "A log over real receipts: a receipt entry for each, then a settlement entry for each settled one. Every hash is the canonical hash of its entry without the hash.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 15,
+        "head": {
+          "seq": "15",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      }
+    },
+    {
+      "name": "valid-empty",
+      "note": "A log with no entries verifies, and has no head.",
+      "entries": [],
+      "expect": {
+        "ok": true,
+        "count": 0,
+        "head": null
+      }
+    },
+    {
+      "name": "changed-receipt-id",
+      "note": "The receipt id of entry 4 is changed. Its own hash no longer matches: entry 4 is the first that breaks.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 3,
+        "seq": "4",
+        "reason": "hash_mismatch"
+      }
+    },
+    {
+      "name": "changed-time",
+      "note": "The time of entry 5 is changed: its own hash no longer matches.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 4,
+        "seq": "5",
+        "reason": "hash_mismatch"
+      }
+    },
+    {
+      "name": "deleted-entry",
+      "note": "Entry 5 is deleted, and the rest left as they were: the seqs have a gap. The entry after the deletion is the first that breaks.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 4,
+        "seq": "6",
+        "reason": "seq_not_contiguous"
+      }
+    },
+    {
+      "name": "swapped-entries",
+      "note": "Entries 3 and 4 are swapped: the first of them is out of order.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 2,
+        "seq": "4",
+        "reason": "seq_not_contiguous"
+      }
+    },
+    {
+      "name": "wrong-first-prev",
+      "note": "The first entry does not start from 64 zeros.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "1111111111111111111111111111111111111111111111111111111111111111",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 0,
+        "seq": "1",
+        "reason": "prev_mismatch"
+      }
+    },
+    {
+      "name": "changed-and-rehashed",
+      "note": "Entry 4 is changed and its own hash recomputed: it is internally consistent, and the chain breaks at the NEXT entry, whose prev is the old hash.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "6caf10e9c17965765e5d9dd6237cc735730a17675aad00256234f7a5931f096a"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 4,
+        "seq": "5",
+        "reason": "prev_mismatch"
+      }
+    },
+    {
+      "name": "malformed-receipt-id",
+      "note": "A receipt id that is not 64 lowercase hex characters.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "abc",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 1,
+        "seq": "2",
+        "reason": "entry_malformed"
+      }
+    },
+    {
+      "name": "number-for-seq",
+      "note": "A seq written as a JSON number: every number in these formats is a decimal string.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": 2,
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 1,
+        "seq": null,
+        "reason": "entry_malformed"
+      }
+    },
+    {
+      "name": "extra-field",
+      "note": "A field beyond the six: the log holds ids and hashes, never a body.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1700000000",
+          "seq": "2",
+          "prev": "41c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+          "hash": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "3",
+          "prev": "67b3698aad5c2146c4208a496ebfa9048c965735b9052ddd3e7267af56be3068",
+          "hash": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "body": {}
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "9",
+          "prev": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e",
+          "hash": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "10",
+          "prev": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "hash": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "11",
+          "prev": "43e1ec80b074b82e4aa2a0b9b343822e475833daae39cdfdcd58102004b68f84",
+          "hash": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "12",
+          "prev": "60d889b81b4bbbc0be25db74ec0c11f70a49cdd89aac93782f6e13b7ef5411b7",
+          "hash": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "13",
+          "prev": "36bf9cae19511783e8b27c7a6b521dc6b58746228bbc30259c90bc07351089bc",
+          "hash": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "14",
+          "prev": "8573e8185d0c6efc7ea64b7f978e6b4271b1303fdab5b90dd4e2a707f792138b",
+          "hash": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "15",
+          "prev": "7aaffa805416b383c070da3412557de3afe41dc09449aa28a7b69545ff8ddcae",
+          "hash": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 2,
+        "seq": "3",
+        "reason": "entry_malformed"
+      }
+    },
+    {
+      "name": "settlement-without-receipt",
+      "note": "A settlement entry for a receipt that has no entry before it.",
+      "entries": [
+        {
+          "kind": "settlement",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "b786078ec72f9493a52bf798f9c13302e4185863a0651d34e137be6d0a085edf"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 0,
+        "seq": "1",
+        "reason": "settlement_without_receipt"
+      }
+    },
+    {
+      "name": "receipt-logged-twice",
+      "note": "The same receipt id logged as a receipt twice.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "1",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "88adba0d648c950950fe5530a25f8b4c7c73e581f12af47184f65a618bee94e9"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "fd1b33ff6adbb439a42ccdb4106cfba0b6eef6aab9fce86728594829d33ab40d",
+          "recordedAtUnix": "2",
+          "seq": "2",
+          "prev": "88adba0d648c950950fe5530a25f8b4c7c73e581f12af47184f65a618bee94e9",
+          "hash": "0213d4baccb75b983f93891ff4ee502ebcd2ff134e4fa8af06ded3f656028f2f"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 1,
+        "seq": "2",
+        "reason": "receipt_id_repeated"
+      }
+    },
+    {
+      "name": "valid-segment",
+      "note": "Entries 4 to 8 of the valid log, checked as a segment from the prev and seq they start at (a bundle holds a segment).",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 5,
+        "head": {
+          "seq": "8",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        }
+      },
+      "segment": {
+        "firstPrev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+        "firstSeq": "4"
+      }
+    },
+    {
+      "name": "segment-wrong-start",
+      "note": "The same segment, said to start from the genesis prev.",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "4",
+          "prev": "1f1162c5a304aee905a27e6d4300a9fc5f979d9c48b60aa0f4bc1b263e311203",
+          "hash": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "5",
+          "prev": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "hash": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "6",
+          "prev": "91f2d67359286e3e0c12a365ea4bb74508084b053bc6cef3c37d60f786e2f631",
+          "hash": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "7",
+          "prev": "8860a8cac61c4991d40bd7c706cdb4a155fbc591d1d710c51071d6cfd3f59e75",
+          "hash": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "8",
+          "prev": "94464d60cafbff716770b432cf7ac261b732c2597ff1d053e017e72616dde437",
+          "hash": "dbbb2997a5b47484ba806c5ea202b0a533fa7bda80bebc7f92626bf5da80191e"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 0,
+        "seq": "4",
+        "reason": "prev_mismatch"
+      },
+      "segment": {
+        "firstPrev": "0000000000000000000000000000000000000000000000000000000000000000",
+        "firstSeq": "4"
+      }
+    },
+    {
+      "name": "rebuilt-after-omission",
+      "note": "The log of a seller that removed one receipt from before an anchor and chained everything after it again: it VERIFIES on its own. Only the anchor, made before, shows it (see anchors-against-rebuilt).",
+      "entries": [
+        {
+          "kind": "receipt",
+          "receiptId": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "recordedAtUnix": "1700000001",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "df0586f2bf4ad3df64e4e31fce000428ee43c62577bde8df2e4b627d976706c9"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "2",
+          "prev": "df0586f2bf4ad3df64e4e31fce000428ee43c62577bde8df2e4b627d976706c9",
+          "hash": "479700bf20657190a9b93ac65f81f6b81d56c1283c9b4cfdb8a617c6de3fb19e"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "recordedAtUnix": "1700000002",
+          "seq": "3",
+          "prev": "479700bf20657190a9b93ac65f81f6b81d56c1283c9b4cfdb8a617c6de3fb19e",
+          "hash": "c35cc5b93b529c2c6ba158e599d448252f7c5e7230c668d702cbc9e6da3d746e"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "recordedAtUnix": "1700000003",
+          "seq": "4",
+          "prev": "c35cc5b93b529c2c6ba158e599d448252f7c5e7230c668d702cbc9e6da3d746e",
+          "hash": "f970bb0c8e6d0af81fee021dce788f71bcfc1fea5f3c419bfb95d79ee15985d5"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "5",
+          "prev": "f970bb0c8e6d0af81fee021dce788f71bcfc1fea5f3c419bfb95d79ee15985d5",
+          "hash": "3b09df7c2021e3ed8a8449a050160d7b3c05351c22afabe630a47c4d5ea668a6"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "recordedAtUnix": "1700000004",
+          "seq": "6",
+          "prev": "3b09df7c2021e3ed8a8449a050160d7b3c05351c22afabe630a47c4d5ea668a6",
+          "hash": "ff12fc95ea3b18eb77f2ac82d20af5d063523f245d590cccf1495ca04a4a660f"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "788d9c89a923f2212b60ed56fb5a39c947fbd73f95b357d0993088cc8e40788f",
+          "recordedAtUnix": "1700000005",
+          "seq": "7",
+          "prev": "ff12fc95ea3b18eb77f2ac82d20af5d063523f245d590cccf1495ca04a4a660f",
+          "hash": "79309edd859b87842b9c2599aba56fef275986739204c825abf299f794e3f2df"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "8",
+          "prev": "79309edd859b87842b9c2599aba56fef275986739204c825abf299f794e3f2df",
+          "hash": "df69616ef13a9eac0a574e339525fea48014be5f07841454e41e476758fef3e4"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "d9845548e9aca4880109b26e3ea22dd2c69bea662af715bfcc4a2c012e4d52ec",
+          "recordedAtUnix": "1700000006",
+          "seq": "9",
+          "prev": "df69616ef13a9eac0a574e339525fea48014be5f07841454e41e476758fef3e4",
+          "hash": "dd2d4cb66258967999bdd4328c229125761cdd7439550dc511918881d1c3301d"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "388a85f71270f06f3207582b4c4e5a2da8574fce8eaef220bca361b3ee968c96",
+          "recordedAtUnix": "1700000007",
+          "seq": "10",
+          "prev": "dd2d4cb66258967999bdd4328c229125761cdd7439550dc511918881d1c3301d",
+          "hash": "b7d054cf20527ef52ca57e2358a8f8eb9e97ef5bd449b9075aa611633de077eb"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "11",
+          "prev": "b7d054cf20527ef52ca57e2358a8f8eb9e97ef5bd449b9075aa611633de077eb",
+          "hash": "b6a189e4ff9221ff9f9220422af7f68ca2ce05c3880584753c04fba3071f88ba"
+        },
+        {
+          "kind": "settlement",
+          "receiptId": "1ffced1ac118366e6cf2f57b140c1718315c2e82fa9a3e5cdeefedd69383efbc",
+          "recordedAtUnix": "1700000008",
+          "seq": "12",
+          "prev": "b6a189e4ff9221ff9f9220422af7f68ca2ce05c3880584753c04fba3071f88ba",
+          "hash": "d9af1b441c83a7e67948501b90917577a7bcd99559ffbe212630f9f686b72077"
+        },
+        {
+          "kind": "receipt",
+          "receiptId": "264fd1f8d3bc72f373329e5609c7c501651cff1de55656a1adca7e8a221316da",
+          "recordedAtUnix": "1700000009",
+          "seq": "13",
+          "prev": "d9af1b441c83a7e67948501b90917577a7bcd99559ffbe212630f9f686b72077",
+          "hash": "f3983b7e7024e8f2618310697a41affd388157757e2fe961f6f21b3b6645de9e"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 13,
+        "head": {
+          "seq": "13",
+          "hash": "f3983b7e7024e8f2618310697a41affd388157757e2fe961f6f21b3b6645de9e"
+        }
+      }
+    }
+  ],
+  "anchorCases": [
+    {
+      "name": "anchors-match",
+      "note": "Two anchors whose heads are the hashes of the log entries at their seqs.",
+      "log": "valid",
+      "anchors": [
+        {
+          "txHash": "01ababababababababababababababababababababababababababababababab",
+          "block": "01cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "4",
+          "head": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001004"
+        },
+        {
+          "txHash": "02ababababababababababababababababababababababababababababababab",
+          "block": "02cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "9",
+          "head": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001009"
+        }
+      ],
+      "expect": null
+    },
+    {
+      "name": "anchor-wrong-head",
+      "note": "The second anchor names the right seq and a head that is not that entry.",
+      "log": "valid",
+      "anchors": [
+        {
+          "txHash": "01ababababababababababababababababababababababababababababababab",
+          "block": "01cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "4",
+          "head": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001004"
+        },
+        {
+          "txHash": "02ababababababababababababababababababababababababababababababab",
+          "block": "02cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "9",
+          "head": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001009"
+        }
+      ],
+      "expect": {
+        "index": 1,
+        "reason": "anchor_head_not_in_log"
+      }
+    },
+    {
+      "name": "anchor-seq-past-the-log",
+      "note": "An anchor at a seq the log does not reach.",
+      "log": "valid",
+      "anchors": [
+        {
+          "txHash": "01ababababababababababababababababababababababababababababababab",
+          "block": "01cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "9999",
+          "head": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001004"
+        }
+      ],
+      "expect": {
+        "index": 0,
+        "reason": "anchor_seq_not_in_log"
+      }
+    },
+    {
+      "name": "anchors-against-rebuilt",
+      "note": "The anchors made before the omission, against the rebuilt log: the first anchor no longer matches.",
+      "log": "rebuilt-after-omission",
+      "anchors": [
+        {
+          "txHash": "01ababababababababababababababababababababababababababababababab",
+          "block": "01cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "4",
+          "head": "9589968ed10b8daf260f4e57884bd6db54a0fc68d46d2be406a02b9d21bf251e",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001004"
+        },
+        {
+          "txHash": "02ababababababababababababababababababababababababababababababab",
+          "block": "02cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "seq": "9",
+          "head": "38c5dc3895b6b0487fba3cb1d4cfe1c9d548fed7f6e2359e130c8dab7e7f84ca",
+          "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "atUnix": "1700001009"
+        }
+      ],
+      "expect": {
+        "index": 0,
+        "reason": "anchor_head_not_in_log"
+      }
+    }
+  ],
+  "anchorData": [
+    {
+      "name": "seq-1",
+      "claim": {
+        "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+        "seq": "1",
+        "head": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+      },
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384000000000000000111d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c",
+      "valid": true
+    },
+    {
+      "name": "seq-258",
+      "claim": {
+        "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+        "seq": "258",
+        "head": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+      },
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384000000000000010211d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c",
+      "valid": true
+    },
+    {
+      "name": "seq-large",
+      "claim": {
+        "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+        "seq": "9999999999999999999",
+        "head": "11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c"
+      },
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea5773848ac7230489e7ffff11d1af17909d6aade3af194ba2a08a3ca70112e85b69d45157695b4f2be0877c",
+      "valid": true
+    },
+    {
+      "name": "too-short",
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384000000000000000541c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ff",
+      "valid": false
+    },
+    {
+      "name": "too-long",
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384000000000000000541c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad00",
+      "valid": false
+    },
+    {
+      "name": "wrong-tag",
+      "hex": "61612d6c6f672f76328a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384000000000000000541c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+      "valid": false
+    },
+    {
+      "name": "seq-zero",
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384000000000000000041c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+      "valid": false
+    },
+    {
+      "name": "seq-over-19-digits",
+      "hex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea5773848b0000000000000541c4d60b7756fab0f8274d9a6a369a8c912ebbd9a914a40b53f72093c804ffad",
+      "valid": false
+    }
+  ],
+  "agentLogs": [
+    {
+      "name": "valid",
+      "note": "An agent log: one entry for each payment the agent made to the seller, each with the receipt id and settlement the seller named.",
+      "entries": [
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "settlementTx": "0x95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "2",
+          "prev": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314",
+          "hash": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "3",
+          "prev": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710",
+          "hash": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "settlementTx": "0x576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "4",
+          "prev": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de",
+          "hash": "09480d7ca66768077cd348d29f48c89272d15ef98553a7fb11efbf409542d5f4"
+        }
+      ],
+      "expect": {
+        "ok": true,
+        "count": 4,
+        "head": {
+          "seq": "4",
+          "hash": "09480d7ca66768077cd348d29f48c89272d15ef98553a7fb11efbf409542d5f4"
+        }
+      }
+    },
+    {
+      "name": "changed-amount",
+      "note": "The amount of entry 2 is changed after it was written.",
+      "entries": [
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "settlementTx": "0x95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "999999",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "2",
+          "prev": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314",
+          "hash": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "3",
+          "prev": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710",
+          "hash": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "settlementTx": "0x576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "4",
+          "prev": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de",
+          "hash": "09480d7ca66768077cd348d29f48c89272d15ef98553a7fb11efbf409542d5f4"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 1,
+        "seq": "2",
+        "reason": "hash_mismatch"
+      }
+    },
+    {
+      "name": "deleted-entry",
+      "note": "Entry 2 is deleted.",
+      "entries": [
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "3",
+          "prev": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710",
+          "hash": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "settlementTx": "0x576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "4",
+          "prev": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de",
+          "hash": "09480d7ca66768077cd348d29f48c89272d15ef98553a7fb11efbf409542d5f4"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 1,
+        "seq": "3",
+        "reason": "seq_not_contiguous"
+      }
+    },
+    {
+      "name": "unknown-outcome",
+      "note": "An outcome that is not one of the six.",
+      "entries": [
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "d715ddd42b2e9164979b5d034c923df246a3762cf8b4bee1b83e287eba97898b",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "shrugged",
+          "seq": "1",
+          "prev": "0000000000000000000000000000000000000000000000000000000000000000",
+          "hash": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "settlementTx": "0x95f7747e6e797abf6e2028900670a96911ad97049d4de5b6da4db64ddde88e1a",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "2",
+          "prev": "8902f1cda4e02eb4bbb9de02f7093f9a95033622933747dc878315ab28b69314",
+          "hash": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "11f9b141584bfacfa497c805bb106308e5170b70b69f52dfaad4bbc1f1551e6a",
+          "settlementTx": null,
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "3",
+          "prev": "0b5832c880e4f6c4620ae7ee7be087853eca4bea3eefdd6cef0d456711d90710",
+          "hash": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de"
+        },
+        {
+          "sellerOrigin": "http://127.0.0.1:4021",
+          "receiptIdHeader": "576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "settlementTx": "0x576825e7c07382e9d61f776e6b244a167bea0deb6418363161d77db00a338dc0",
+          "rail": "evm",
+          "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+          "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+          "amount": "1000",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "block": null,
+          "payeeCheck": {
+            "policy": "record",
+            "checked": true,
+            "accountable": true,
+            "reason": "accountable",
+            "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+            "token": "9a06000000000000",
+            "namespace": "eip155:84532",
+            "block": null
+          },
+          "outcome": "paid",
+          "seq": "4",
+          "prev": "9dc87fd87a2c88df6d9970d93fa5c3bbcb149ae60ddffb5f0e623fc37ec419de",
+          "hash": "09480d7ca66768077cd348d29f48c89272d15ef98553a7fb11efbf409542d5f4"
+        }
+      ],
+      "expect": {
+        "ok": false,
+        "index": 0,
+        "seq": "1",
+        "reason": "entry_malformed"
+      }
+    }
+  ]
+}

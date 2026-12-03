@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://allegedly-autonomous.example/spec/agent-log-v1.schema.json",
+  "title": "Agent log v1: one entry of a paying agent's own hash-chained log",
+  "description": "The same hash chain as the seller's receipt log (receipt-log-v1.schema.json), with one entry for every payment attempt: a payment the agent was asked for and either signed or declined to sign. The agent writes the entry before it returns, and the file survives restarts. seq starts at 1 and has no gap; prev is the hash of the previous entry (64 zeros for the first); hash is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of the entry WITHOUT its hash field. Every number is a decimal string. `payer` is a field beyond the minimal list of the design (seq, sellerOrigin, receiptIdHeader, settlementTx, rail, payTo, amount, asset, block, payeeCheck, outcome, prev, hash): the audit compares it with the payer of the seller's receipt. The audit holds these entries against the seller's receipts; see audit in the README.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "seq",
+    "sellerOrigin",
+    "receiptIdHeader",
+    "settlementTx",
+    "rail",
+    "payer",
+    "payTo",
+    "amount",
+    "asset",
+    "block",
+    "payeeCheck",
+    "outcome",
+    "prev",
+    "hash"
+  ],
+  "properties": {
+    "seq": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+    "sellerOrigin": { "type": "string", "pattern": "^https?://[^/\\s?#]{1,200}$" },
+    "receiptIdHeader": { "oneOf": [{ "$ref": "#/$defs/hex64" }, { "type": "null" }] },
+    "settlementTx": {
+      "oneOf": [{ "type": "string", "pattern": "^(0x[0-9a-fA-F]{64}|[0-9a-f]{64})$" }, { "type": "null" }]
+    },
+    "rail": { "enum": ["evm", "ccd", null] },
+    "payer": { "$ref": "#/$defs/shortOrNull" },
+    "payTo": { "$ref": "#/$defs/shortOrNull" },
+    "amount": { "oneOf": [{ "$ref": "#/$defs/decimal" }, { "type": "null" }] },
+    "asset": { "$ref": "#/$defs/shortOrNull" },
+    "block": { "$ref": "#/$defs/blockOrNull" },
+    "payeeCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy", "checked", "accountable", "reason", "owner", "token", "namespace", "block"],
+      "properties": {
+        "policy": { "enum": ["off", "record", "require"] },
+        "checked": { "type": "boolean" },
+        "accountable": { "type": "boolean" },
+        "reason": { "type": "string", "pattern": "^[\\x20-\\x7e]{0,200}$" },
+        "owner": { "$ref": "#/$defs/shortOrNull" },
+        "token": { "$ref": "#/$defs/shortOrNull" },
+        "namespace": { "$ref": "#/$defs/shortOrNull" },
+        "block": { "$ref": "#/$defs/blockOrNull" }
+      }
+    },
+    "outcome": {
+      "enum": [
+        "paid",
+        "seller_refused",
+        "payee_refused",
+        "preflight_refused",
+        "no_acceptable_requirement",
+        "failed"
+      ]
+    },
+    "prev": { "$ref": "#/$defs/hex64" },
+    "hash": { "$ref": "#/$defs/hex64" }
+  },
+  "$defs": {
+    "hex64": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "decimal": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$" },
+    "shortOrNull": {
+      "oneOf": [{ "type": "string", "pattern": "^[\\x20-\\x7e]{1,200}$" }, { "type": "null" }]
+    },
+    "blockOrNull": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["height", "hash"],
+          "properties": { "height": { "$ref": "#/$defs/decimal" }, "hash": { "$ref": "#/$defs/hex64" } }
+        },
+        { "type": "null" }
+      ]
+    }
+  }
+}

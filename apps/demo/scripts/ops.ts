@@ -19,6 +19,11 @@
 //                  register a new agent that carries the key bound under <ns> as its external reference
 //   ops revoke [--namespace <ns>]
 //                  revoke the active agent that stands behind the key under <ns>
+//   ops log-anchor --log <receipt-log.jsonl> --anchors <log-anchors.jsonl> [--dry-run]
+//                  anchor the head of the seller's receipt log on Concordium: ONE register-data transaction from the seller's own
+//                  account (AA_ANCHOR_ADDRESS, AA_ANCHOR_KEY_FILE), 81 bytes of the 256 allowed. The log is verified first. The
+//                  anchor is appended to the anchors file once the transaction is finalized. --dry-run builds and signs the
+//                  transaction, prints the data, and sends nothing.
 //   ops submit-proof <proof.json>
 //                  the owner's side of `allegedly bind sign`: checks the agent's signed proof and, if every check passes,
 //                  sends it to the key registry from the owner account. Needs no key of the agent's.
@@ -65,13 +70,18 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   LEGACY_NAMESPACE,
+  REGISTER_DATA_MAX_BYTES,
   buildMandate,
   isNamespace,
   namespaceForChain,
   parseAttestationRequirement,
+  verifyReceiptLog,
 } from '@allegedly-autonomous/core';
+import { readJsonLinesFile } from '@allegedly-autonomous/core/node';
 import { NETWORK } from '../src/config.js';
 import { gateVerdict } from '../src/gate-verdict.js';
+import { readCcdKeyFile } from '../src/key-file.js';
+import { anchorHead, createAnchorSender, lastAnchoredSeq } from '../src/log-anchor.js';
 import { createOps } from '../src/ops.js';
 
 const { positionals, values } = parseArgs({
@@ -93,6 +103,8 @@ const { positionals, values } = parseArgs({
     uri: { type: 'string' },
     file: { type: 'string' },
     'requirement-file': { type: 'string' },
+    log: { type: 'string' },
+    anchors: { type: 'string' },
   },
 });
 const command = positionals[0];
@@ -183,6 +195,55 @@ else if (command === 'submit-proof') {
       values['dry-run'] === true
         ? await ops.submitProof(proof, { dryRun: true })
         : await ops.submitProof(proof),
+      null,
+      2,
+    ),
+  );
+} else if (command === 'log-anchor') {
+  // Anchors the head of the seller's receipt log on Concordium: one register-data transaction from the seller's own account.
+  const logPath = values.log;
+  const anchorsPath = values.anchors;
+  const address = process.env['AA_ANCHOR_ADDRESS'];
+  const keyFile = process.env['AA_ANCHOR_KEY_FILE'];
+  if (!logPath || !anchorsPath || !address || !keyFile)
+    throw new Error(
+      'usage: AA_ANCHOR_ADDRESS=<seller account> AA_ANCHOR_KEY_FILE=<its key file> ops log-anchor --log <receipt-log.jsonl> --anchors <log-anchors.jsonl> [--dry-run]',
+    );
+  const entries = (await readJsonLinesFile(logPath)) ?? [];
+  const verified = verifyReceiptLog(entries);
+  if (!verified.ok)
+    throw new Error(
+      `the log does not verify (entry ${verified.break.seq ?? '?'}: ${verified.break.reason}): nothing is anchored`,
+    );
+  const node = (process.env['AA_CCD_NODE'] ?? 'grpc.testnet.concordium.com:20000').split(':');
+  const sender = createAnchorSender({
+    address,
+    keyHex: await readCcdKeyFile(keyFile, 'log anchor'),
+    host: node[0]!,
+    port: Number(node[1] ?? '20000'),
+    useTls: process.env['AA_CCD_NODE_TLS'] !== 'off',
+  });
+  const outcome = await anchorHead({
+    head: verified.head,
+    anchorsFile: anchorsPath,
+    sender,
+    ...(lastAnchoredSeq((await readJsonLinesFile(anchorsPath)) ?? []) !== undefined
+      ? { lastAnchoredSeq: lastAnchoredSeq((await readJsonLinesFile(anchorsPath)) ?? [])! }
+      : {}),
+    dryRun: values['dry-run'] === true,
+  });
+  console.log(
+    JSON.stringify(
+      typeof outcome === 'string'
+        ? { result: outcome }
+        : {
+            dryRun: outcome.record === null,
+            claim: outcome.claim,
+            bytes: outcome.dataHex.length / 2,
+            registerDataLimitBytes: REGISTER_DATA_MAX_BYTES,
+            dataHex: outcome.dataHex,
+            ...(outcome.record ? { anchor: outcome.record } : {}),
+          },
       null,
       2,
     ),

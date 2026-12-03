@@ -23,6 +23,8 @@ export interface CliContext {
   confirm?(prompt: string): Promise<boolean>;
   /** The current time. Absent means the system clock. */
   now?(): Date;
+  /** The HTTP client the audit asks a seller for receipts with. Absent means the global fetch. Only tests substitute it. */
+  fetch?: typeof globalThis.fetch;
   /** How a card is fetched. Absent means the Node fetcher with all of its limits. Only tests substitute it. */
   fetchCard?: CardFetcher;
   /**

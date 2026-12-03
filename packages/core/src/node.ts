@@ -16,6 +16,16 @@ import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { CARD_LIMITS, type CardFetchError, type CardFetcher, type FetchedCard } from './card.js';
 
+// What a seller keeps on disk, read from a copy of its data directory (see store-read.ts).
+export {
+  ANCHORS_FILE,
+  RECEIPTS_FILE,
+  RECEIPT_LOG_FILE,
+  readJsonLinesFile,
+  readReceiptStoreDir,
+  type StoreContents,
+} from './store-read.js';
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Which addresses may be connected to
 

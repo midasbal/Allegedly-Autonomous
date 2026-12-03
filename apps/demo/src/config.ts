@@ -74,6 +74,16 @@ export interface SellerConfig {
    * default for the demo seller. Off, the seller works with every agent exactly as before.
    */
   advertise: boolean;
+  /**
+   * The receipt log (AA_RECEIPT_LOG=on): a hash-chained sidecar beside the receipt store, one entry per stored receipt and per
+   * settlement addendum, ids and hashes only. Off by default.
+   */
+  receiptLog: boolean;
+  /**
+   * Anchoring the log head on Concordium from the seller's own account (AA_LOG_ANCHOR_ADDRESS, AA_LOG_ANCHOR_KEY_FILE), and,
+   * with AA_LOG_ANCHOR_EVERY=N, automatically every N entries. Absent: anchors are made on demand (the ops command) only.
+   */
+  logAnchor?: { address: string; keyFile: string; every?: number };
   /** The native Concordium rail, beside the EVM one. Absent: the seller takes EVM payments only. */
   ccd?: SellerCcdConfig;
   /**
@@ -284,6 +294,32 @@ export function readOwnerSponsorConfig(
   };
 }
 
+function readReceiptLogSetting(env: Record<string, string | undefined>): boolean {
+  const mode = env['AA_RECEIPT_LOG'] ?? 'off';
+  if (mode !== 'on' && mode !== 'off') throw new Error('AA_RECEIPT_LOG must be on or off');
+  const anchoring =
+    env['AA_LOG_ANCHOR_ADDRESS'] || env['AA_LOG_ANCHOR_KEY_FILE'] || env['AA_LOG_ANCHOR_EVERY'];
+  if (mode === 'off' && anchoring) throw new Error('the log anchor settings need AA_RECEIPT_LOG=on');
+  return mode === 'on';
+}
+
+/** The anchoring account and key file, and the optional every-N setting. Values are an address, a path and a number, never a key. */
+function readLogAnchor(
+  env: Record<string, string | undefined>,
+): { address: string; keyFile: string; every?: number } | undefined {
+  const address = env['AA_LOG_ANCHOR_ADDRESS'];
+  const keyFile = env['AA_LOG_ANCHOR_KEY_FILE'];
+  const every = env['AA_LOG_ANCHOR_EVERY'];
+  if (!address && !keyFile && !every) return undefined;
+  if (!address || !CCD_ADDRESS.test(address))
+    throw new Error('AA_LOG_ANCHOR_ADDRESS must be the seller Concordium account');
+  if (!keyFile)
+    throw new Error('set AA_LOG_ANCHOR_KEY_FILE: the anchor transaction is signed by the seller account');
+  if (every !== undefined && every !== '' && !/^[1-9][0-9]{0,6}$/.test(every))
+    throw new Error('AA_LOG_ANCHOR_EVERY must be a positive whole number of entries');
+  return { address, keyFile, ...(every ? { every: Number(every) } : {}) };
+}
+
 /** Reads the facilitator service settings from the environment. Values are paths, addresses and URLs, never keys. */
 export function readFacilitatorConfig(env: Record<string, string | undefined>): FacilitatorConfig {
   const port = Number(env['AA_FACILITATOR_PORT'] ?? '4022');
@@ -407,6 +443,8 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
     attestation,
     ...(attestationRequirement ? { attestationRequirement } : {}),
     advertise: advertise === 'on',
+    receiptLog: readReceiptLogSetting(env),
+    ...(readLogAnchor(env) ? { logAnchor: readLogAnchor(env)! } : {}),
     ...(readSellerCcd(env) ? { ccd: readSellerCcd(env)! } : {}),
     ...(readPayee(env, payTo, readSellerCcd(env) !== undefined)
       ? { payee: readPayee(env, payTo, readSellerCcd(env) !== undefined)! }

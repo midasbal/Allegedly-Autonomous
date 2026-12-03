@@ -380,6 +380,17 @@ export class GrpcWebChainReader implements ChainReader {
           asset: event['tokenId']?.value ?? null,
         };
     }
+    if (kind === 'registerData' && summary['dataRegistered'] !== undefined) {
+      return {
+        ...base,
+        success: true,
+        type: kind,
+        recipient: null,
+        amount: null,
+        asset: null,
+        data: String(summary['dataRegistered'].data).toLowerCase(),
+      };
+    }
     return { ...base, success: true, type: kind, recipient: null, amount: null, asset: null };
   }
 

@@ -19,6 +19,10 @@ export const LIMITS = {
   keyFileBytes: 4_096,
   /** A binding request or proof file. */
   bindingFileBytes: 16_384,
+  /** A receipt log, an anchors file or an agent log. */
+  logBytes: 67_108_864,
+  /** A dispute bundle. */
+  bundleBytes: 33_554_432,
 } as const;
 
 export class UsageError extends Error {}

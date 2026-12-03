@@ -29,10 +29,12 @@ import {
   isPublishable,
   runInScope,
   type AccountabilityGate,
+  type ReceiptLog,
   type ReceiptStore,
   type RequestScope,
   type StoredReceipt,
 } from '@allegedly-autonomous/gate';
+import { readJsonLinesFile } from '@allegedly-autonomous/core/node';
 import { NETWORK, type SellerCcdConfig } from './config.js';
 import type { Logger } from './log.js';
 import { trackReadiness, type BackoffOptions } from './readiness.js';
@@ -71,6 +73,11 @@ export interface SellerOptions {
    * a payee, an amount, a scheme or a network.
    */
   advertise?: AccountabilityAdvert;
+  /**
+   * The seller's receipt log and its anchors file. When present, the seller publishes `GET /receipt-log` (the entries: ids and
+   * hashes, never a receipt body, so it is safe to publish at any time) and `GET /receipt-log/anchors`.
+   */
+  receiptLog?: { log: ReceiptLog; anchorsFile: string };
   /**
    * Where owner attestation uploads are kept. When present, the seller takes `POST /attestations/<agent token>` (a JSON
    * presentation, at most 32 KB) and returns its SHA-256; the gate looks presentations up here by the hash a payment names.
@@ -435,6 +442,29 @@ export function createSeller(options: SellerOptions): Hono {
       next: exhausted || cursor === undefined ? null : sealCursor(cursorKey, cursor),
     });
   });
+
+  // The receipt log: ids and hashes only. A page of entries from a seq, and the anchors that commit to the head.
+  if (options.receiptLog !== undefined) {
+    const { log: receiptLog, anchorsFile } = options.receiptLog;
+    app.get('/receipt-log', (c) => {
+      const blocked = readGuard(c);
+      if (blocked) return blocked;
+      const fromText = c.req.query('from') ?? '1';
+      if (!/^[1-9][0-9]{0,15}$/.test(fromText)) return c.json({ error: 'bad_from' }, 400);
+      const limit = Math.max(1, Math.min(500, Number(c.req.query('limit') ?? '100') || 100));
+      const from = Number(fromText);
+      return c.json({
+        head: receiptLog.head(),
+        from: String(from),
+        entries: receiptLog.entries().slice(from - 1, from - 1 + limit),
+      });
+    });
+    app.get('/receipt-log/anchors', async (c) => {
+      const blocked = readGuard(c);
+      if (blocked) return blocked;
+      return c.json({ anchors: (await readJsonLinesFile(anchorsFile)) ?? [] });
+    });
+  }
 
   app.get('/receipts/:id', async (c) => {
     const blocked = readGuard(c);

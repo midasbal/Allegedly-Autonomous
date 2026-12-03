@@ -326,5 +326,82 @@ export {
   type ReceiptCcdPaymentV2,
 } from './native-ccd.js';
 
+export {
+  CHAIN_GENESIS,
+  DECIMAL,
+  HEX64,
+  buildChainEntry,
+  chainEntryHash,
+  nextSeq,
+  verifyHashChain,
+  type ChainBreak,
+  type ChainBreakReason,
+  type ChainVerification,
+} from './hash-chain.js';
+export {
+  ANCHOR_BYTES,
+  ANCHOR_TAG,
+  REGISTER_DATA_MAX_BYTES,
+  RECEIPT_LOG_KINDS,
+  anchorBytesOfEventHex,
+  buildReceiptLogEntry,
+  decodeLogAnchor,
+  encodeLogAnchor,
+  isReceiptLogEntry,
+  parseAnchorRecord,
+  parseJsonLines,
+  verifyAnchorsOffline,
+  verifyAnchorsOnline,
+  verifyReceiptLog,
+  type AnchorClaim,
+  type AnchorProblem,
+  type AnchorReason,
+  type AnchorRecord,
+  type ReceiptLogEntry,
+  type ReceiptLogKind,
+} from './receipt-log.js';
+export {
+  AGENT_OUTCOMES,
+  buildAgentLogEntry,
+  isAgentLogEntry,
+  verifyAgentLog,
+  type AgentLogEntry,
+  type AgentLogFields,
+  type AgentOutcome,
+  type AgentPayeeCheck,
+} from './agent-log.js';
+export {
+  auditAgentEntries,
+  compareReceiptToAgentEntry,
+  type AuditDeps,
+  type AuditFinding,
+  type AuditReport,
+  type AuditStatus,
+} from './audit.js';
+export {
+  BUNDLE_SIGNATURE_PREFIX,
+  BUNDLE_TYPE,
+  BUNDLE_VERSION,
+  OFFLINE_SCOPE,
+  ONLINE_SCOPE,
+  buildBundle,
+  bundleShapeProblem,
+  manifestMessage,
+  parseRelationship,
+  receiptMatchesRelationship,
+  verifyBundleOffline,
+  verifyBundleOnline,
+  type Bundle,
+  type BundleCheck,
+  type BundleManifest,
+  type BundlePart,
+  type BundleReport,
+  type BuildBundleInput,
+  type OnlineOptions,
+  type Relationship,
+  type RelationshipKind,
+} from './bundle.js';
+export { isPublishable } from './publishable.js';
+
 export type * from './types.js';
 export type * from './types-v2.js';

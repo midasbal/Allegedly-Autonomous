@@ -79,6 +79,8 @@ export interface TransactionRecord {
   asset: string | null;
   /** The cost of the transaction in microCCD, as a decimal string. */
   cost: string | null;
+  /** For a `registerData` transaction: the data it registered, as the node reports it (lowercase hex). Absent for the others. */
+  data?: string | null;
 }
 
 /** The global context a presentation is proved and verified against, as the node reports it at a block. */

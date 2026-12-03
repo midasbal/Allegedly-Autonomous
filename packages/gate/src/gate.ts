@@ -11,7 +11,6 @@ import {
   selectedOwner,
   resolveV2,
   type Admission,
-  type AnyReceipt,
   type BlockInfo,
   type ChainReader,
   type Pin,
@@ -188,26 +187,8 @@ function refusalReason(verdict: VerdictV2): string {
   return `aa_not_accountable:${verdict.reason}${detail}${field}`;
 }
 
-/**
- * Whether a receipt is safe to list publicly. A receipt holds the payer's signed authorization, which anyone could
- * submit on chain until it is settled or expires. So a receipt is public only once it has a settlement, or its
- * authorization has expired (with a minute of margin), or it holds no authorization.
- */
-export function isPublishable(receipt: AnyReceipt, nowUnix: number): boolean {
-  if (receipt.settlement !== undefined) return true;
-  const payment = receipt.body.payment;
-  if (payment.payloadKind === 'ccd-exact-sponsored-v1') {
-    // a native payment's transaction needs the sponsor's signature before anyone can submit it, so it is a weaker secret than an
-    // EVM authorization, but the same rule is kept: public once settled, or once its own expiry has passed (with a minute)
-    if (payment.transaction === null) return true;
-    const expiry = Number(payment.transaction.expiry);
-    return Number.isSafeInteger(expiry) && expiry + 60 < nowUnix;
-  }
-  const authorization = payment.authorization;
-  if (authorization === null) return true;
-  const validBefore = Number(authorization.validBefore);
-  return Number.isSafeInteger(validBefore) && validBefore + 60 < nowUnix;
-}
+/** Whether a receipt is safe to list publicly: the rule lives in the core package, where a dispute bundle uses it too. */
+export { isPublishable } from '@allegedly-autonomous/core';
 
 /**
  * The seller-side accountability gate. It implements the three x402 resource server hooks:

@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://allegedly-autonomous.example/spec/bundle-v1.schema.json",
+  "title": "Bundle v1: a dispute case file",
+  "description": "The receipts of ONE relationship (a payer key, a payer address, a Concordium account, or an agent token) that are safe to publish (never one whose payer's authorization is still live), the segment of the seller's receipt log that covers them with the anchors in it, and optionally the segment of the paying agent's own log around those payments, in a manifest that holds the SHA-256 of every part. The part hash of a part is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of the part's value (a receipt part is the whole receipt as served, with its settlement addendum; the others are the arrays `log.entries`, `log.anchors` and `agentLog.entries`). The manifest is signed by the seller's recorder key: manifestSignature is an EIP-191 personal_sign signature by manifest.recorder.address over the UTF-8 string 'allegedly-autonomous/bundle/v1:' followed by the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of the manifest. That prefix differs from the receipt prefixes ('allegedly-autonomous/receipt/v1:' and '.../v2:'), so a signature cannot move between a receipt and a manifest. OFFLINE a verifier shows the bundle is self-consistent: the manifest signature, every part's hash, every receipt's id and recorder signature, that no receipt carried a live authorization when the bundle was made, the log segment's chain, that every receipt (and every settlement) is in the segment, and the agent entries' agreement with their receipts. It shows nothing about the chain. ONLINE a verifier also replays every receipt and reads every anchor transaction from a node; node answers are not signed, so that is only as good as the node.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["v", "manifest", "manifestSignature", "receipts", "log", "agentLog"],
+  "properties": {
+    "v": { "const": "1" },
+    "manifest": { "$ref": "#/$defs/manifest" },
+    "manifestSignature": { "type": "string", "pattern": "^0x[0-9a-fA-F]{130}$" },
+    "receipts": {
+      "type": "array",
+      "maxItems": 4096,
+      "items": {
+        "type": "object",
+        "description": "A receipt as the seller's store serves it: see receipt-v2.schema.json (or receipt-v1.schema.json)."
+      }
+    },
+    "log": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entries", "anchors"],
+          "properties": {
+            "entries": {
+              "type": "array",
+              "items": { "$ref": "receipt-log-v1.schema.json#/$defs/entry" }
+            },
+            "anchors": {
+              "type": "array",
+              "items": { "$ref": "receipt-log-v1.schema.json#/$defs/anchorRecord" }
+            }
+          }
+        }
+      ]
+    },
+    "agentLog": {
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["entries"],
+          "properties": { "entries": { "type": "array", "items": { "$ref": "agent-log-v1.schema.json" } } }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "hex64": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "decimal": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$" },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "version",
+        "createdAtUnix",
+        "relationship",
+        "recorder",
+        "heldBack",
+        "parts",
+        "log",
+        "agentLog"
+      ],
+      "properties": {
+        "type": { "const": "allegedly-autonomous/bundle" },
+        "version": { "const": "1" },
+        "createdAtUnix": { "$ref": "#/$defs/decimal" },
+        "relationship": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "value"],
+          "properties": {
+            "kind": { "enum": ["evm-address", "evm-key", "ccd-account", "agent-token"] },
+            "value": { "type": "string", "minLength": 1, "maxLength": 80 }
+          }
+        },
+        "recorder": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["address"],
+          "properties": { "address": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$" } }
+        },
+        "heldBack": { "$ref": "#/$defs/decimal" },
+        "parts": {
+          "description": "Sorted by name. Every part present in the bundle is listed, and every listed part is present.",
+          "type": "array",
+          "maxItems": 4096,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "sha256"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^(receipt/[0-9a-f]{64}|log/entries|log/anchors|agentLog/entries)$"
+              },
+              "sha256": { "$ref": "#/$defs/hex64" }
+            }
+          }
+        },
+        "log": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fromSeq", "toSeq", "firstPrev", "head", "anchored"],
+              "properties": {
+                "fromSeq": { "$ref": "#/$defs/decimal" },
+                "toSeq": { "$ref": "#/$defs/decimal" },
+                "firstPrev": { "$ref": "#/$defs/hex64" },
+                "head": { "$ref": "#/$defs/hex64" },
+                "anchored": { "type": "boolean" }
+              }
+            }
+          ]
+        },
+        "agentLog": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["fromSeq", "toSeq", "firstPrev", "head"],
+              "properties": {
+                "fromSeq": { "$ref": "#/$defs/decimal" },
+                "toSeq": { "$ref": "#/$defs/decimal" },
+                "firstPrev": { "$ref": "#/$defs/hex64" },
+                "head": { "$ref": "#/$defs/hex64" }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

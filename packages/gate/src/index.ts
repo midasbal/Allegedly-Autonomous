@@ -32,6 +32,14 @@ export { ConcurrencyLimiter, KeyedTokenBuckets, type BucketOptions, type Take } 
 export { FilePinBook, type PinBook, type PinRecord } from './pins.js';
 export { loadRecorder } from './recorder.js';
 export { currentScope, runInScope, type RequestScope } from './scope.js';
+export { ChainLogCorruptError, ChainLogFullError, FileChainLog } from './chain-log.js';
+export {
+  ANCHORS_FILENAME,
+  LoggedReceiptStore,
+  RECEIPT_LOG_FILENAME,
+  openReceiptLog,
+  type ReceiptLog,
+} from './receipt-log-store.js';
 export {
   FileReceiptStore,
   StoreFullError,

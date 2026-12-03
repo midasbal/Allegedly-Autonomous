@@ -134,6 +134,11 @@ export class FileReceiptStore implements ReceiptStore {
     await this.handle.close();
   }
 
+  /** The receipts held, in the order they were stored: id, when stored, and whether a settlement addendum is attached. */
+  snapshot(): { id: string; at: number; settled: boolean }[] {
+    return this.order.map((id) => ({ id, at: this.index.get(id)!.at, settled: this.settlements.has(id) }));
+  }
+
   appendReceipt(receipt: AnyReceipt, atUnix: number, options: { lowPriority?: boolean } = {}): Promise<void> {
     const problems = validateReceipt(receipt);
     if (problems.length > 0 || !HEX64.test(receipt.id) || receiptId(receipt.body) !== receipt.id) {

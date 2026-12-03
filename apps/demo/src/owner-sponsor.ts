@@ -194,6 +194,9 @@ export function createOwnerSponsorApp(options: OwnerSponsorOptions): Hono {
     };
 
     let reservation: ReturnType<SponsorBudget['reserve']> = null;
+    // Set immediately before the sponsor signs and submits. From then on a failure may have happened AFTER the transaction reached
+    // the node, so the fee may be spent: the reservation is kept at its worst case and the rate-limit slots stay taken.
+    let submitting = false;
     try {
       // 3. the chain: the registries run a trusted module, the sender exists and signed exactly this
       const block = await chain.reader.finalizedBlock();
@@ -235,6 +238,7 @@ export function createOwnerSponsorApp(options: OwnerSponsorOptions): Hono {
       }
 
       // 6. the sponsor signs, and only now
+      submitting = true;
       const hash = await chain.cosignAndSubmit(ownerSignableJson(tx));
       let finalized: Awaited<ReturnType<OwnerSponsorChain['waitFinalized']>>;
       try {
@@ -264,7 +268,20 @@ export function createOwnerSponsorApp(options: OwnerSponsorOptions): Hono {
         worstCaseMicroCcd: worstCase.toString(),
       });
     } catch (error) {
-      // before the sponsor signed: nothing was spent, so the slots and the reservation go back. After: the fee is spent.
+      if (submitting) {
+        // The sponsor signed and the call to submit failed: the transaction may have reached the node, and a transaction that did
+        // costs the sponsor whatever the caller learns. The fee is therefore counted at its worst case and the slots stay taken.
+        // (A failure that happened before the transaction left this process is counted too: the budget errs towards spending less.)
+        reservation?.commit(null);
+        log('error', 'owner_sponsor_unconfirmed', {
+          sender: tx.sender,
+          receiveName: tx.receiveName,
+          name: error instanceof Error ? error.name : 'unknown',
+          ...budget.snapshot(),
+        });
+        return c.json({ error: 'unconfirmed' }, 502);
+      }
+      // before the sponsor signed: nothing was spent, so the slots and the reservation go back
       if (reservation !== null) {
         reservation.release();
       }

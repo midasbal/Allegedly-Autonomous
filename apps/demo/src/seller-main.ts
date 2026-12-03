@@ -20,17 +20,22 @@ import {
   resolvePayee,
   warmRegistryReads,
   type ChainReader,
+  type ReceiptLogEntry,
   type Recorder,
 } from '@allegedly-autonomous/core';
 import {
+  ANCHORS_FILENAME,
   AccountabilityGate,
   FileAttestationStore,
   FilePinBook,
   FileReceiptStore,
+  LoggedReceiptStore,
   loadRecorder,
 } from '@allegedly-autonomous/gate';
+import { readJsonLinesFile } from '@allegedly-autonomous/core/node';
 import { NETWORK, readSellerConfig } from './config.js';
-import { readTokenFile } from './key-file.js';
+import { readCcdKeyFile, readTokenFile } from './key-file.js';
+import { createAnchorScheduler, createAnchorSender, lastAnchoredSeq } from './log-anchor.js';
 import { jsonLogger, type Logger } from './log.js';
 import { moduleSettings } from './module-settings.js';
 import { createSeller } from './seller.js';
@@ -103,7 +108,42 @@ const facilitatorToken = config.facilitatorAuthFile
 const recorder = await loadRecorder(process.env);
 const reader = readerFromEnv(process.env);
 const moduleConfig = await moduleSettings(process.env);
-const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
+// The receipt log (AA_RECEIPT_LOG=on): a hash-chained sidecar beside the store, with an entry for every receipt and settlement addendum
+// it keeps. With an anchor account, the head is written to Concordium every N entries (AA_LOG_ANCHOR_EVERY) from the seller's own
+// account; on demand it is the ops command's job.
+const storeDir = join(config.dataDir, 'receipts');
+const anchorsFile = join(storeDir, ANCHORS_FILENAME);
+const anchoring: { onEntry?: (entry: ReceiptLogEntry) => void } = {};
+const store = config.receiptLog
+  ? await LoggedReceiptStore.open({ dir: storeDir, onLogged: (entry) => anchoring.onEntry?.(entry) })
+  : await FileReceiptStore.open({ dir: storeDir });
+if (store instanceof LoggedReceiptStore) {
+  log('info', 'receipt_log', {
+    entries: store.log.length,
+    head: store.log.head()?.hash,
+    recoveredOnOpen: store.recovered,
+  });
+  if (config.logAnchor?.every !== undefined) {
+    const node = (process.env['AA_CCD_NODE'] ?? 'grpc.testnet.concordium.com:20000').split(':');
+    const sender = createAnchorSender({
+      address: config.logAnchor.address,
+      keyHex: await readCcdKeyFile(config.logAnchor.keyFile, 'log anchor'),
+      host: node[0]!,
+      port: Number(node[1] ?? '20000'),
+      useTls: process.env['AA_CCD_NODE_TLS'] !== 'off',
+    });
+    const existing = (await readJsonLinesFile(anchorsFile)) ?? [];
+    const scheduler = createAnchorScheduler({
+      every: config.logAnchor.every,
+      log: store.log,
+      anchorsFile,
+      sender,
+      logger: log,
+      ...(lastAnchoredSeq(existing) !== undefined ? { initialLastSeq: lastAnchoredSeq(existing)! } : {}),
+    });
+    anchoring.onEntry = scheduler.onEntry;
+  }
+}
 // uploaded owner attestations, by hash; only a seller that asks for them keeps any
 // Bounded: when it is full it refuses new uploads and never drops one (AA_ATTESTATION_MAX_ENTRIES, AA_ATTESTATION_MAX_BYTES)
 const limitOf = (name: string): number | undefined => {
@@ -183,6 +223,7 @@ const gate = new AccountabilityGate({
 
 const app = createSeller({
   ...(advertise ? { advertise } : {}),
+  ...(store instanceof LoggedReceiptStore ? { receiptLog: { log: store.log, anchorsFile } } : {}),
   ...(attestations ? { attestations, attestationAnchor } : {}),
   gate,
   store,

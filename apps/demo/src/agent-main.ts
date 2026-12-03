@@ -11,6 +11,8 @@ AA_AGENT_PREFLIGHT=skip turns that off (default auto).
 Before it signs, the agent also checks WHO IT PAYS: the seller advertises the agent behind its payTo, and the agent resolves it at a
 finalized block. AA_AGENT_PAYEE=off | record | require (default record): record reports what it found and pays anyway, require does
 not sign unless the payee is an Active agent of an owner.
+AA_AGENT_LOG_FILE names the agent's own append-only, hash-chained log: one entry for every payment attempt, written before the
+agent returns. \`allegedly audit --agent-log <file> --seller <origin>\` holds it against the seller's receipts.
 If AA_ATTESTATION_FILE names the owner's attestation (a presentation made by \`allegedly attest build\`), the agent uploads it
 to the seller's POST /attestations/<token> when the seller asks for one (AA_AGENT_TOKEN names the agent's token), and the
 payment names it by its SHA-256.
@@ -74,6 +76,8 @@ try {
     url,
     rail,
     payee: payeeSetting,
+    // the agent's own hash-chained log: one entry for every payment attempt, written before this returns (see `allegedly audit`)
+    ...(process.env['AA_AGENT_LOG_FILE'] ? { logFile: process.env['AA_AGENT_LOG_FILE'] } : {}),
     ...(keyFile ? { keyFile } : {}),
     ...(rail === 'ccd'
       ? {

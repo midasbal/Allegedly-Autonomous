@@ -17,18 +17,22 @@ import {
   bytesToHex,
   compressPublicKey,
   hexToBytes,
+  isAgentLogEntry,
   parseAdvert,
   preflight,
   preflightNative,
   presentationSha256,
   readerFromEnv,
   resolvePayee,
+  type AgentLogEntry,
+  type AgentLogFields,
+  type AgentOutcome as AgentLogOutcome,
   type ChainReader,
   type PayeeRead,
   type TrustedModules,
   type VerdictV2,
 } from '@allegedly-autonomous/core';
-import { RECEIPT_HEADER } from '@allegedly-autonomous/gate';
+import { FileChainLog, RECEIPT_HEADER } from '@allegedly-autonomous/gate';
 import { CCD_NETWORK, NETWORK } from './config.js';
 import { readCcdKeyFile, readKeyFile } from './key-file.js';
 import { UPLOAD_PATH } from './seller.js';
@@ -81,6 +85,13 @@ export interface AgentOptions {
    * THAT agent anchored it. Needed with `attestationFile`.
    */
   agentToken?: string;
+  /**
+   * The agent's own append-only, hash-chained log (see agent-log.ts in the core package). With it, every payment attempt (a 402 the
+   * agent was asked to pay) gets one entry, written durably before `runAgent` returns, and the file survives restarts: it is read
+   * and verified every time it is opened, and an entry is only added to a chain that verifies. One agent writes one file; two
+   * agents sharing a file are not supported. `allegedly audit` holds it against a seller's receipts.
+   */
+  logFile?: string;
   /**
    * What the agent does about WHO IT PAYS, before it signs. The seller advertises the agent that stands behind its payTo (the
    * `payee` of the extension); the agent checks that claim against the payTo of the requirement it chose and against the chain,
@@ -407,10 +418,22 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
     reads: [],
     refused: false,
   };
-  if (payeePolicy !== 'off') {
+  // What this run is about to pay, for the agent's own log: set by the same hook, whatever the payee policy is.
+  const attempt: {
+    seen402: boolean;
+    requirement?: { network: string; asset: string; amount: string; payTo: string };
+  } = { seen402: false };
+  {
     let payeeReader = options.reader;
     client.onBeforePaymentCreation(async (context) => {
       const chosen = context.selectedRequirements;
+      attempt.requirement = {
+        network: chosen.network,
+        asset: chosen.asset,
+        amount: chosen.amount,
+        payTo: chosen.payTo,
+      };
+      if (payeePolicy === 'off') return undefined;
       payee.payTo = chosen.payTo;
       payee.rail = chosen.network.startsWith('ccd:') ? 'native' : 'evm';
       const parsed = parseAdvert(context.paymentRequired.extensions?.[ACCOUNTABILITY_EXTENSION_KEY]);
@@ -453,13 +476,67 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
       ...(preflightHooks ? { hooks: preflightHooks } : {}),
       ...(enrichPaymentPayload ? { enrichPaymentPayload } : {}),
     });
-  const paying = wrapFetchWithPayment(options.fetch ?? globalThis.fetch, client);
+  const baseFetch = options.fetch ?? globalThis.fetch;
+  const observedFetch: typeof globalThis.fetch = async (input, init) => {
+    const answer = await baseFetch(input, init);
+    if (answer.status === 402) attempt.seen402 = true;
+    return answer;
+  };
+  const paying = wrapFetchWithPayment(observedFetch, client);
+
+  // The agent's own log. A payment attempt (a 402 the agent was asked to pay, whether it signed or declined to) gets an entry,
+  // written, durably, BEFORE this function returns: so a seller that later leaves the receipt out cannot also remove the agent's
+  // record of what it was told and what it paid. A run that never met a 402 (a free route) makes no entry.
+  const sellerOrigin = new URL(options.url).origin;
+  const payer = rail === 'ccd' ? (options.ccd?.address ?? null) : (account?.address ?? null);
+  const writeLog = async (
+    outcome: AgentLogOutcome,
+    seen: { receiptId: string | null; settlementTx: string | null },
+  ): Promise<void> => {
+    if (options.logFile === undefined || !attempt.seen402) return;
+    const requirement = attempt.requirement;
+    let log: FileChainLog<AgentLogEntry> | undefined;
+    try {
+      // opening reads and verifies the whole log: a log that does not verify is not appended to
+      log = await FileChainLog.open<AgentLogEntry>(options.logFile, isAgentLogEntry);
+      await log.append({
+        sellerOrigin,
+        receiptIdHeader: seen.receiptId,
+        settlementTx: seen.settlementTx,
+        rail: requirement === undefined ? null : requirement.network.startsWith('ccd:') ? 'ccd' : 'evm',
+        payer: requirement === undefined ? null : payer,
+        payTo: requirement?.payTo ?? null,
+        amount: requirement?.amount ?? null,
+        asset: requirement?.asset ?? null,
+        block: payee.block ?? report.block ?? null,
+        payeeCheck: {
+          policy: payee.policy,
+          checked: payee.checked,
+          accountable: payee.accountable,
+          reason: payee.reason.slice(0, 200),
+          owner: payee.owner,
+          token: payee.token,
+          namespace: payee.namespace,
+          block: payee.block,
+        },
+        outcome,
+      } satisfies AgentLogFields);
+    } catch (error) {
+      throw new Error(
+        `the agent log could not be written (${error instanceof Error ? error.message.slice(0, 120) : 'error'}); the payment, if there was one, went ahead: receipt ${seen.receiptId ?? 'none'}, settlement ${seen.settlementTx ?? 'none'}`,
+      );
+    } finally {
+      await log?.close();
+    }
+  };
+
   let response: Response;
   try {
     response = await paying(options.url, { method: 'GET', redirect: 'error' });
   } catch (error) {
     // Aborted by the preflight: nothing was signed and nothing was sent to the facilitator. Any other failure is thrown on.
-    if (payee.refused)
+    if (payee.refused) {
+      await writeLog('payee_refused', { receiptId: null, settlementTx: null });
       return {
         status: 0,
         ok: false,
@@ -470,7 +547,15 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
         payee,
         attestation,
       };
-    if (!report.refused) throw error;
+    }
+    if (!report.refused) {
+      await writeLog(attempt.requirement === undefined ? 'no_acceptable_requirement' : 'failed', {
+        receiptId: null,
+        settlementTx: null,
+      });
+      throw error;
+    }
+    await writeLog('preflight_refused', { receiptId: null, settlementTx: null });
     return {
       status: 0,
       ok: false,
@@ -509,10 +594,15 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
       // A header that does not decode is treated as no settlement information.
     }
   }
+  const receiptId = receipt !== null && RECEIPT_ID.test(receipt) ? receipt : null;
+  await writeLog(response.ok ? 'paid' : 'seller_refused', {
+    receiptId,
+    settlementTx: settlement?.transaction ?? null,
+  });
   return {
     status: response.status,
     ok: response.ok,
-    receiptId: receipt !== null && RECEIPT_ID.test(receipt) ? receipt : null,
+    receiptId,
     settlement,
     body: await readBody(response),
     preflight: report,

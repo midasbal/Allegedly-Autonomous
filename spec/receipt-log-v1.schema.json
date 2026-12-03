@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://allegedly-autonomous.example/spec/receipt-log-v1.schema.json",
+  "title": "Receipt log v1: one entry of a seller's hash-chained receipt log",
+  "description": "A seller's receipt log is a JSON Lines file: one entry per line, each line a JSON object that validates against this schema (the root). There is one entry for every receipt the seller's store keeps (kind receipt) and one for every settlement addendum attached to one (kind settlement). The log holds ids and hashes only, never a receipt body, so it can be published at any time without releasing the live authorization a receipt of a payment in flight carries. Every number is a decimal string. seq starts at 1 and has no gap. prev is the hash of the previous entry, and 64 zeros for the first. hash is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of the entry WITHOUT its hash field. A settlement entry names a receipt that has an entry before it, and each receipt id appears once as a receipt and at most once as a settlement. The anchors file is a JSON Lines file of anchorRecord lines (#/$defs/anchorRecord). The data an anchor transaction carries is described at #/$defs/anchorData. What an anchored log proves: the entries up to each anchor existed in this order by the block of the anchor transaction, and were not altered or reordered afterwards. What it does NOT prove: that the log is complete. A seller can leave a receipt out before it logs it.",
+  "$ref": "#/$defs/entry",
+  "$defs": {
+    "hex64": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+    "decimal": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$" },
+    "entry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "kind", "receiptId", "recordedAtUnix", "prev", "hash"],
+      "properties": {
+        "seq": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+        "kind": { "enum": ["receipt", "settlement"] },
+        "receiptId": { "$ref": "#/$defs/hex64" },
+        "recordedAtUnix": { "$ref": "#/$defs/decimal" },
+        "prev": { "$ref": "#/$defs/hex64" },
+        "hash": { "$ref": "#/$defs/hex64" }
+      }
+    },
+    "anchorRecord": {
+      "description": "One line of the seller's anchors file, written once the register-data transaction is finalized. `seller` is the account that sent the transaction.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["txHash", "block", "seq", "head", "seller", "atUnix"],
+      "properties": {
+        "txHash": { "$ref": "#/$defs/hex64" },
+        "block": { "$ref": "#/$defs/hex64" },
+        "seq": { "type": "string", "pattern": "^[1-9][0-9]{0,18}$" },
+        "head": { "$ref": "#/$defs/hex64" },
+        "seller": { "type": "string", "pattern": "^[1-9A-HJ-NP-Za-km-z]{50}$" },
+        "atUnix": { "$ref": "#/$defs/decimal" }
+      }
+    },
+    "anchorData": {
+      "description": "The 81 bytes a register-data transaction carries (the limit for register data is 256 bytes): bytes 0 to 8 the ASCII tag aa-log/v1; bytes 9 to 40 the 32 bytes of the seller's account address; bytes 41 to 48 the seq as a big-endian unsigned 64-bit integer, from 1 to 9999999999999999999; bytes 49 to 80 the head hash. A reader takes exactly these 81 bytes and nothing else (a node's event may write the data with a 2-byte big-endian length in front, which is removed first).",
+      "type": "string",
+      "pattern": "^61612d6c6f672f7631[0-9a-f]{144}$"
+    }
+  }
+}
