@@ -52,6 +52,11 @@ export async function createThrowawayAccount(config: {
   dryRun?: boolean;
   /** Where to write the new account's signing key (hex, mode 600, in a directory of mode 700). It is never printed. */
   keyOutFile?: string;
+  /**
+   * Whether to ask the faucet for CCD after the credential is deployed. Default true. With false the account is created and
+   * holds nothing: an owner whose fees are paid by a sponsor needs no CCD.
+   */
+  faucet?: boolean;
 }): Promise<ThrowawayAccount> {
   const identityIndex = config.identityIndex ?? 0;
   const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(config.seedFile, 'utf8').trim()));
@@ -94,6 +99,8 @@ export async function createThrowawayAccount(config: {
     return { address, cred: config.cred, credentialTransaction: '', faucetSubmission: '' };
   const hash = await node.sendCredentialDeploymentTransaction(serialized, expiry);
   await node.waitForTransactionFinalization(hash, 120_000);
+  if (config.faucet === false)
+    return { address, cred: config.cred, credentialTransaction: hash.toString(), faucetSubmission: '' };
 
   const balance = async (): Promise<bigint> =>
     (await node.getAccountInfo(AccountAddress.fromBase58(address))).accountAmount.microCcdAmount;

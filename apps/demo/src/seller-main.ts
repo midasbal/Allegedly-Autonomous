@@ -17,6 +17,7 @@ import {
   readAttestationAnchor,
   readOwnerOfKey,
   readerFromEnv,
+  resolvePayee,
   warmRegistryReads,
   type ChainReader,
   type Recorder,
@@ -63,6 +64,34 @@ async function checkRecorder(recorder: Recorder, reader: ChainReader, log: Logge
     });
   } catch {
     log('warn', 'recorder', { address: recorder.address, accountable: false, reason: 'check_failed' });
+  }
+}
+
+/** Warns at startup if what the seller advertises about its own payee does not resolve, since a paying agent would not accept it. */
+async function checkPayee(
+  advert: ReturnType<typeof buildAdvert> | undefined,
+  cfg: ReturnType<typeof readSellerConfig>,
+  chain: ChainReader,
+  logger: Logger,
+): Promise<void> {
+  if (advert === undefined || advert.payee === null) return;
+  const rails: { network: string; payTo: string }[] = [
+    ...(advert.payee.evm ? [{ network: NETWORK, payTo: cfg.payTo }] : []),
+    ...(advert.payee.native && cfg.ccd ? [{ network: cfg.ccd.network, payTo: cfg.ccd.payTo }] : []),
+  ];
+  for (const rail of rails) {
+    try {
+      const resolved = await resolvePayee({ reader: chain, advert, ...rail });
+      logger(resolved.accountable ? 'info' : 'warn', 'payee', {
+        rail: resolved.rail,
+        accountable: resolved.accountable,
+        reason: resolved.reason,
+        owner: resolved.owner ?? undefined,
+        token: resolved.token ?? undefined,
+      });
+    } catch {
+      logger('warn', 'payee', { rail: rail.network, accountable: false, reason: 'check_failed' });
+    }
   }
 }
 
@@ -114,6 +143,8 @@ const advertise = config.advertise
       paymentNetwork: NETWORK,
       genesisHash: NETWORK_CONFIGS.testnet.genesisHash,
       registry: TESTNET_REGISTRY,
+      // who stands behind the payTo, said once and the same on every response
+      ...(config.payee ? { payee: config.payee } : {}),
       // with the native rail on, the advertisement lists both rails (the EVM one alone is what it was before)
       ...(config.ccd
         ? {
@@ -133,6 +164,8 @@ const advertise = config.advertise
 const gate = new AccountabilityGate({
   reader,
   recorder,
+  // the recorder key is bound under the EVM payment namespaces: every receipt says so, native ones included
+  recorderNamespaces: defaultAcceptNamespaces(NETWORK),
   store,
   policy: gatePolicy,
   ...(attestations ? { attestations } : {}),
@@ -210,6 +243,7 @@ http.headersTimeout = 10_000;
 http.keepAliveTimeout = 5_000;
 
 void checkRecorder(recorder, reader, log);
+void checkPayee(advertise, config, reader, log);
 
 const shutdown = (signal: string): void => {
   log('info', 'shutdown', { signal });

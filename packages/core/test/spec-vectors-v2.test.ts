@@ -79,6 +79,7 @@ describe('receipt v2 spec vectors', () => {
       'refuse-key-revoked-old-key-after-rotation',
       // recorded from the live Stage 3 runs of the native Concordium rail (those refused before any chain read pin no block and
       // are live fixtures, not vectors)
+      'native-accept-ccd-payee-required-recorder-accountable',
       'native-accept-ccd-sponsored-settled',
       'native-accept-eudemo-agent-wallet-settled',
       'native-refuse-eudemo-from-owner-wallet-mismatch',

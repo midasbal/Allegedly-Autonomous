@@ -57,6 +57,9 @@
 //   AA_OWNER_CRED            the credential number of that account under the seed (default 0)
 //   AA_OWNER_IDENTITY        the identity index of that account under the seed (default 0)
 //   AA_PAYMENT_NETWORK       the payment chain as eip155:<chain id> (default eip155:84532)
+//   AA_OPS_PUBLIC_KEY        the key's uncompressed public key (130 hex characters): register needs only this, not the key file
+//   AA_OPS_SPONSOR_URL       an owner sponsor service (e.g. http://127.0.0.1:4024): every transaction is then sponsored, and the
+//                            owner account pays nothing. The node is still asked first
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -125,8 +128,12 @@ const needNamespace = (): string => {
 const keyFile = process.env['AA_OPS_KEY_FILE'];
 const seedFile = process.env['AA_CONCORDIUM_SEED_FILE'];
 const ownerAccount = process.env['AA_OWNER_ACCOUNT'];
+const publicKeyHex = process.env['AA_OPS_PUBLIC_KEY'];
 const ops = createOps({
   ...(keyFile ? { keyFile } : {}),
+  ...(publicKeyHex ? { publicKeyHex } : {}),
+  // with a sponsor service, every transaction is one the sponsor pays for (see AA_OPS_SPONSOR_URL below)
+  ...(process.env['AA_OPS_SPONSOR_URL'] ? { sponsorUrl: process.env['AA_OPS_SPONSOR_URL'] } : {}),
   ...(seedFile ? { seedFile } : {}),
   ...(ownerAccount ? { ownerAccount } : {}),
   ownerCred: Number(process.env['AA_OWNER_CRED'] ?? '0'),
@@ -153,7 +160,16 @@ else if (command === 'revoke-key')
 else if (command === 'bind')
   console.log(JSON.stringify({ bound: ops.evmAddress, ...(await ops.bind()) }, null, 2));
 else if (command === 'register')
-  console.log(JSON.stringify({ registeredFor: ops.evmAddress, ...(await ops.register()) }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        registeredFor: ops.evmAddress ?? 'the public key in AA_OPS_PUBLIC_KEY',
+        ...(values['dry-run'] === true ? await ops.register({ dryRun: true }) : await ops.register()),
+      },
+      null,
+      2,
+    ),
+  );
 else if (command === 'revoke') console.log(JSON.stringify(await ops.revoke(undefined, namespace), null, 2));
 else if (command === 'submit-proof') {
   const path = positionals[1];
@@ -161,7 +177,16 @@ else if (command === 'submit-proof') {
   const info = statSync(path);
   if (!info.isFile() || info.size > 16_384)
     throw new Error('the proof must be a regular file of at most 16384 bytes');
-  console.log(JSON.stringify(await ops.submitProof(JSON.parse(readFileSync(path, 'utf8'))), null, 2));
+  const proof: unknown = JSON.parse(readFileSync(path, 'utf8'));
+  console.log(
+    JSON.stringify(
+      values['dry-run'] === true
+        ? await ops.submitProof(proof, { dryRun: true })
+        : await ops.submitProof(proof),
+      null,
+      2,
+    ),
+  );
 } else if (command === 'mandate') {
   const sub = positionals[1];
   const tokenId = values.token;

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import {
+  addressOfCompressedKey,
   parseAttestationRequirement,
+  type AdvertPayee,
   type AttestationMode,
   type AttestationRequirement,
 } from '@allegedly-autonomous/core';
@@ -74,6 +76,41 @@ export interface SellerConfig {
   advertise: boolean;
   /** The native Concordium rail, beside the EVM one. Absent: the seller takes EVM payments only. */
   ccd?: SellerCcdConfig;
+  /**
+   * Who stands behind the seller's payTo, advertised so a paying agent can check it before it signs (AA_SELLER_PAYEE_AGENT and
+   * AA_SELLER_PAYEE_KEY). Absent: the advertisement names none. Static.
+   */
+  payee?: AdvertPayee;
+}
+
+const TOKEN_HEX = /^[0-9a-f]{16}$/;
+const COMPRESSED_KEY = /^0[23][0-9a-f]{64}$/;
+
+/**
+ * The payee claim, from the seller's own configuration. The agent token is the seller's agent; the key is the public key of the
+ * payTo address (compressed): it has to hash to AA_SELLER_PAY_TO, or the seller would advertise a claim no agent could accept.
+ * The native claim is advertised only when the seller takes the native rail, and names the same agent: that agent's registered
+ * wallet is the seller's Concordium receiving account.
+ */
+function readPayee(
+  env: Record<string, string | undefined>,
+  payTo: string,
+  nativeOn: boolean,
+): AdvertPayee | undefined {
+  const token = env['AA_SELLER_PAYEE_AGENT'];
+  const key = env['AA_SELLER_PAYEE_KEY'];
+  if (token === undefined && key === undefined) return undefined;
+  if (token === undefined || !TOKEN_HEX.test(token))
+    throw new Error('AA_SELLER_PAYEE_AGENT must be the seller agent token: 16 lowercase hex characters');
+  if (key === undefined || !COMPRESSED_KEY.test(key))
+    throw new Error('AA_SELLER_PAYEE_KEY must be the payTo key, compressed, in lowercase hex');
+  const address = addressOfCompressedKey(key);
+  if (address === null || address.toLowerCase() !== payTo.toLowerCase())
+    throw new Error('AA_SELLER_PAYEE_KEY does not hash to AA_SELLER_PAY_TO');
+  return {
+    evm: { namespace: NETWORK, publicKey: key, agentToken: token },
+    ...(nativeOn ? { native: { agentToken: token } } : {}),
+  };
 }
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
@@ -196,6 +233,54 @@ function readFacilitatorCcd(env: Record<string, string | undefined>): Facilitato
         : {}),
       maxSettlements: settlements,
     },
+  };
+}
+
+/** The owner-onboarding sponsor service that runs beside the facilitator (AA_OWNER_SPONSOR=on). */
+export interface OwnerSponsorConfig {
+  host: string;
+  port: number;
+  /** The most sponsored calls for one sender account, and in all, within `windowSeconds`. */
+  perAccount: number;
+  global: number;
+  windowSeconds: number;
+  /** The fee budget of the run in microCCD, or undefined: the global limit at the worst case of the largest call. */
+  maxTotalMicroCcd?: bigint;
+}
+
+const posInt = (
+  env: Record<string, string | undefined>,
+  name: string,
+  fallback: number,
+  max: number,
+): number => {
+  const raw = env[name];
+  if (raw === undefined || raw === '') return fallback;
+  if (!/^[1-9][0-9]{0,9}$/.test(raw) || Number(raw) > max)
+    throw new Error(`${name} must be a whole number from 1 to ${max}`);
+  return Number(raw);
+};
+
+/**
+ * Reads the owner sponsor settings. Off unless AA_OWNER_SPONSOR=on, and it needs the native rail's sponsor account, which it
+ * shares. Values are numbers and addresses, never keys.
+ */
+export function readOwnerSponsorConfig(
+  env: Record<string, string | undefined>,
+): OwnerSponsorConfig | undefined {
+  const mode = env['AA_OWNER_SPONSOR'] ?? 'off';
+  if (mode !== 'on' && mode !== 'off') throw new Error('AA_OWNER_SPONSOR must be on or off');
+  if (mode === 'off') return undefined;
+  const total = env['AA_OWNER_SPONSOR_MAX_FEE_MICROCCD'];
+  if (total !== undefined && total !== '' && !/^[1-9][0-9]{0,18}$/.test(total))
+    throw new Error('AA_OWNER_SPONSOR_MAX_FEE_MICROCCD must be a positive whole number of microCCD');
+  return {
+    host: env['AA_OWNER_SPONSOR_HOST'] ?? '127.0.0.1',
+    port: posInt(env, 'AA_OWNER_SPONSOR_PORT', 4024, 65535),
+    perAccount: posInt(env, 'AA_OWNER_SPONSOR_PER_ACCOUNT', 3, 1000),
+    global: posInt(env, 'AA_OWNER_SPONSOR_GLOBAL', 20, 100_000),
+    windowSeconds: posInt(env, 'AA_OWNER_SPONSOR_WINDOW_SECONDS', 86_400, 31_536_000),
+    ...(total !== undefined && total !== '' ? { maxTotalMicroCcd: BigInt(total) } : {}),
   };
 }
 
@@ -323,5 +408,8 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
     ...(attestationRequirement ? { attestationRequirement } : {}),
     advertise: advertise === 'on',
     ...(readSellerCcd(env) ? { ccd: readSellerCcd(env)! } : {}),
+    ...(readPayee(env, payTo, readSellerCcd(env) !== undefined)
+      ? { payee: readPayee(env, payTo, readSellerCcd(env) !== undefined)! }
+      : {}),
   };
 }

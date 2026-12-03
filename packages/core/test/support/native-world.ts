@@ -12,6 +12,8 @@ export interface WorldAgent {
   status?: 'Active' | 'Revoked';
   /** The registered wallet, or null for an agent with none. */
   wallet: string | null;
+  /** The EVM key (compressed, lowercase hex) the agent stands behind, and the namespace it is bound under. */
+  externalKey?: { namespace: string; publicKey: string };
 }
 
 export interface NativeWorld {
@@ -24,6 +26,8 @@ export interface NativeWorld {
   transactions: Record<string, TransactionRecord>;
   /** The protocol-level tokens the chain knows at the world's block, by id, with their decimals. */
   tokens: Record<string, number>;
+  /** The key registry's EVM bindings, by `<namespace>|<compressed public key hex>`: who owns the key. */
+  evmKeys: Record<string, { owner: string; status?: 'Active' | 'Revoked' }>;
 }
 
 export const WORLD_BLOCK: BlockInfo = {
@@ -41,6 +45,7 @@ export const newWorld = (over: Partial<NativeWorld> = {}): NativeWorld => ({
   metadata: {},
   transactions: {},
   tokens: { EUDemo: 6 },
+  evmKeys: {},
   ...over,
 });
 
@@ -56,7 +61,7 @@ const agentRecord = (token: string, a: WorldAgent): unknown => ({
       owner_account: a.owner,
       status: { [a.status ?? 'Active']: [] },
       agent_wallet: a.wallet === null ? { None: [] } : { Some: [a.wallet] },
-      external_reference: { None: [] },
+      external_reference: a.externalKey === undefined ? { None: [] } : { Some: [{ Cis8: [] }] },
       revocation_reason: { None: [] },
       revoked_at: { None: [] },
       agent_uri: { None: [] },
@@ -64,6 +69,12 @@ const agentRecord = (token: string, a: WorldAgent): unknown => ({
     },
   ],
 });
+
+interface EncodedKey {
+  namespace: string;
+  public_key: number[];
+}
+const keyIdOf = (k: EncodedKey): string => `${k.namespace}|${Buffer.from(k.public_key).toString('hex')}`;
 
 export interface CountingNativeReader extends ChainReader {
   /** Every call that reached the node, by name, in order: 'accountKeys', 'invoke:agentOf', 'transactionByHash' ... */
@@ -95,6 +106,20 @@ export function nativeReader(world: NativeWorld): CountingNativeReader {
       } else if (entrypoint === 'getAgentWallet') {
         const wallet = world.agents[json as string]?.wallet ?? null;
         decoded = wallet === null ? { None: [] } : { Some: [wallet] };
+      } else if (entrypoint === 'ownerOfKey') {
+        const key = keyIdOf((json as { external_key: EncodedKey }).external_key);
+        const entry = world.evmKeys[key];
+        decoded =
+          entry === undefined
+            ? { None: [] }
+            : { Some: [{ owner: entry.owner, status: { [entry.status ?? 'Active']: [] } }] };
+      } else if (entrypoint === 'agentByExternalReference') {
+        const key = keyIdOf((json as { kind: { Cis8: [EncodedKey] } }).kind.Cis8[0]);
+        const found = Object.entries(world.agents).find(
+          ([, a]) =>
+            a.externalKey !== undefined && `${a.externalKey.namespace}|${a.externalKey.publicKey}` === key,
+        );
+        decoded = found === undefined ? { None: [] } : agentRecord(found[0], found[1]);
       } else if (entrypoint === 'getMetadata') {
         const { token_id: token, key } = json as { token_id: string; key: string };
         const value = world.metadata[token]?.[key];

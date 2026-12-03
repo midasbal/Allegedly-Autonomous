@@ -979,8 +979,24 @@ export function validateReceiptV2(value: unknown): string[] {
     }
   }
   if ('recorder' in body) {
-    const o = obj(body['recorder'], 'body.recorder', ['address'], ['address']);
-    if (o) text(o['address'], 'body.recorder.address', ADDRESS);
+    const o = obj(body['recorder'], 'body.recorder', ['address', 'namespaces'], ['address']);
+    if (o) {
+      text(o['address'], 'body.recorder.address', ADDRESS);
+      if ('namespaces' in o) {
+        const list = o['namespaces'];
+        if (!Array.isArray(list) || list.length === 0)
+          problems.push('body.recorder.namespaces must be a non-empty array');
+        else {
+          const seen = new Set<string>();
+          for (const entry of list) {
+            if (typeof entry !== 'string' || !isNamespace(entry))
+              problems.push('body.recorder.namespaces holds eip155 or eip155:<chainId> entries only');
+            else if (seen.has(entry)) problems.push('body.recorder.namespaces must not repeat a namespace');
+            else seen.add(entry);
+          }
+        }
+      }
+    }
   }
   return problems;
 }

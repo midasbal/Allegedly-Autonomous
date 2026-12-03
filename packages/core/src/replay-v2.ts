@@ -3,7 +3,7 @@ import { checkAttestation } from './attestation-sdk.js';
 import { badgeShort } from './token-address.js';
 import { canonicalHash, canonicalJson } from './canonical-json.js';
 import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
-import { CCD_ACCOUNT_NAMESPACE } from './namespaces.js';
+import { CCD_ACCOUNT_NAMESPACE, isNamespace } from './namespaces.js';
 import {
   ccdMandateTerms,
   tokenInvalidOf,
@@ -383,9 +383,21 @@ async function replayRecorderAccountabilityV2(
   const publicKey = await recoverRecorderPublicKey(receipt);
   if (publicKey === null) return add(name, 'fail', 'the recorder key could not be recovered');
   const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
+  // The recorder is a secp256k1 key: it is resolved in the EVM namespaces it declares, not in the payment's own namespaces
+  // (a native payment's is `ccd-account`, where such a key is never bound). A receipt from before the declaration falls back
+  // to the payment's namespaces that an EVM key can be bound under, and says so when there is none.
+  const declared = receipt.body.recorder?.namespaces;
+  const namespaces = declared ?? receipt.body.binding.accepted.filter((namespace) => isNamespace(namespace));
+  if (namespaces.length === 0) {
+    return add(
+      name,
+      'warn',
+      'the receipt does not say in which namespace its recorder key is bound, and the payment names no namespace an EVM key can be bound under, so the recorder was not resolved',
+    );
+  }
   try {
     const views: NamespaceView[] = await Promise.all(
-      receipt.body.binding.accepted.map(async (namespace) => {
+      namespaces.map(async (namespace) => {
         const [owner, agent] = await Promise.all([
           readOwnerOfKey(reader, registry, publicKey, chain.block.hash, namespace),
           readAgentByExternalReferenceExt(reader, registry, publicKey, chain.block.hash, namespace),

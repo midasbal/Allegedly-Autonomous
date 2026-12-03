@@ -4,7 +4,10 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { createPublicClient, formatEther, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
-import { NETWORK, readFacilitatorConfig } from './config.js';
+import { NETWORK, readFacilitatorConfig, readOwnerSponsorConfig } from './config.js';
+import { moduleSettings } from './module-settings.js';
+import { createOwnerSponsorApp } from './owner-sponsor.js';
+import { ownerSponsorNode } from './owner-sponsor-node.js';
 import {
   buildFacilitator,
   ccdExactRegistration,
@@ -15,7 +18,13 @@ import { readCcdKeyFile, readKeyFile, readTokenFile } from './key-file.js';
 import { createWorstCaseFee } from './fee-rate.js';
 import { jsonLogger } from './log.js';
 import { SponsorBudget } from './sponsor-budget.js';
-import { GrpcWebChainReader } from '@allegedly-autonomous/core';
+import {
+  GrpcWebChainReader,
+  NETWORK_CONFIGS,
+  TESTNET_REGISTRY,
+  networkByGenesis,
+  ownerLargestWorstCaseFeeMicroCcd,
+} from '@allegedly-autonomous/core';
 
 // The facilitator service. The registrations list is where a payment rail is added: the EVM exact scheme, and (when a sponsor
 // key is configured) the native Concordium exact scheme, with the sponsor account as its signer.
@@ -95,6 +104,64 @@ const app = createFacilitatorApp({
   },
 });
 
+// The owner-onboarding sponsor, beside the facilitator (AA_OWNER_SPONSOR=on): it co-signs an owner's four registry calls with the
+// same sponsor account. Its own fee budget, and its reservation per call, are derived from the energy a call is signed with and the
+// price of energy on chain, like the native rail's. A price that cannot be read at start-up means it does not start.
+const ownerSponsorConfig = readOwnerSponsorConfig(process.env);
+let ownerSponsorServer: ReturnType<typeof serve> | undefined;
+if (ownerSponsorConfig) {
+  if (!ccd || !sponsorKey || !feeReader)
+    throw new Error(
+      'AA_OWNER_SPONSOR=on needs the native rail sponsor (AA_CCD_SPONSOR_ADDRESS and AA_CCD_SPONSOR_KEY_FILE)',
+    );
+  const moduleConfig = await moduleSettings(process.env);
+  const rate = await feeReader.energyRate!();
+  const largest = ownerLargestWorstCaseFeeMicroCcd(rate);
+  const ownerApp = createOwnerSponsorApp({
+    sponsor: ccd.sponsorAddress,
+    registry: TESTNET_REGISTRY,
+    trustedModules:
+      moduleConfig.trustedModules ?? networkByGenesis(NETWORK_CONFIGS.testnet.genesisHash)!.trustedModules,
+    chain: ownerSponsorNode({
+      reader: feeReader,
+      host: ccd.node.host,
+      port: ccd.node.port,
+      useTls: ccd.node.useTls,
+      sponsorKeyHex: sponsorKey,
+    }),
+    budget: new SponsorBudget({
+      maxSettlements: ownerSponsorConfig.global,
+      maxTotalMicroCcd: ownerSponsorConfig.maxTotalMicroCcd ?? largest * BigInt(ownerSponsorConfig.global),
+      reservePerSettlementMicroCcd: largest,
+    }),
+    limits: {
+      perAccount: { max: ownerSponsorConfig.perAccount, windowSeconds: ownerSponsorConfig.windowSeconds },
+      global: { max: ownerSponsorConfig.global, windowSeconds: ownerSponsorConfig.windowSeconds },
+    },
+    log,
+    remoteAddress: (c) => {
+      try {
+        return getConnInfo(c).remote.address;
+      } catch {
+        return undefined;
+      }
+    },
+  });
+  ownerSponsorServer = serve(
+    { fetch: ownerApp.fetch, port: ownerSponsorConfig.port, hostname: ownerSponsorConfig.host },
+    (info) =>
+      log('info', 'owner_sponsor_listening', {
+        host: info.address,
+        port: info.port,
+        sponsor: ccd.sponsorAddress,
+        perAccount: ownerSponsorConfig.perAccount,
+        global: ownerSponsorConfig.global,
+        windowSeconds: ownerSponsorConfig.windowSeconds,
+        largestWorstCaseMicroCcd: largest.toString(),
+      }),
+  );
+}
+
 const server = serve(
   { fetch: app.fetch, port: config.port, hostname: config.host, serverOptions: { maxHeaderSize: 16_384 } },
   (info) => {
@@ -141,6 +208,7 @@ timer.unref();
 
 const shutdown = (signal: string): void => {
   log('info', 'shutdown', { signal });
+  ownerSponsorServer?.close();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 5_000).unref();
 };

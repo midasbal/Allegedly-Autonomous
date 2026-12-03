@@ -334,6 +334,38 @@ const pinCase = fc
     } as { views: typeof v; matches: DecodedMatch[]; expectedOwner?: string; continuedFrom?: string };
   });
 
+/**
+ * Cases of each kind that are GUARANTEED, whatever the seed: a fixed number per kind, drawn from the same generator (from
+ * the seed, so the run is still reproducible) and kept by what each one actually is. The random cases are added to these, not
+ * relied on to include every kind: a coverage floor that only the luck of a seed meets fails at the seeds that are unlucky
+ * (seed 424242 drew four continuations, and the floor is more than five).
+ */
+const FORCED_PER_KIND = 10;
+function forced<T>(
+  generator: fc.Arbitrary<T>,
+  seed: number,
+  kinds: readonly string[],
+  classify: (item: T) => string,
+): T[] {
+  const taken = new Map<string, number>(kinds.map((k) => [k, 0]));
+  const out: T[] = [];
+  for (let round = 0; round < 40 && [...taken.values()].some((n) => n < FORCED_PER_KIND); round++) {
+    for (const item of fc.sample(generator, { numRuns: 500, seed: seed + round * 1000 })) {
+      const kind = classify(item);
+      const n = taken.get(kind);
+      if (n === undefined || n >= FORCED_PER_KIND) continue;
+      taken.set(kind, n + 1);
+      out.push(item);
+    }
+  }
+  const short = [...taken].filter(([, n]) => n < FORCED_PER_KIND).map(([k]) => k);
+  if (short.length > 0)
+    throw new Error(
+      `the generator could not produce ${FORCED_PER_KIND} cases of each kind: short of ${short.join(', ')}`,
+    );
+  return out;
+}
+
 interface BodyResult {
   bytesHex?: string;
   id?: string;
@@ -422,8 +454,27 @@ describe('TypeScript against the independent Python implementation', () => {
   });
 
   it(`agree on ${MANDATES} owner mandates and ${PINS} decisions with a pin, from the fixed seed`, () => {
-    const mandates = fc.sample(mandateCase, { numRuns: MANDATES, seed: FUZZ_SEED + 2 });
-    const pins = fc.sample(pinCase, { numRuns: PINS, seed: FUZZ_SEED + 3 });
+    const mandates = [
+      ...fc.sample(mandateCase, { numRuns: MANDATES, seed: FUZZ_SEED + 2 }),
+      // every status of a stored mandate, a fixed number of times each, whatever the seed
+      ...forced(
+        mandateCase,
+        FUZZ_SEED + 20,
+        ['absent', 'stale', 'malformed', 'expired', 'valid'],
+        (m) => assessMandate({ valueHex: m.valueHex, agentOwner: m.agentOwner, slotUnix: m.slotUnix }).status,
+      ),
+    ];
+    const pins = [
+      ...fc.sample(pinCase, { numRuns: PINS, seed: FUZZ_SEED + 3 }),
+      // the continuation of a pin, a fixed number of times, whatever the seed
+      ...forced(pinCase, FUZZ_SEED + 30, ['continued'], (p) => {
+        const pin = {
+          ...(p.expectedOwner !== undefined ? { expectedOwner: p.expectedOwner } : {}),
+          ...(p.continuedFrom !== undefined ? { continuedFrom: p.continuedFrom } : {}),
+        };
+        return decideV2({ views: p.views, policy: Object.keys(pin).length > 0 ? { pin } : {} }).pin.result;
+      }),
+    ];
     const items = [
       ...mandates.map((m) => ({ kind: 'mandate' as const, ...m })),
       ...pins.map((p) => ({ kind: 'pin' as const, ...p })),

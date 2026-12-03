@@ -95,6 +95,13 @@ export interface GateOptions {
   reader: ChainReader;
   /** Signs every receipt the gate makes, accept or refuse. */
   recorder: Recorder;
+  /**
+   * The EVM namespaces the recorder key is bound under in the key registry. It goes into every receipt (`recorder.namespaces`),
+   * so a replay resolves the recorder there whatever the rail of the payment: a native payment's own namespace is
+   * `ccd-account`, where a secp256k1 key is never bound. Without it a receipt does not say, and a replay falls back to the
+   * payment's own EVM namespaces.
+   */
+  recorderNamespaces?: readonly string[];
   store: ReceiptStore;
   /** The seller's policy. Default: the testnet default, Base Sepolia only. */
   policy?: Policy;
@@ -377,7 +384,7 @@ export class AccountabilityGate {
         : {}),
       nowUnix,
       admission,
-      recorder: { address: this.options.recorder.address },
+      recorder: this.recorderBody(),
       ...(pinned.priorToken !== undefined ? { priorToken: pinned.priorToken } : {}),
     });
     const verdict = resolution.verdict;
@@ -553,7 +560,7 @@ export class AccountabilityGate {
         nowUnix: Math.floor(this.now() / 1000),
         ...(latest !== undefined ? { block: latest } : {}),
         settle: { mode, verifyReceiptId: pending.verify.id },
-        recorder: { address: this.options.recorder.address },
+        recorder: this.recorderBody(),
       });
       body = resolution.body;
       attachments = resolution.attachments;
@@ -632,6 +639,15 @@ export class AccountabilityGate {
     server.onBeforeSettle((ctx) => this.beforeSettle(ctx));
     server.onAfterSettle((ctx) => this.afterSettle(ctx));
     server.onSettleFailure(async (ctx) => this.settleFailed(ctx));
+  }
+
+  /** What a receipt says about its recorder: the address, and the namespaces it is bound under when the gate was told. */
+  private recorderBody(): { address: string; namespaces?: readonly string[] } {
+    const namespaces = this.options.recorderNamespaces;
+    return {
+      address: this.options.recorder.address,
+      ...(namespaces !== undefined && namespaces.length > 0 ? { namespaces } : {}),
+    };
   }
 
   private pinFor(signer: string | undefined): {

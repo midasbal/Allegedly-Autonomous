@@ -111,7 +111,7 @@ export interface ResolveInputV2 {
   nowUnix?: number;
   /** A token id from a prior receipt, used only to explain a refusal. */
   priorToken?: string;
-  recorder?: { address: string };
+  recorder?: { address: string; namespaces?: readonly string[] };
 }
 
 export interface ResolutionV2 {
@@ -293,7 +293,16 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       verdict: parts.verdict,
       ...(parts.context ? { context: parts.context } : {}),
       ...(input.settle ? { settle: input.settle } : {}),
-      ...(input.recorder ? { recorder: { address: input.recorder.address } } : {}),
+      ...(input.recorder
+        ? {
+            recorder: {
+              address: input.recorder.address,
+              ...(input.recorder.namespaces !== undefined && input.recorder.namespaces.length > 0
+                ? { namespaces: [...input.recorder.namespaces] }
+                : {}),
+            },
+          }
+        : {}),
     };
     return { verdict: parts.verdict, body, ...(parts.attachments ? { attachments: parts.attachments } : {}) };
   };

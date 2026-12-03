@@ -268,6 +268,7 @@ export {
   preflightNative,
   type AccountabilityAdvert,
   type AdvertParse,
+  type AdvertPayee,
   type AdvertRail,
   type AdvertRailKind,
   type PreflightInput,
@@ -275,7 +276,32 @@ export {
   type PreflightResult,
 } from './accountability.js';
 
+export {
+  MAX_OWNER_EXPIRY_SECONDS,
+  MAX_OWNER_SIGNATURES,
+  OWNER_CALLS,
+  OWNER_METADATA_KEYS,
+  checkOwnerTransaction,
+  metadataKeyOf,
+  ownerEnergyBound,
+  ownerLargestWorstCaseFeeMicroCcd,
+  ownerSignableJson,
+  ownerWorstCaseFeeMicroCcd,
+  parseOwnerTransaction,
+  verifyOwnerSenderSignature,
+  type OwnerCall,
+  type OwnerRefusal,
+  type OwnerTransactionRecord,
+} from './owner-tx.js';
 export { decideNative, type NativeDecisionInput } from './decide-v2.js';
+export {
+  addressOfCompressedKey,
+  resolvePayee,
+  type PayeeRead,
+  type PayeeReason,
+  type PayeeResolution,
+  type ResolvePayeeInput,
+} from './payee.js';
 export { TOKEN_INVALID_DETAILS, selectedOwner } from './types-v2.js';
 
 export {

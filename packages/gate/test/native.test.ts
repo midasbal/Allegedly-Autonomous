@@ -119,6 +119,21 @@ describe('native payments through the gate hooks', () => {
     expect(pinned).toBeUndefined();
   });
 
+  it('says in every receipt where its recorder key is bound, when the gate is told, so a native receipt replays recorder.accountable in the right namespace', async () => {
+    const w = world();
+    const { h } = await gateOver(w, { recorderNamespaces: ['eip155:84532', 'eip155'] });
+    await runInScope({}, async () => h.gate.beforeVerify(ctx(await payment(wallet))));
+    const [receipt] = await receipts(h);
+    expect(receipt?.body.recorder?.namespaces).toEqual(['eip155:84532', 'eip155']);
+    expect(receipt?.body.binding.accepted).toEqual(['ccd-account']);
+    expect(schemaErrorsV2(receipt)).toEqual([]);
+    // and says nothing when it is not told: the field is absent, not empty
+    const bare = await gateOver(w);
+    await runInScope({}, async () => bare.h.gate.beforeVerify(ctx(await payment(wallet))));
+    const [plain] = await receipts(bare.h);
+    expect(plain?.body.recorder).toEqual({ address: expect.stringMatching(/^0x[0-9a-fA-F]{40}$/) });
+  });
+
   it('flags a weak attribution when the agent wallet is its owner own account, and only then', async () => {
     const own = world({ agents: { [TOKEN]: { owner: wallet.address, wallet: wallet.address } } });
     const a = await gateOver(own);

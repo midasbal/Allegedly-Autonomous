@@ -282,7 +282,13 @@ export interface ReceiptBodyV2 {
   verdict: VerdictV2;
   context?: ReceiptContext;
   settle?: ReceiptSettleCheck;
-  recorder?: { address: string };
+  /**
+   * The recorder's key (secp256k1). `namespaces` names the EVM namespaces the recorder says its key is bound under in the key
+   * registry; a replay resolves the recorder in exactly those. It is a claim that the chain confirms or does not: it is
+   * independent of the rail of the payment, whose own namespaces (`binding.accepted`) can be `ccd-account`, where a
+   * secp256k1 key is never bound.
+   */
+  recorder?: { address: string; namespaces?: string[] };
 }
 
 export interface ReceiptV2 {

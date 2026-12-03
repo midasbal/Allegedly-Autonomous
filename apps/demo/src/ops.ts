@@ -14,6 +14,8 @@ import {
   Energy,
   Parameter,
   ReceiveName,
+  SequenceNumber,
+  Transaction,
   TransactionExpiry,
   buildBasicAccountSigner,
   signTransaction,
@@ -50,6 +52,7 @@ import {
   type AgentRecord,
   type CardFetcher,
   type ChainReader,
+  type ContractId,
   type Hex,
   type KeyRecord,
 } from '@allegedly-autonomous/core';
@@ -73,6 +76,17 @@ export interface OpsConfig {
    * (status, bind, register, revoke) need it. Submitting a proof does not: the owner never holds the agent's key.
    */
   keyFile?: string;
+  /**
+   * The key's uncompressed public key (65 bytes, hex). Registering an agent needs only this, never the key itself: a seller's
+   * payTo key signs one binding proof offline and is not loaded again. Ignored when keyFile is given.
+   */
+  publicKeyHex?: string;
+  /**
+   * The base URL of an owner sponsor service (GET /sponsor/info, POST /sponsor/owner-transaction). With it, every transaction
+   * the operations send is a sponsored one: the owner signs, the sponsor co-signs and pays the fee, and the owner account needs
+   * no CCD. The node is still asked first.
+   */
+  sponsorUrl?: string;
   /** The path of the file holding the owner wallet's seed phrase. Needed to send transactions. */
   seedFile?: string;
   /** The owner's Concordium account address (base58). Needed to send transactions. */
@@ -209,12 +223,28 @@ export function createOps(config: OpsConfig) {
       throw new Error(
         `the node would reject ${contractName}.${entrypoint}: ${rejection()}. Nothing was sent`,
       );
-    const energy = Energy.create(BigInt(Math.max(30000, Math.ceil(Number(simulated.usedEnergy.value) * 2))));
     const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(config.seedFile, 'utf8').trim()));
     const signingKey = ConcordiumHdWallet.fromHex(seedHex, 'Testnet')
       .getAccountSigningKey(0, config.ownerIdentity ?? 0, config.ownerCred ?? 0)
       .toString('hex');
     const nonce = await node.getNextAccountNonce(sender);
+    if (config.sponsorUrl !== undefined) {
+      // The sponsor pays: the owner signs a version 1 transaction that NAMES the sponsor (so the sponsor is fixed before anyone
+      // signs), sends it to the sponsor service, which checks it against its allow-list and adds its own signature.
+      return sendSponsored({
+        url: config.sponsorUrl,
+        contractName,
+        entrypoint,
+        contract,
+        parameterHex,
+        usedEnergy: Number(simulated.usedEnergy.value),
+        sender,
+        nonce: nonce.nonce,
+        signingKey,
+        started: Date.now(),
+      });
+    }
+    const energy = Energy.create(BigInt(Math.max(30000, Math.ceil(Number(simulated.usedEnergy.value) * 2))));
     const transaction = {
       type: AccountTransactionType.Update,
       header: { expiry: TransactionExpiry.futureMinutes(10), nonce: nonce.nonce, sender },
@@ -248,6 +278,82 @@ export function createOps(config: OpsConfig) {
     };
   }
 
+  /**
+   * One owner call whose fee a sponsor pays. The signed execution energy is twice what the dry run used, within the cap the
+   * service tells (GET /sponsor/info): a tight limit keeps the sponsor's worst case, and so its reservation, small.
+   */
+  async function sendSponsored(call: {
+    url: string;
+    contractName: 'CIS-8' | 'CIS-8004';
+    entrypoint: string;
+    contract: ContractId;
+    parameterHex: string;
+    usedEnergy: number;
+    sender: AccountAddress.Type;
+    nonce: SequenceNumber.Type;
+    signingKey: string;
+    started: number;
+  }): Promise<TxResult & { sponsored: { feeMicroCcd: string | null; worstCaseMicroCcd: string } }> {
+    const base = call.url.replace(/\/+$/, '');
+    const info = (await (await fetch(`${base}/sponsor/info`, { redirect: 'error' })).json()) as {
+      sponsor: string;
+      calls: Record<string, { maxExecutionEnergy: number }>;
+    };
+    const cap = info.calls[`${call.contractName}.${call.entrypoint}`]?.maxExecutionEnergy;
+    if (cap === undefined)
+      throw new Error(`the sponsor does not sponsor ${call.contractName}.${call.entrypoint}`);
+    const execution = Math.min(cap, Math.max(1000, Math.ceil(call.usedEnergy * 2)));
+    const built = Transaction.updateContract(
+      {
+        amount: CcdAmount.zero(),
+        address: ContractAddress.create(BigInt(call.contract.index), BigInt(call.contract.subindex)),
+        receiveName: ReceiveName.fromString(`${call.contractName}.${call.entrypoint}`),
+        message: Parameter.fromHexString(call.parameterHex),
+      },
+      Energy.create(BigInt(execution)),
+    )
+      .addMetadata({ sender: call.sender, nonce: call.nonce, expiry: TransactionExpiry.futureMinutes(5) })
+      .addSponsor(AccountAddress.fromBase58(info.sponsor), 1)
+      .build();
+    const signed = await Transaction.sign(built, buildBasicAccountSigner(call.signingKey));
+    const response = await fetch(`${base}/sponsor/owner-transaction`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      redirect: 'error',
+      body: JSON.stringify({
+        transaction: JSON.parse(
+          JSON.stringify(Transaction.toJSON(signed as never), (_k, v: unknown) =>
+            typeof v === 'bigint' ? v.toString() : v,
+          ),
+        ),
+      }),
+    });
+    const answer = (await response.json()) as {
+      transaction?: string;
+      block?: string;
+      feeMicroCcd?: string | null;
+      worstCaseMicroCcd?: string;
+      error?: string;
+      reason?: string;
+    };
+    if (!response.ok || answer.transaction === undefined)
+      throw new Error(
+        `the sponsor did not sponsor ${call.contractName}.${call.entrypoint}: ${answer.error ?? response.status}${answer.reason ? ` (${answer.reason})` : ''}`,
+      );
+    const done = Date.now();
+    return {
+      transaction: answer.transaction,
+      block: answer.block ?? '',
+      submitToFinalizedMs: done - call.started,
+      submittedAtMs: call.started,
+      finalizedSeenAtMs: done,
+      sponsored: {
+        feeMicroCcd: answer.feeMicroCcd ?? null,
+        worstCaseMicroCcd: answer.worstCaseMicroCcd ?? '',
+      },
+    };
+  }
+
   /** Binds the EVM key to the owner account in the CIS-8 key registry. */
   async function bind(): Promise<TxResult> {
     const { evm, uncompressed } = keyed();
@@ -268,7 +374,10 @@ export function createOps(config: OpsConfig) {
   function register(options?: { dryRun?: false }): Promise<TxResult>;
   function register(options: { dryRun: boolean }): Promise<TxResult | DryRunResult>;
   function register(options: { dryRun?: boolean } = {}): Promise<TxResult | DryRunResult> {
-    const { uncompressed } = keyed();
+    const uncompressed =
+      account === undefined && config.publicKeyHex !== undefined
+        ? hexToBytes(config.publicKeyHex)
+        : keyed().uncompressed;
     return send(
       'CIS-8004',
       'register',

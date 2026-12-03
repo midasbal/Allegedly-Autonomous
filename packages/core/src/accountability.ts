@@ -47,8 +47,12 @@ export interface AccountabilityAdvert {
   acceptNamespaces: string[];
   mandate: 'off' | 'enforce' | 'require';
   modules: 'refuse' | 'record';
-  /** Reserved for a later stage: the seller's own accountability, so a payer can check who it pays. Null now. */
-  payee: null;
+  /**
+   * The seller's own accountability, so a payer can check who it pays before it signs (see payee.ts): the agent that stands
+   * behind the address the seller asks to be paid at. Null: the seller names none. Static, like the rest: it is configuration.
+   * It is the seller's CLAIM; the payer checks it against the chain and against the payTo of the requirement it chose.
+   */
+  payee: AdvertPayee | null;
   /**
    * What the seller asks of the agent's owner, when it checks attestations: whether a missing or failed attestation refuses
    * ("require") or is only recorded ("record"), which statements it must show, and how old its context block may be. Absent
@@ -61,6 +65,16 @@ export interface AccountabilityAdvert {
    * agent at extensions["allegedly-autonomous"].agentToken, because it has no key to look an agent up by.
    */
   rails?: AdvertRail[];
+}
+
+/**
+ * Who stands behind the seller's payTo, per rail. EVM: the compressed secp256k1 key whose address is the EVM payTo, the namespace
+ * it is bound under in the key registry (the payment's own: eip155:<chain id>), and the agent token the seller says stands behind
+ * it. Native: only the agent token, whose registered wallet is the seller's Concordium payTo. At least one of the two.
+ */
+export interface AdvertPayee {
+  evm?: { namespace: string; publicKey: string; agentToken: string };
+  native?: { agentToken: string };
 }
 
 export type AdvertRailKind = 'evm-exact-eip3009' | 'ccd-exact-sponsored-v1';
@@ -81,6 +95,8 @@ export function buildAdvert(input: {
   registry: RegistryAddresses;
   /** The rails the seller takes, in the order it lists them. Leave it out for the EVM rail alone. */
   rails?: AdvertRail[];
+  /** Who stands behind the seller's payTo. Leave it out for none (`payee: null`, as before). */
+  payee?: AdvertPayee;
 }): AccountabilityAdvert {
   const effective = effectivePolicy(input.policy, input.paymentNetwork);
   return {
@@ -97,7 +113,13 @@ export function buildAdvert(input: {
     acceptNamespaces: [...effective.acceptNamespaces],
     mandate: effective.mandate ?? 'off',
     modules: effective.modules ?? 'refuse',
-    payee: null,
+    payee:
+      input.payee === undefined
+        ? null
+        : {
+            ...(input.payee.evm ? { evm: { ...input.payee.evm } } : {}),
+            ...(input.payee.native ? { native: { ...input.payee.native } } : {}),
+          },
     // The advertisement keeps JSON integers (maxAgeSeconds, years): it is not hashed into a receipt, and an integer is what
     // an agent's JSON Schema and a person writing a requirement file expect. Only the receipt writes them as strings.
     ...(effective.attestation !== undefined && effective.attestationRequirement !== undefined
@@ -134,7 +156,34 @@ export const ADVERT_SCHEMA = {
     acceptNamespaces: { type: 'array', minItems: 1, maxItems: 8, items: { type: 'string' } },
     mandate: { enum: ['off', 'enforce', 'require'] },
     modules: { enum: ['refuse', 'record'] },
-    payee: { type: 'null' },
+    payee: {
+      oneOf: [
+        { type: 'null' },
+        {
+          type: 'object',
+          additionalProperties: false,
+          minProperties: 1,
+          properties: {
+            evm: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['namespace', 'publicKey', 'agentToken'],
+              properties: {
+                namespace: { type: 'string', pattern: '^eip155:[0-9]{1,20}$' },
+                publicKey: { type: 'string', pattern: '^0[23][0-9a-f]{64}$' },
+                agentToken: { type: 'string', pattern: '^[0-9a-f]{16}$' },
+              },
+            },
+            native: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['agentToken'],
+              properties: { agentToken: { type: 'string', pattern: '^[0-9a-f]{16}$' } },
+            },
+          },
+        },
+      ],
+    },
     rails: {
       type: 'array',
       minItems: 1,
@@ -239,6 +288,44 @@ function contractOf(value: unknown): ContractId | null {
 
 export type AdvertParse = { ok: true; advert: AccountabilityAdvert } | { ok: false; why: string };
 
+const TOKEN_HEX = /^[0-9a-f]{16}$/;
+const COMPRESSED_KEY = /^0[23][0-9a-f]{64}$/;
+const EVM_NAMESPACE = /^eip155:[0-9]{1,20}$/;
+
+/** The payee of an advertisement, strictly: null, or an object that has an `evm` and/or a `native` claim and nothing else. */
+function parsePayee(value: unknown): { ok: true; payee: AdvertPayee | null } | { ok: false; why: string } {
+  if (value === null) return { ok: true, payee: null };
+  if (!isObject(value)) return { ok: false, why: 'payee is neither null nor an object' };
+  const keys = Object.keys(value);
+  if (keys.length === 0 || keys.some((k) => k !== 'evm' && k !== 'native'))
+    return { ok: false, why: 'payee holds an evm and/or a native claim and nothing else' };
+  const out: AdvertPayee = {};
+  if ('evm' in value) {
+    const e = value['evm'];
+    if (!isObject(e) || Object.keys(e).some((k) => !['namespace', 'publicKey', 'agentToken'].includes(k)))
+      return {
+        ok: false,
+        why: 'payee.evm holds a namespace, a publicKey and an agentToken and nothing else',
+      };
+    if (typeof e['namespace'] !== 'string' || !EVM_NAMESPACE.test(e['namespace']))
+      return { ok: false, why: 'payee.evm.namespace is not eip155:<chain id>' };
+    if (typeof e['publicKey'] !== 'string' || !COMPRESSED_KEY.test(e['publicKey']))
+      return { ok: false, why: 'payee.evm.publicKey is not a compressed secp256k1 key in lowercase hex' };
+    if (typeof e['agentToken'] !== 'string' || !TOKEN_HEX.test(e['agentToken']))
+      return { ok: false, why: 'payee.evm.agentToken is not 16 lowercase hex characters' };
+    out.evm = { namespace: e['namespace'], publicKey: e['publicKey'], agentToken: e['agentToken'] };
+  }
+  if ('native' in value) {
+    const n = value['native'];
+    if (!isObject(n) || Object.keys(n).some((k) => k !== 'agentToken'))
+      return { ok: false, why: 'payee.native holds an agentToken and nothing else' };
+    if (typeof n['agentToken'] !== 'string' || !TOKEN_HEX.test(n['agentToken']))
+      return { ok: false, why: 'payee.native.agentToken is not 16 lowercase hex characters' };
+    out.native = { agentToken: n['agentToken'] };
+  }
+  return { ok: true, payee: out };
+}
+
 /**
  * Reads what a seller advertised, as untrusted input. It accepts the extension value (`{info, schema}`) or the bare info.
  * Only the known fields are read, each strictly, and an unknown field, a wrong type or a version it does not know is refused:
@@ -289,7 +376,8 @@ export function parseAdvert(value: unknown): AdvertParse {
     return { ok: false, why: 'mandate is not off, enforce or require' };
   if (modules !== 'refuse' && modules !== 'record')
     return { ok: false, why: 'modules is not refuse or record' };
-  if (info['payee'] !== null) return { ok: false, why: 'payee is reserved and must be null in this version' };
+  const payee = parsePayee(info['payee']);
+  if (!payee.ok) return { ok: false, why: payee.why };
   let attestation: AccountabilityAdvert['attestation'];
   if ('attestation' in info) {
     const a = info['attestation'];
@@ -345,7 +433,7 @@ export function parseAdvert(value: unknown): AdvertParse {
       acceptNamespaces: namespaces as string[],
       mandate,
       modules,
-      payee: null,
+      payee: payee.payee,
       ...(attestation !== undefined ? { attestation } : {}),
       ...(rails !== undefined ? { rails } : {}),
     },

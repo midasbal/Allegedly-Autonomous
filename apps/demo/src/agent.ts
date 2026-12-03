@@ -22,7 +22,9 @@ import {
   preflightNative,
   presentationSha256,
   readerFromEnv,
+  resolvePayee,
   type ChainReader,
+  type PayeeRead,
   type TrustedModules,
   type VerdictV2,
 } from '@allegedly-autonomous/core';
@@ -79,6 +81,37 @@ export interface AgentOptions {
    * THAT agent anchored it. Needed with `attestationFile`.
    */
   agentToken?: string;
+  /**
+   * What the agent does about WHO IT PAYS, before it signs. The seller advertises the agent that stands behind its payTo (the
+   * `payee` of the extension); the agent checks that claim against the payTo of the requirement it chose and against the chain,
+   * at a finalized block. "off": no check. "record" (the default): check, say what it found in the outcome, and pay whatever
+   * it found. "require": do not sign unless the payee is an Active agent of an owner. See spec/threat-model.md for what the
+   * check does and does not prove.
+   */
+  payee?: PayeePolicy;
+}
+
+export type PayeePolicy = 'off' | 'record' | 'require';
+
+/** What the agent found out about the payee. Present on every outcome. */
+export interface PayeeReport {
+  policy: PayeePolicy;
+  /** The agent resolved the payee. False when the policy is "off", or when it could not read the chain (see `reason`). */
+  checked: boolean;
+  /** The payee is an Active agent of an owner and the claim holds. Only meaningful when `checked`. */
+  accountable: boolean;
+  /** "accountable", or why not: the gate's own reason, or a `payee_*` reason, or `chain_unreadable`. */
+  reason: string;
+  rail: 'evm' | 'native' | null;
+  payTo: string | null;
+  owner: string | null;
+  token: string | null;
+  namespace: string | null;
+  block: { height: string; hash: string } | null;
+  /** The contract reads it made, with their parameter and return bytes. */
+  reads: PayeeRead[];
+  /** The agent did not sign because of this (policy "require"). */
+  refused: boolean;
 }
 
 /** What the preflight did. A preflight never changes what is signed: it only decides whether anything is. */
@@ -120,6 +153,8 @@ export interface AgentOutcome {
   /** The response body: parsed JSON if it was JSON, otherwise a short text. */
   body: unknown;
   preflight: PreflightReport;
+  /** What the agent found out about the payee it was about to pay. */
+  payee: PayeeReport;
   /** What the agent did with an owner attestation. `sent` is true only when the seller kept it under the same hash. */
   attestation?: { sha256: string | null; sent: boolean; why?: string };
 }
@@ -355,6 +390,63 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
             },
           };
         };
+  // The payee check. A global hook of the x402 client, so it runs before every payment is created and signed, whether or not the
+  // seller declared the extension (a seller that declares nothing has no accountable payee, and "require" must refuse it).
+  const payeePolicy = options.payee ?? 'record';
+  const payee: PayeeReport = {
+    policy: payeePolicy,
+    checked: false,
+    accountable: false,
+    reason: payeePolicy === 'off' ? 'not_checked' : 'no_payment_was_created',
+    rail: null,
+    payTo: null,
+    owner: null,
+    token: null,
+    namespace: null,
+    block: null,
+    reads: [],
+    refused: false,
+  };
+  if (payeePolicy !== 'off') {
+    let payeeReader = options.reader;
+    client.onBeforePaymentCreation(async (context) => {
+      const chosen = context.selectedRequirements;
+      payee.payTo = chosen.payTo;
+      payee.rail = chosen.network.startsWith('ccd:') ? 'native' : 'evm';
+      const parsed = parseAdvert(context.paymentRequired.extensions?.[ACCOUNTABILITY_EXTENSION_KEY]);
+      if (!parsed.ok) {
+        // no advertisement, or one this agent cannot read: there is no claim about who is paid
+        payee.checked = true;
+        payee.reason = 'payee_not_advertised';
+      } else {
+        try {
+          payeeReader ??= readerFromEnv(process.env);
+          const resolved = await resolvePayee({
+            reader: payeeReader,
+            advert: parsed.advert,
+            network: chosen.network,
+            payTo: chosen.payTo,
+            ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
+          });
+          payee.checked = true;
+          payee.accountable = resolved.accountable;
+          payee.reason = resolved.reason;
+          payee.owner = resolved.owner;
+          payee.token = resolved.token;
+          payee.namespace = resolved.namespace;
+          payee.block = resolved.block;
+          payee.reads = resolved.reads;
+        } catch {
+          payee.reason = 'chain_unreadable';
+        }
+      }
+      if (payeePolicy === 'require' && !(payee.checked && payee.accountable)) {
+        payee.refused = true;
+        return { abort: true as const, reason: `payee_not_accountable:${payee.reason}` };
+      }
+      return undefined;
+    });
+  }
   if (preflightHooks !== undefined || enrichPaymentPayload !== undefined)
     client.registerExtension({
       key: ACCOUNTABILITY_EXTENSION_KEY,
@@ -367,6 +459,17 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
     response = await paying(options.url, { method: 'GET', redirect: 'error' });
   } catch (error) {
     // Aborted by the preflight: nothing was signed and nothing was sent to the facilitator. Any other failure is thrown on.
+    if (payee.refused)
+      return {
+        status: 0,
+        ok: false,
+        receiptId: null,
+        settlement: null,
+        body: { error: 'payee_refused', reason: `payee_not_accountable:${payee.reason}` },
+        preflight: report,
+        payee,
+        attestation,
+      };
     if (!report.refused) throw error;
     return {
       status: 0,
@@ -375,6 +478,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
       settlement: null,
       body: { error: 'preflight_refused', reason: describeRefusal(report.verdict!) },
       preflight: report,
+      payee,
       attestation,
     };
   }
@@ -412,6 +516,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
     settlement,
     body: await readBody(response),
     preflight: report,
+    payee,
     attestation,
   };
 }

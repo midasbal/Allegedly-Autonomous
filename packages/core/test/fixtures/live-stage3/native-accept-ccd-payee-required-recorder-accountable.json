@@ -1,0 +1,589 @@
+{
+  "name": "native-accept-ccd-payee-required-recorder-accountable",
+  "note": "Agent 9806 pays 0.001 CCD from its own registered wallet W to the seller, as a transaction the facilitator sponsors, after checking WHO IT PAYS: the seller advertised its agent, whose registered wallet is the receiving account, and the agent resolved that at a finalized block under payee require before signing. The receipt says where its recorder key is bound (body.recorder.namespaces: eip155:84532 and eip155), and its replay resolves the recorder there and finds it accountable, which the first native receipts could not (their recorder warned key_not_bound).",
+  "recorded": "RECORDED from Concordium testnet. Do not edit by hand.",
+  "receipt": {
+    "body": {
+      "type": "allegedly-autonomous/receipt",
+      "kind": "resolution",
+      "notice": "Resolution receipt. Not proof of payment.",
+      "observedAtUnix": "1796291863",
+      "payment": {
+        "requirements": {
+          "scheme": "exact",
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "amount": "1000",
+          "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "feePayer": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+          "maxTimeoutSeconds": "60"
+        },
+        "accepted": {
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "amount": "1000"
+        },
+        "payloadKind": "ccd-exact-sponsored-v1",
+        "payloadForm": "ccd-exact-sponsored-v1",
+        "tokenClaim": "9806000000000000",
+        "transaction": {
+          "version": "1",
+          "sender": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+          "nonce": "2",
+          "expiry": "1796291918",
+          "energy": "300",
+          "numSignatures": "1",
+          "sponsor": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+          "sponsorNumSignatures": "1",
+          "senderSignatures": [
+            {
+              "credential": "0",
+              "key": "0",
+              "signature": "c4b4024fa8cbaddc690360ed7195d91793c34b3785c9e2dbdc0da5e094f95f9ad7696008c4e3cf38d98ecb22a23e5c7834dcc4c7a3552b3bba511f5a323cf303"
+            }
+          ],
+          "kind": "ccd",
+          "asset": "CCD",
+          "toAddress": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "amount": "1000",
+          "decimals": null,
+          "operationsHex": null
+        }
+      },
+      "payer": {
+        "kind": "ccd-account",
+        "address": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+        "signature": "verified"
+      },
+      "chain": {
+        "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+        "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+        "block": {
+          "hash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+          "height": "51616369",
+          "slotTime": "2026-12-03T09:57:40.605Z"
+        },
+        "keyRegistry": {
+          "index": "12801",
+          "subindex": "0"
+        },
+        "agentRegistry": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "nodes": [
+          {
+            "endpoint": "grpc.testnet.concordium.com:20000",
+            "transport": "tls",
+            "role": "primary"
+          }
+        ]
+      },
+      "binding": {
+        "keyType": "ccd-account",
+        "accepted": [
+          "ccd-account"
+        ],
+        "matched": "ccd-account"
+      },
+      "reads": [
+        {
+          "kind": "contract",
+          "id": "agentOf",
+          "contract": {
+            "index": "12802",
+            "subindex": "0"
+          },
+          "contractName": "CIS-8004",
+          "entrypoint": "agentOf",
+          "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+          "parameterHex": "089806000000000000",
+          "returnHex": "01089806000000000000ec1777e86a61074132070c32b7480159d8d1cc4ca3fb82ec6a29f9688bc3a29100000101320000000000000000000000000000000c0000006569703135353a383435333216000000736563703235366b312d756e636f6d707265737365644100000004e142e670ae93b78536b7872dbfc1e73b09e993d69c0f2d3211b34be45007d6f9e6281bdc0b79170a16a1fdd97a15fb59f1d5724ac718266943b902e62a9774e6017d7727512f695701a038f2102324c28a6bcaec3281b866b058f701ffc8467aa2008d8bb83aa20100000000010000000e00000061612f6174746573746174696f6e4b000000763d313b7368613235363d62353736323235376337633061366439623835336233326431623531613162313339386437383265303432386563623361666162323334333136373065373336",
+          "namespace": "ccd-account"
+        },
+        {
+          "kind": "contract",
+          "id": "getAgentWallet",
+          "contract": {
+            "index": "12802",
+            "subindex": "0"
+          },
+          "contractName": "CIS-8004",
+          "entrypoint": "getAgentWallet",
+          "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+          "parameterHex": "089806000000000000",
+          "returnHex": "017d7727512f695701a038f2102324c28a6bcaec3281b866b058f701ffc8467aa2"
+        },
+        {
+          "kind": "contract",
+          "id": "getMetadata",
+          "contract": {
+            "index": "12802",
+            "subindex": "0"
+          },
+          "contractName": "CIS-8004",
+          "entrypoint": "getMetadata",
+          "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+          "parameterHex": "0898060000000000000a00000061612f6d616e64617465",
+          "returnHex": "00"
+        }
+      ],
+      "nodeReads": [
+        {
+          "id": "accountKeys",
+          "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+          "account": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+          "responseSha256": "f65e6890b65657f887f8454268b9d05518986f62cddc68ef04bf69c65f54fed4"
+        }
+      ],
+      "decoded": {
+        "matches": [
+          {
+            "namespace": "ccd-account",
+            "keyOwner": null,
+            "keyStatus": null,
+            "agentOwner": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+            "agentStatus": "Active",
+            "tokenId": "9806000000000000",
+            "via": "agent-wallet"
+          }
+        ],
+        "selected": {
+          "namespace": "ccd-account",
+          "owner": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+          "tokenId": "9806000000000000"
+        },
+        "agentUri": null,
+        "metadataHash": null,
+        "agentWallet": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+        "agentWalletIsOwner": false,
+        "mandate": {
+          "status": "absent",
+          "valueHex": null,
+          "ownerMatches": null
+        }
+      },
+      "policy": {
+        "id": "default",
+        "version": "1",
+        "allowedNetworks": [
+          "eip155:84532",
+          "ccd:4221332d34e1694168c2a0c0b3fd0f27"
+        ],
+        "modules": "refuse",
+        "mandate": "enforce",
+        "acceptNamespaces": [
+          "ccd-account"
+        ]
+      },
+      "policyHash": "1563cb162e906be6e81acc747b608ea966ae2c9a0854775a9dada2ec8c8a6248",
+      "pin": {
+        "result": "none"
+      },
+      "verdict": {
+        "decision": "accept",
+        "reason": "accountable"
+      },
+      "recorder": {
+        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6",
+        "namespaces": [
+          "eip155:84532",
+          "eip155"
+        ]
+      },
+      "settle": {
+        "mode": "reused",
+        "verifyReceiptId": "49e94e13e98bc4a971d4c203be8a9e8dc73f5abd6913be9a7f20eeefeeeb0050"
+      }
+    },
+    "recorderSignature": "0x1c6f93fe2aa06f0db3a86f98b235287af2323c2baf5aa8cc483405df2358db7a4a8a0aeb469ed10bd11f605427740ae6de7bd4a6ac59c8bb5163a7727e58036e1b",
+    "settlement": {
+      "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+      "transactionHash": "3b49ac2cac38a2e7ba31152c49affda67aa4604da3c83919f624a65f0dfc8b46"
+    }
+  },
+  "calls": [
+    {
+      "method": "genesisHash",
+      "args": null,
+      "result": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796"
+    },
+    {
+      "method": "blockInfo",
+      "args": {
+        "hash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0"
+      },
+      "result": {
+        "hash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "height": "51616369",
+        "slotTime": "2026-12-03T09:57:40.605Z",
+        "finalized": true
+      }
+    },
+    {
+      "method": "moduleRefAt",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0"
+      },
+      "result": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"
+    },
+    {
+      "method": "encodeParameter",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "json": "9806000000000000"
+      },
+      "result": "089806000000000000"
+    },
+    {
+      "method": "invoke",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "parameterHex": "089806000000000000",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0"
+      },
+      "result": "01089806000000000000ec1777e86a61074132070c32b7480159d8d1cc4ca3fb82ec6a29f9688bc3a29100000101320000000000000000000000000000000c0000006569703135353a383435333216000000736563703235366b312d756e636f6d707265737365644100000004e142e670ae93b78536b7872dbfc1e73b09e993d69c0f2d3211b34be45007d6f9e6281bdc0b79170a16a1fdd97a15fb59f1d5724ac718266943b902e62a9774e6017d7727512f695701a038f2102324c28a6bcaec3281b866b058f701ffc8467aa2008d8bb83aa20100000000010000000e00000061612f6174746573746174696f6e4b000000763d313b7368613235363d62353736323235376337633061366439623835336233326431623531613162313339386437383265303432386563623361666162323334333136373065373336"
+    },
+    {
+      "method": "encodeParameter",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "getAgentWallet",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "json": "9806000000000000"
+      },
+      "result": "089806000000000000"
+    },
+    {
+      "method": "invoke",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "getAgentWallet",
+        "parameterHex": "089806000000000000",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0"
+      },
+      "result": "017d7727512f695701a038f2102324c28a6bcaec3281b866b058f701ffc8467aa2"
+    },
+    {
+      "method": "encodeParameter",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "getMetadata",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "json": {
+          "token_id": "9806000000000000",
+          "key": "aa/mandate"
+        }
+      },
+      "result": "0898060000000000000a00000061612f6d616e64617465"
+    },
+    {
+      "method": "invoke",
+      "args": {
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "getMetadata",
+        "parameterHex": "0898060000000000000a00000061612f6d616e64617465",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0"
+      },
+      "result": "00"
+    },
+    {
+      "method": "accountKeys",
+      "args": {
+        "address": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0"
+      },
+      "result": {
+        "accountAddress": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+        "threshold": 1,
+        "credentials": {
+          "0": {
+            "threshold": 1,
+            "keys": {
+              "0": {
+                "schemeId": "Ed25519",
+                "verifyKey": "755d4c3908accb193a4fde9251592b5ee1eeb37039835b1458fe1365ca9d136b"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "method": "decodeReturn",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "returnHex": "01089806000000000000ec1777e86a61074132070c32b7480159d8d1cc4ca3fb82ec6a29f9688bc3a29100000101320000000000000000000000000000000c0000006569703135353a383435333216000000736563703235366b312d756e636f6d707265737365644100000004e142e670ae93b78536b7872dbfc1e73b09e993d69c0f2d3211b34be45007d6f9e6281bdc0b79170a16a1fdd97a15fb59f1d5724ac718266943b902e62a9774e6017d7727512f695701a038f2102324c28a6bcaec3281b866b058f701ffc8467aa2008d8bb83aa20100000000010000000e00000061612f6174746573746174696f6e4b000000763d313b7368613235363d62353736323235376337633061366439623835336233326431623531613162313339386437383265303432386563623361666162323334333136373065373336"
+      },
+      "result": {
+        "Some": [
+          {
+            "agent_uri": {
+              "None": []
+            },
+            "agent_wallet": {
+              "Some": [
+                "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id"
+              ]
+            },
+            "external_reference": {
+              "Some": [
+                {
+                  "contract_address": {
+                    "index": "12801",
+                    "subindex": "0"
+                  },
+                  "kind": {
+                    "Cis8": [
+                      {
+                        "key_type": "secp256k1-uncompressed",
+                        "namespace": "eip155:84532",
+                        "public_key": [
+                          "4",
+                          "225",
+                          "66",
+                          "230",
+                          "112",
+                          "174",
+                          "147",
+                          "183",
+                          "133",
+                          "54",
+                          "183",
+                          "135",
+                          "45",
+                          "191",
+                          "193",
+                          "231",
+                          "59",
+                          "9",
+                          "233",
+                          "147",
+                          "214",
+                          "156",
+                          "15",
+                          "45",
+                          "50",
+                          "17",
+                          "179",
+                          "75",
+                          "228",
+                          "80",
+                          "7",
+                          "214",
+                          "249",
+                          "230",
+                          "40",
+                          "27",
+                          "220",
+                          "11",
+                          "121",
+                          "23",
+                          "10",
+                          "22",
+                          "161",
+                          "253",
+                          "217",
+                          "122",
+                          "21",
+                          "251",
+                          "89",
+                          "241",
+                          "213",
+                          "114",
+                          "74",
+                          "199",
+                          "24",
+                          "38",
+                          "105",
+                          "67",
+                          "185",
+                          "2",
+                          "230",
+                          "42",
+                          "151",
+                          "116",
+                          "230"
+                        ]
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "metadata_hash": {
+              "None": []
+            },
+            "on_chain_metadata": [
+              {
+                "key": "aa/attestation",
+                "value": [
+                  "118",
+                  "61",
+                  "49",
+                  "59",
+                  "115",
+                  "104",
+                  "97",
+                  "50",
+                  "53",
+                  "54",
+                  "61",
+                  "98",
+                  "53",
+                  "55",
+                  "54",
+                  "50",
+                  "50",
+                  "53",
+                  "55",
+                  "99",
+                  "55",
+                  "99",
+                  "48",
+                  "97",
+                  "54",
+                  "100",
+                  "57",
+                  "98",
+                  "56",
+                  "53",
+                  "51",
+                  "98",
+                  "51",
+                  "50",
+                  "100",
+                  "49",
+                  "98",
+                  "53",
+                  "49",
+                  "97",
+                  "49",
+                  "98",
+                  "49",
+                  "51",
+                  "57",
+                  "56",
+                  "100",
+                  "55",
+                  "56",
+                  "50",
+                  "101",
+                  "48",
+                  "52",
+                  "50",
+                  "56",
+                  "101",
+                  "99",
+                  "98",
+                  "51",
+                  "97",
+                  "102",
+                  "97",
+                  "98",
+                  "50",
+                  "51",
+                  "52",
+                  "51",
+                  "49",
+                  "54",
+                  "55",
+                  "48",
+                  "101",
+                  "55",
+                  "51",
+                  "54"
+                ]
+              }
+            ],
+            "owner_account": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+            "registered_at": "2026-12-03T07:05:02.605+00:00",
+            "revocation_reason": {
+              "None": []
+            },
+            "revoked_at": {
+              "None": []
+            },
+            "status": {
+              "Active": []
+            },
+            "token_id": "9806000000000000"
+          }
+        ]
+      }
+    },
+    {
+      "method": "decodeReturn",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "getAgentWallet",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "returnHex": "017d7727512f695701a038f2102324c28a6bcaec3281b866b058f701ffc8467aa2"
+      },
+      "result": {
+        "Some": [
+          "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id"
+        ]
+      }
+    },
+    {
+      "method": "decodeReturn",
+      "args": {
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "contractName": "CIS-8004",
+        "entrypoint": "getMetadata",
+        "blockHash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
+        "returnHex": "00"
+      },
+      "result": {
+        "None": []
+      }
+    },
+    {
+      "method": "transactionByHash",
+      "args": {
+        "hash": "3b49ac2cac38a2e7ba31152c49affda67aa4604da3c83919f624a65f0dfc8b46"
+      },
+      "result": {
+        "hash": "3b49ac2cac38a2e7ba31152c49affda67aa4604da3c83919f624a65f0dfc8b46",
+        "blockHash": "53af2f5b1ecb243463874c3bf0a07e4463e21342e5f4c9a211b2e246d2db821b",
+        "finalized": true,
+        "sender": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id",
+        "sponsor": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+        "cost": "5835317",
+        "success": true,
+        "type": "transfer",
+        "recipient": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+        "amount": "1000",
+        "asset": "CCD"
+      }
+    }
+  ]
+}
