@@ -1,4 +1,5 @@
 // Public types shared across the core package. Receipt v1 field names mirror spec/receipt-v1.schema.json.
+import type { AttestationRequirement } from './attestation.js';
 
 export type Hex = `0x${string}`;
 
@@ -83,6 +84,15 @@ export interface Policy {
    * no mandate, or one that names another owner. Receipt v1 never carries it.
    */
   mandate?: 'off' | 'enforce' | 'require';
+  /**
+   * Receipt v2 only: the owner attribute attestation. Absent means "off": nothing is read and nothing is recorded. "record"
+   * checks a presentation the payment carries and writes the outcome in the receipt, and accepts the payment whatever the
+   * outcome. "require" refuses a payment with no attestation (attestation_required) and one whose attestation fails any check
+   * (attestation_invalid). It is written only when it is not "off", and always with `attestationRequirement`.
+   */
+  attestation?: 'record' | 'require';
+  /** What an attestation must show. Present exactly when `attestation` is. */
+  attestationRequirement?: AttestationRequirement;
 }
 
 // ---------------------------------------------------------------------------------------------

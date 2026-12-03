@@ -5,6 +5,8 @@ import { ChainReadError } from '../../src/chain/pacer.js';
 import type {
   BlockInfo,
   ChainReader,
+  CredentialAccountRecord,
+  CryptographicParametersRecord,
   DecodeArgs,
   EncodeArgs,
   InvokeArgs,
@@ -20,7 +22,9 @@ export interface RecordedCall {
     | 'moduleRefAt'
     | 'encodeParameter'
     | 'invoke'
-    | 'decodeReturn';
+    | 'decodeReturn'
+    | 'accountByCredId'
+    | 'cryptographicParameters';
   args: unknown;
   result: unknown;
 }
@@ -67,6 +71,15 @@ export class RecordingChainReader implements ChainReader {
     this.record('encodeParameter', args, () => this.inner.encodeParameter(args));
   invoke = (args: InvokeArgs) => this.record('invoke', args, () => this.inner.invoke(args));
   decodeReturn = (args: DecodeArgs) => this.record('decodeReturn', args, () => this.inner.decodeReturn(args));
+  // the two reads of an owner attestation: a reader without them fails when they are asked for
+  accountByCredId = (credId: string, blockHash: string) =>
+    this.record('accountByCredId', { credId, blockHash }, () =>
+      this.inner.accountByCredId!(credId, blockHash),
+    );
+  cryptographicParameters = (blockHash: string) =>
+    this.record('cryptographicParameters', { blockHash }, () =>
+      this.inner.cryptographicParameters!(blockHash),
+    );
 }
 
 /** Plays back recorded calls. A call that was not recorded fails closed, like an unreachable node. */
@@ -91,4 +104,8 @@ export class RecordedChainReader implements ChainReader {
   encodeParameter = (args: EncodeArgs) => this.get<string>('encodeParameter', args);
   invoke = (args: InvokeArgs) => this.get<string>('invoke', args);
   decodeReturn = (args: DecodeArgs) => this.get<unknown>('decodeReturn', args);
+  accountByCredId = (credId: string, blockHash: string) =>
+    this.get<CredentialAccountRecord | null>('accountByCredId', { credId, blockHash });
+  cryptographicParameters = (blockHash: string) =>
+    this.get<CryptographicParametersRecord>('cryptographicParameters', { blockHash });
 }

@@ -1,10 +1,27 @@
+import {
+  ATTESTATION_KEY,
+  anchorText,
+  applyAttestation,
+  presentationRefOf,
+  presentationSha256,
+  type PresentationLookup,
+} from './attestation.js';
+import { checkAttestation } from './attestation-sdk.js';
+import { badgeShort } from './token-address.js';
+import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
 import { CrossCheckError } from './chain/failover-reader.js';
 import { ChainReadError, classifyChainError } from './chain/pacer.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
 import { MANDATE_KEY, applyMandate } from './mandate.js';
 import { defaultAcceptNamespaces, parseAcceptNamespaces } from './namespaces.js';
-import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
+import {
+  NETWORK_CONFIGS,
+  isTrustedModule,
+  networkByGenesis,
+  type RegistryRole,
+  type TrustedModules,
+} from './networks.js';
 import { evaluatePayment } from './payment.js';
 import { DEFAULT_POLICY, policyHash } from './policy.js';
 import {
@@ -24,7 +41,15 @@ import type {
   RegistryAddresses,
   X402Requirements,
 } from './types.js';
-import type { PolicyV2, ReceiptBodyV2, ReceiptReadV2, UntrustedModule, VerdictV2 } from './types-v2.js';
+import type {
+  PolicyV2,
+  ReceiptBodyV2,
+  ReceiptNodeReadV2,
+  ReceiptReadV2,
+  ReceiptV2,
+  UntrustedModule,
+  VerdictV2,
+} from './types-v2.js';
 
 export interface ResolveInputV2 {
   /** The decoded x402 PaymentPayload (not the base64 header). */
@@ -53,6 +78,11 @@ export interface ResolveInputV2 {
     | { owner: string; previousSigner: string }
     | undefined;
   /**
+   * Finds an uploaded presentation by the hash a payment names. Needed only with policy.attestation. Without it, no payment
+   * has an attestation.
+   */
+  presentations?: PresentationLookup;
+  /**
    * The modules trusted to run the registries. Default: the set configured for the network whose genesis hash the reader
    * reports. A network with no configured set trusts nothing, so every module on it is untrusted.
    */
@@ -66,6 +96,8 @@ export interface ResolveInputV2 {
 export interface ResolutionV2 {
   verdict: VerdictV2;
   body: ReceiptBodyV2;
+  /** Data that goes beside the receipt and not in its body: the presentation an attestation check ran on. */
+  attachments?: ReceiptV2['attachments'];
 }
 
 /** The policy as the receipt records it: the same policy with the accepted namespaces made explicit. */
@@ -74,11 +106,18 @@ export function effectivePolicy(policy: Policy, paymentNetwork: string): PolicyV
     policy.acceptNamespaces === undefined
       ? defaultAcceptNamespaces(paymentNetwork)
       : parseAcceptNamespaces(policy.acceptNamespaces);
+  // "off" is written as nothing, so a receipt (and its policy hash) is the same as one made before attestations existed
+  const { attestation, attestationRequirement, ...rest } = policy;
+  if (attestation !== undefined && attestationRequirement === undefined)
+    throw new Error('policy.attestation needs policy.attestationRequirement');
   return {
-    ...policy,
+    ...rest,
     acceptNamespaces,
     modules: policy.modules ?? 'refuse',
     mandate: policy.mandate ?? 'off',
+    ...(attestation !== undefined && attestationRequirement !== undefined
+      ? { attestation, attestationRequirement }
+      : {}),
   };
 }
 
@@ -106,6 +145,13 @@ function withModuleMemo(inner: ChainReader): ChainReader {
     encodeParameter: (args) => inner.encodeParameter(args),
     invoke: (args) => inner.invoke(args),
     decodeReturn: (args) => inner.decodeReturn(args),
+    // the attestation reads pass straight through when the reader has them, and are absent when it does not
+    ...(inner.accountByCredId !== undefined
+      ? { accountByCredId: (credId: string, blockHash: string) => inner.accountByCredId!(credId, blockHash) }
+      : {}),
+    ...(inner.cryptographicParameters !== undefined
+      ? { cryptographicParameters: (blockHash: string) => inner.cryptographicParameters!(blockHash) }
+      : {}),
   };
 }
 
@@ -145,6 +191,8 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     pin: ReceiptBodyV2['pin'];
     matched: string | null;
     context?: ReceiptContext;
+    nodeReads?: ReceiptNodeReadV2[];
+    attachments?: ResolutionV2['attachments'];
   }): ResolutionV2 => {
     const { payloadKind, ...paymentRest } = evaluation.payment;
     const body: ReceiptBodyV2 = {
@@ -164,6 +212,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       chain: parts.chain,
       binding: { keyType: BINDING_KEY_TYPE, accepted: policy.acceptNamespaces, matched: parts.matched },
       reads: parts.reads,
+      ...(parts.nodeReads ? { nodeReads: parts.nodeReads } : {}),
       decoded: parts.decoded,
       policy,
       policyHash: policyHash(policy),
@@ -173,7 +222,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       ...(input.settle ? { settle: input.settle } : {}),
       ...(input.recorder ? { recorder: { address: input.recorder.address } } : {}),
     };
-    return { verdict: parts.verdict, body };
+    return { verdict: parts.verdict, body, ...(parts.attachments ? { attachments: parts.attachments } : {}) };
   };
   const noChain = (verdict: VerdictV2): ResolutionV2 =>
     assemble({ verdict, chain: null, reads: [], decoded: null, pin: { result: 'none' }, matched: null });
@@ -320,6 +369,61 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       decoded = applied.decoded;
     }
 
+    // The owner attestation. Read only after everything else accepted (a payment the gate already refuses costs no
+    // attestation read), for the selected agent, at the pinned block, and judged by the pinned block's slot time.
+    let nodeReads: ReceiptNodeReadV2[] | undefined;
+    let attachments: ResolutionV2['attachments'];
+    if (
+      verdict.decision === 'accept' &&
+      selectedAgent !== null &&
+      policy.attestation !== undefined &&
+      policy.attestationRequirement !== undefined
+    ) {
+      const anchor = await readMetadata(reader, registry, selectedAgent.tokenId, ATTESTATION_KEY, block.hash);
+      reads.push({ kind: 'contract', ...anchor.read, key: ATTESTATION_KEY });
+      // The payment names the presentation by hash and the seller keeps it (see presentationRefOf). A name with no upload
+      // behind it, a lookup that fails, and a stored value that does not hash to its name are all "no attestation".
+      const ref = presentationRefOf(input.paymentPayload, ACCOUNTABILITY_EXTENSION_KEY);
+      let presentation: unknown | null = null;
+      if (ref !== null && input.presentations !== undefined) {
+        try {
+          const found = await input.presentations(ref);
+          if (found !== null && found !== undefined && presentationSha256(found) === ref)
+            presentation = found;
+        } catch {
+          presentation = null;
+        }
+      }
+      const network = networkByGenesis(genesisHash);
+      if (network === undefined)
+        throw new ChainReadError(
+          'unexpected_shape',
+          'an attestation can only be checked on a network this software knows',
+        );
+      const checked = await checkAttestation({
+        reader,
+        presentation,
+        anchor: anchorText(anchor.record.valueHex),
+        requirement: policy.attestationRequirement,
+        tokenAddress: badgeShort(registry, selectedAgent.tokenId),
+        owner: selectedAgent.keyOwner,
+        block,
+        network: network === NETWORK_CONFIGS.mainnet ? 'Mainnet' : 'Testnet',
+      });
+      if (checked.nodeReads.length > 0) nodeReads = checked.nodeReads;
+      // the presentation goes beside the receipt, not in it: the body holds its hash. One that is too large is dropped.
+      if (presentation !== null && checked.decoded.presentationSha256 !== null)
+        attachments = { attestationPresentation: presentation };
+      const applied = applyAttestation({
+        verdict,
+        decoded,
+        mode: policy.attestation,
+        attestation: checked.decoded,
+      });
+      verdict = applied.verdict;
+      decoded = applied.decoded;
+    }
+
     let context: ReceiptContext | undefined;
     const knownToken = policy.pin?.expectedToken ?? input.priorToken;
     if (decision.verdict.decision === 'refuse' && knownToken !== undefined) {
@@ -347,6 +451,8 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       pin: decision.pin,
       matched: decoded.selected?.namespace ?? null,
       ...(context ? { context } : {}),
+      ...(nodeReads ? { nodeReads } : {}),
+      ...(attachments ? { attachments } : {}),
     });
   };
 

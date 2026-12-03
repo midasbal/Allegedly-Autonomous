@@ -4,6 +4,7 @@ import {
   evaluatePayment,
   finalizeReceiptV2,
   parseAcceptNamespaces,
+  parseAttestationRequirement,
   parseRequirements,
   resolveV2,
   type Admission,
@@ -96,6 +97,11 @@ export interface GateOptions {
    * registry is read and before any facilitator call.
    */
   trustedModules?: TrustedModules;
+  /**
+   * Where uploaded owner attestations are kept, by hash. A payment names its presentation by hash and the gate finds it
+   * here. Needed only with policy.attestation: without it no payment has an attestation.
+   */
+  attestations?: { get(sha256: string): Promise<unknown | null> };
   /** Fixed pins by payer, keyed by EVM address. A static pin wins over trust on first use. */
   staticPins?: Record<string, Pin>;
   tofu?: TofuOptions;
@@ -205,6 +211,15 @@ export class AccountabilityGate {
       this.policy.mandate !== 'require'
     )
       throw new Error('policy.mandate must be "off", "enforce" or "require"');
+    // an attestation policy is a pair: the mode and what it asks. Either alone is a configuration error found at start-up.
+    if (this.policy.attestation !== undefined) {
+      if (this.policy.attestation !== 'record' && this.policy.attestation !== 'require')
+        throw new Error('policy.attestation must be "record" or "require" (leave it out for off)');
+      const parsed = parseAttestationRequirement(this.policy.attestationRequirement);
+      if (!parsed.ok) throw new Error(`policy.attestationRequirement is not usable: ${parsed.why}`);
+    } else if (this.policy.attestationRequirement !== undefined) {
+      throw new Error('policy.attestationRequirement needs policy.attestation');
+    }
     this.registry = options.registry ?? TESTNET_REGISTRY;
     this.now = options.now ?? Date.now;
     const limits: GateLimits = { ...DEFAULT_LIMITS, ...options.limits };
@@ -315,6 +330,9 @@ export class AccountabilityGate {
       registry: this.registry,
       ...(this.options.trustedModules ? { trustedModules: this.options.trustedModules } : {}),
       ...(continuity ? { continuity } : {}),
+      ...(this.options.attestations
+        ? { presentations: (sha: string) => this.options.attestations!.get(sha) }
+        : {}),
       nowUnix,
       admission,
       recorder: { address: this.options.recorder.address },
@@ -352,7 +370,7 @@ export class AccountabilityGate {
     let receipt: ReceiptV2;
     try {
       // A refusal is low priority in the store: it must not use up the room that accepted payments need.
-      receipt = await this.seal(resolution.body, verdict.decision === 'refuse');
+      receipt = await this.seal(resolution.body, verdict.decision === 'refuse', resolution.attachments);
     } catch {
       this.emit({ event: 'unavailable', reason: 'store' });
       if (verdict.decision === 'refuse') {
@@ -458,6 +476,7 @@ export class AccountabilityGate {
 
     let mode: 'reused' | 'reread';
     let body: ReceiptBodyV2;
+    let attachments: ReceiptV2['attachments'] | undefined;
     if (
       latest !== undefined &&
       latest.finalized &&
@@ -466,6 +485,7 @@ export class AccountabilityGate {
     ) {
       mode = 'reused';
       body = { ...verifyBody, settle: { mode, verifyReceiptId: pending.verify.id } };
+      attachments = pending.verify.attachments;
     } else {
       mode = 'reread';
       const selected = verifyBody.decoded?.selected;
@@ -480,17 +500,21 @@ export class AccountabilityGate {
         reader: this.options.reader,
         registry: this.registry,
         ...(this.options.trustedModules ? { trustedModules: this.options.trustedModules } : {}),
+        ...(this.options.attestations
+          ? { presentations: (sha: string) => this.options.attestations!.get(sha) }
+          : {}),
         nowUnix: Math.floor(this.now() / 1000),
         ...(latest !== undefined ? { block: latest } : {}),
         settle: { mode, verifyReceiptId: pending.verify.id },
         recorder: { address: this.options.recorder.address },
       });
       body = resolution.body;
+      attachments = resolution.attachments;
     }
 
     let receipt: ReceiptV2;
     try {
-      receipt = await this.seal(body);
+      receipt = await this.seal(body, false, attachments);
     } catch {
       this.pending.delete(key);
       this.emit({ event: 'unavailable', reason: 'store' });
@@ -620,8 +644,14 @@ export class AccountabilityGate {
     }
   }
 
-  private async seal(body: ReceiptBodyV2, lowPriority = false): Promise<ReceiptV2> {
-    const receipt = await finalizeReceiptV2(body, { recorder: this.options.recorder });
+  private async seal(
+    body: ReceiptBodyV2,
+    lowPriority = false,
+    attachments?: ReceiptV2['attachments'],
+  ): Promise<ReceiptV2> {
+    const signed = await finalizeReceiptV2(body, { recorder: this.options.recorder });
+    // attachments are outside the signed body and the receipt id: the body holds the hash of the presentation they carry
+    const receipt: ReceiptV2 = attachments === undefined ? signed : { ...signed, attachments };
     await this.options.store.appendReceipt(receipt, Math.floor(this.now() / 1000), { lowPriority });
     return receipt;
   }

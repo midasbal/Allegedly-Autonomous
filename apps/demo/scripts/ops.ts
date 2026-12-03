@@ -34,6 +34,12 @@
 //                  set the agent's card: agent_uri and metadata_hash in ONE transaction. The hash is the SHA-256 of the
 //                  file. Nothing is sent unless the bytes the URL serves right now hash to the same value, and the card's
 //                  badge extension names this token. The node is asked first, always.
+//   ops attest show [--token <hex>]
+//                  read the attestation anchor (key aa/attestation) stored on the agent token now
+//   ops attest set --file <presentation.json> [--requirement-file <path>] [--token <hex>] [--dry-run]
+//                  anchor an owner attestation: writes v=1;sha256=<hash of the presentation> at aa/attestation, from the
+//                  owner account. Nothing is sent unless the file passes the gate's every check (allegedly attest check)
+//                  for this token and this owner account. The node is asked first, always.
 //   ops rotate --new-key-file <path> [--amount <atomic units>]
 //                  rotate the agent from the key in AA_OPS_KEY_FILE to the new key, owner continuity kept: the new key signs
 //                  a binding proof, the owner submits it, the agent is repointed at the new key, the old key's binding is
@@ -49,11 +55,18 @@
 //   AA_CONCORDIUM_SEED_FILE  file holding the owner wallet's seed phrase (bind, register, revoke)
 //   AA_OWNER_ACCOUNT         the owner's Concordium account address (base58)
 //   AA_OWNER_CRED            the credential number of that account under the seed (default 0)
+//   AA_OWNER_IDENTITY        the identity index of that account under the seed (default 0)
 //   AA_PAYMENT_NETWORK       the payment chain as eip155:<chain id> (default eip155:84532)
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LEGACY_NAMESPACE, buildMandate, isNamespace, namespaceForChain } from '@allegedly-autonomous/core';
+import {
+  LEGACY_NAMESPACE,
+  buildMandate,
+  isNamespace,
+  namespaceForChain,
+  parseAttestationRequirement,
+} from '@allegedly-autonomous/core';
 import { NETWORK } from '../src/config.js';
 import { gateVerdict } from '../src/gate-verdict.js';
 import { createOps } from '../src/ops.js';
@@ -76,6 +89,7 @@ const { positionals, values } = parseArgs({
     amount: { type: 'string' },
     uri: { type: 'string' },
     file: { type: 'string' },
+    'requirement-file': { type: 'string' },
   },
 });
 const command = positionals[0];
@@ -116,6 +130,7 @@ const ops = createOps({
   ...(seedFile ? { seedFile } : {}),
   ...(ownerAccount ? { ownerAccount } : {}),
   ownerCred: Number(process.env['AA_OWNER_CRED'] ?? '0'),
+  ownerIdentity: Number(process.env['AA_OWNER_IDENTITY'] ?? '0'),
   namespace: namespace ?? configured,
 });
 
@@ -180,6 +195,32 @@ else if (command === 'submit-proof') {
       ),
     );
   else throw new Error('usage: ops mandate <show|set|clear> ...');
+} else if (command === 'attest') {
+  const sub = positionals[1];
+  if (sub === 'show') console.log(JSON.stringify(await ops.attestationOf(values.token), null, 2));
+  else if (sub === 'set') {
+    if (values.file === undefined) throw new Error('give --file <presentation.json>');
+    let requirement;
+    if (values['requirement-file'] !== undefined) {
+      const parsed = parseAttestationRequirement(
+        JSON.parse(readFileSync(values['requirement-file'], 'utf8')),
+      );
+      if (!parsed.ok) throw new Error(`the requirement file is not usable: ${parsed.why}`);
+      requirement = parsed.requirement;
+    }
+    console.log(
+      JSON.stringify(
+        await ops.setAttestation({
+          file: values.file,
+          ...(values.token ? { tokenId: values.token } : {}),
+          ...(requirement ? { requirement } : {}),
+          dryRun: values['dry-run'] === true,
+        }),
+        null,
+        2,
+      ),
+    );
+  } else throw new Error('usage: ops attest <show|set> ...');
 } else if (command === 'card') {
   if (positionals[1] !== 'set')
     throw new Error('usage: ops card set --uri <https url> --file <card.json> [--token <hex>] [--dry-run]');
@@ -261,5 +302,5 @@ else if (command === 'submit-proof') {
   );
 } else
   throw new Error(
-    'usage: ops <status|bind|register|revoke|set-reference|revoke-key|submit-proof <proof.json>|mandate <show|set|clear>|card set|rotate --new-key-file <path>> [--namespace <ns>] [--token <hex>] [--from <ns>] [--legacy-namespace]',
+    'usage: ops <status|bind|register|revoke|set-reference|revoke-key|submit-proof <proof.json>|mandate <show|set|clear>|attest <show|set>|card set|rotate --new-key-file <path>> [--namespace <ns>] [--token <hex>] [--from <ns>] [--legacy-namespace]',
   );

@@ -1,3 +1,10 @@
+import { readFileSync } from 'node:fs';
+import {
+  parseAttestationRequirement,
+  type AttestationMode,
+  type AttestationRequirement,
+} from '@allegedly-autonomous/core';
+
 /** The only network the demo takes payments on. It is testnet only. */
 export const NETWORK = 'eip155:84532';
 
@@ -21,6 +28,14 @@ export interface SellerConfig {
    * "off"; the demo seller enforces one when the owner has set one, and accepts an agent that has none.
    */
   mandate: 'off' | 'enforce' | 'require';
+  /**
+   * What the gate does with an owner attestation (see spec/threat-model.md). "off" (the default) reads nothing. "record"
+   * checks one the payment carries and writes the outcome in the receipt, and accepts the payment whatever the outcome.
+   * "require" refuses a payment with no attestation and one whose attestation fails any check.
+   */
+  attestation: AttestationMode;
+  /** What an attestation must show. Present exactly when `attestation` is not "off". */
+  attestationRequirement?: AttestationRequirement;
   /**
    * Whether the seller advertises its gate policy to paying agents, as the x402 v2 extension "allegedly-autonomous". On by
    * default for the demo seller. Off, the seller works with every agent exactly as before.
@@ -141,6 +156,26 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
     throw new Error('AA_MANDATE must be off, enforce or require');
   const advertise = env['AA_ADVERTISE'] ?? 'on';
   if (advertise !== 'on' && advertise !== 'off') throw new Error('AA_ADVERTISE must be on or off');
+  const attestation = env['AA_ATTESTATION'] ?? 'off';
+  if (attestation !== 'off' && attestation !== 'record' && attestation !== 'require')
+    throw new Error('AA_ATTESTATION must be off, record or require');
+  let attestationRequirement: AttestationRequirement | undefined;
+  if (attestation !== 'off') {
+    // the requirement is a small JSON file: {"maxAgeSeconds": 3600, "statements": [{"type": "minAge", "years": 18}, ...]}
+    const file = env['AA_ATTESTATION_REQUIREMENT_FILE'];
+    if (!file) throw new Error('with AA_ATTESTATION record or require, set AA_ATTESTATION_REQUIREMENT_FILE');
+    let raw: unknown;
+    try {
+      raw = JSON.parse(readFileSync(file, 'utf8'));
+    } catch {
+      throw new Error('AA_ATTESTATION_REQUIREMENT_FILE could not be read as JSON');
+    }
+    const parsed = parseAttestationRequirement(raw);
+    if (!parsed.ok) throw new Error(`AA_ATTESTATION_REQUIREMENT_FILE: ${parsed.why}`);
+    attestationRequirement = parsed.requirement;
+  } else if (env['AA_ATTESTATION_REQUIREMENT_FILE']) {
+    throw new Error('AA_ATTESTATION_REQUIREMENT_FILE is set but AA_ATTESTATION is off');
+  }
   return {
     host: env['AA_SELLER_HOST'] ?? '127.0.0.1',
     port,
@@ -157,6 +192,8 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
     trustProxyHops: hops,
     tofu,
     mandate,
+    attestation,
+    ...(attestationRequirement ? { attestationRequirement } : {}),
     advertise: advertise === 'on',
   };
 }

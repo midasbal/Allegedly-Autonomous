@@ -2,7 +2,16 @@ import type { NodeTransport, ReceiptNode } from '../types-v2.js';
 import type { ContractId } from '../types.js';
 import { DEFAULT_DEADLINE_MS, GrpcWebChainReader } from './grpc-web-reader.js';
 import { ChainReadError, type PacerOptions } from './pacer.js';
-import type { BlockInfo, ChainReader, DecodeArgs, EncodeArgs, InvokeArgs, ReaderSession } from './reader.js';
+import type {
+  BlockInfo,
+  ChainReader,
+  CredentialAccountRecord,
+  CryptographicParametersRecord,
+  DecodeArgs,
+  EncodeArgs,
+  InvokeArgs,
+  ReaderSession,
+} from './reader.js';
 
 /** One node a reader may use. */
 export interface EndpointConfig {
@@ -229,6 +238,12 @@ export class FailoverChainReader implements ChainReader {
   decodeReturn(args: DecodeArgs): Promise<unknown> {
     return this.session().decodeReturn(args);
   }
+  accountByCredId(credId: string, blockHash: string): Promise<CredentialAccountRecord | null> {
+    return this.session().accountByCredId!(credId, blockHash);
+  }
+  cryptographicParameters(blockHash: string): Promise<CryptographicParametersRecord> {
+    return this.session().cryptographicParameters!(blockHash);
+  }
 
   /** Nodes not cooling down first, in configured order, then the cooling ones as a last resort. */
   private order(): Handle[] {
@@ -327,6 +342,26 @@ export class FailoverChainReader implements ChainReader {
       decodeReturn: async (args) => {
         this.sameBlock(tracker, args.blockHash);
         return this.route(tracker, (r) => r.decodeReturn(args));
+      },
+      // the two reads an owner attestation needs, at the pinned block only. A node that does not have them fails the read.
+      accountByCredId: async (credId, blockHash) => {
+        this.sameBlock(tracker, blockHash);
+        return this.route(tracker, (r) => {
+          if (r.accountByCredId === undefined)
+            throw new ChainReadError('unexpected_shape', 'this node reader cannot read account credentials');
+          return r.accountByCredId(credId, blockHash);
+        });
+      },
+      cryptographicParameters: async (blockHash) => {
+        this.sameBlock(tracker, blockHash);
+        return this.route(tracker, (r) => {
+          if (r.cryptographicParameters === undefined)
+            throw new ChainReadError(
+              'unexpected_shape',
+              'this node reader cannot read cryptographic parameters',
+            );
+          return r.cryptographicParameters(blockHash);
+        });
       },
       confirmBlock: (block) => this.confirm(tracker, block),
       nodes: () => this.nodesOf(tracker),

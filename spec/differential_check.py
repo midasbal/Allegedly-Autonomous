@@ -19,6 +19,10 @@ Item kinds:
       -> {"bytesHex", "sha256"}: the CIS-8 canonical bytes a key signs to consent to a binding, for the legacy and the
          eip155:<chain id> namespace forms, or {"error": true} where the specification refuses the request
 
+  {"kind": "attestation", "op": "anchor" | "nonce" | "token" | "birth" | "statement", ...}
+      -> the parsed anchor hash, the nonce, the Base58Check token address, the latest birth date for an age, or whether a
+         required statement holds for the statements a proof covers on a pinned date (and why not)
+
 Usage: python3 -I spec/differential_check.py corpus.json
 """
 
@@ -70,6 +74,23 @@ def mandate_result(item):
         item["policy"], status, parsed, item["network"], item["asset"], item["payTo"], item["value"]
     )
     return {"status": status, "parsed": parsed, "decision": decision, "reason": reason, "field": field}
+
+
+def attestation_result(item):
+    """The pure parts of an owner attestation, from the specification: the grammar, the nonce, the token address, the dates."""
+    op = item["op"]
+    if op == "anchor":
+        return {"sha256": verify_vectors.parse_anchor(item["text"])}
+    if op == "nonce":
+        return {"nonce": verify_vectors.attestation_nonce(item["tokenAddress"], item["owner"])}
+    if op == "token":
+        return {"address": verify_vectors.token_address(item["index"], item["subindex"], item["tokenId"])}
+    if op == "birth":
+        return {"cutoff": verify_vectors.latest_birth_for_age(item["ymd"], item["years"])}
+    if op == "statement":
+        ok, detail = verify_vectors.attestation_statement_check(item["requirement"], item["statements"], item["pinnedYmd"])
+        return {"ok": ok, "detail": detail}
+    raise ValueError(f"unknown attestation op {op!r}")
 
 
 def pin_result(item):
@@ -137,6 +158,8 @@ def main(path):
             results.append(mandate_result(item))
         elif item["kind"] == "pin":
             results.append(pin_result(item))
+        elif item["kind"] == "attestation":
+            results.append(attestation_result(item))
         elif item["kind"] == "binding":
             results.append(binding_result(item))
         else:

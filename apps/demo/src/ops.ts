@@ -22,14 +22,21 @@ import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { privateKeyToAccount } from 'viem/accounts';
 import { createCardFetcher } from '@allegedly-autonomous/core/node';
 import {
+  ATTESTATION_KEY,
   CARD_LIMITS,
   GrpcWebChainReader,
   MANDATE_KEY,
+  MAX_PRESENTATION_BYTES,
   TESTNET_GENESIS_HASH,
   TESTNET_REGISTRY,
+  anchorText,
   badgeShort,
   buildMandate,
   bytesToHex,
+  checkAttestationForToken,
+  formatAnchor,
+  presentationSha256,
+  type AttestationRequirement,
   compressPublicKey,
   hexToBytes,
   namespaceForChain,
@@ -72,6 +79,8 @@ export interface OpsConfig {
   ownerAccount?: string;
   /** The credential number of that account under the seed. Default 0. */
   ownerCred?: number;
+  /** The identity index of that account under the seed. Default 0. */
+  ownerIdentity?: number;
   reader?: ChainReader;
   /** The namespace operations act under unless one is named. Default: eip155:84532. */
   namespace?: string;
@@ -203,7 +212,7 @@ export function createOps(config: OpsConfig) {
     const energy = Energy.create(BigInt(Math.max(30000, Math.ceil(Number(simulated.usedEnergy.value) * 2))));
     const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(config.seedFile, 'utf8').trim()));
     const signingKey = ConcordiumHdWallet.fromHex(seedHex, 'Testnet')
-      .getAccountSigningKey(0, 0, config.ownerCred ?? 0)
+      .getAccountSigningKey(0, config.ownerIdentity ?? 0, config.ownerCred ?? 0)
       .toString('hex');
     const nonce = await node.getNextAccountNonce(sender);
     const transaction = {
@@ -484,8 +493,88 @@ export function createOps(config: OpsConfig) {
     };
   }
 
-  function setMetadata(token: string, bytes: Uint8Array, dryRun: boolean): Promise<TxResult | DryRunResult> {
-    return send('CIS-8004', 'setMetadata', { token_id: token, key: MANDATE_KEY, value: [...bytes] }, dryRun);
+  function setMetadata(
+    token: string,
+    bytes: Uint8Array,
+    dryRun: boolean,
+    key: string = MANDATE_KEY,
+  ): Promise<TxResult | DryRunResult> {
+    return send('CIS-8004', 'setMetadata', { token_id: token, key, value: [...bytes] }, dryRun);
+  }
+
+  /**
+   * Anchors an owner attestation: writes `v=1;sha256=<hash of the presentation>` at aa/attestation on the agent token, from
+   * the owner account. Nothing is sent unless the presentation passes every check the gate would make for this token and this
+   * owner, run now at the last finalized block with the candidate anchor in place of the stored one: the proof, the
+   * credential's status, that the credential belongs to the owner account, the nonce and resource id, the context block and
+   * its age, and the required statements. The agent must exist and be owned by the owner account that sends this.
+   */
+  async function setAttestation(options: {
+    file: string;
+    tokenId?: string;
+    /** What the presentation must show, as the seller would ask. Default: age 18 and an unexpired ID document, within an hour. */
+    requirement?: AttestationRequirement;
+    dryRun?: boolean;
+  }): Promise<(TxResult | DryRunResult) & { token: string; value: string; presentationSha256: string }> {
+    if (!config.ownerAccount) throw new Error('anchoring an attestation needs the owner account');
+    const info = statSync(options.file);
+    if (!info.isFile() || info.size > MAX_PRESENTATION_BYTES * 2)
+      throw new Error(
+        `the presentation file must be a regular file of at most ${MAX_PRESENTATION_BYTES * 2} bytes`,
+      );
+    let presentation: unknown;
+    try {
+      presentation = JSON.parse(readFileSync(options.file, 'utf8'));
+    } catch {
+      throw new Error('the presentation file is not valid JSON');
+    }
+    const sha = presentationSha256(presentation);
+    const value = formatAnchor(sha);
+    const token = await mandateToken(options.tokenId);
+    const checked = await checkAttestationForToken({
+      reader,
+      registry,
+      network: 'Testnet',
+      token,
+      presentation,
+      requirement: options.requirement ?? {
+        maxAgeSeconds: 3600,
+        statements: [{ type: 'minAge', years: 18 }, { type: 'idNotExpired' }],
+      },
+      anchor: value,
+      owner: config.ownerAccount,
+    });
+    if (checked.agentStatus !== 'Active' || checked.agentOwner !== config.ownerAccount)
+      throw new Error(
+        'the agent is not an Active agent of the owner account that sends this: nothing was sent',
+      );
+    if (checked.decoded.status !== 'valid') {
+      const failed = checked.decoded.checks
+        .filter((c) => c.result === 'fail')
+        .map((c) => `${c.name}${c.detail === undefined ? '' : ` (${c.detail})`}`);
+      throw new Error(
+        `the presentation does not pass attest check: ${failed.join(', ') || 'no presentation'}. Nothing was sent`,
+      );
+    }
+    const result = await setMetadata(
+      token,
+      Uint8Array.from(Buffer.from(value, 'latin1')),
+      options.dryRun === true,
+      ATTESTATION_KEY,
+    );
+    return { ...result, token, value, presentationSha256: sha };
+  }
+
+  /** The attestation anchor stored on an agent now (read at the last finalized block), as text, or null when there is none. */
+  async function attestationOf(tokenId?: string): Promise<{
+    token: string;
+    block: { height: string; hash: string };
+    value: string | null;
+  }> {
+    const token = await mandateToken(tokenId);
+    const block = await reader.finalizedBlock();
+    const { record } = await readMetadata(reader, registry, token, ATTESTATION_KEY, block.hash);
+    return { token, block: { height: block.height, hash: block.hash }, value: anchorText(record.valueHex) };
   }
 
   /**
@@ -688,6 +777,8 @@ export function createOps(config: OpsConfig) {
     setMandate,
     clearMandate,
     setCard,
+    setAttestation,
+    attestationOf,
     rotate,
   };
 }

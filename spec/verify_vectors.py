@@ -1,7 +1,8 @@
 """Independent check of spec/vectors/receipt-v1.vectors.json and spec/vectors/receipt-v2.vectors.json using only the
 Python standard library.
 
-For string, boolean, null, object and array values (the only kinds a receipt body contains), RFC 8785
+For string, boolean, null, object and array values, and for integers of at most 2^53 - 1 in magnitude (the only kinds a
+receipt body contains; the integers are the few owner attestation fields), RFC 8785
 canonical JSON is written here by a small recursive function: property names are sorted by UTF-16 code unit
 (Python's own sort is by code point, which differs for a name with a character above U+FFFF, so the names are sorted by
 their UTF-16 bytes), strings are written by json.dumps with ensure_ascii disabled (the same escapes RFC 8785 asks for),
@@ -33,7 +34,11 @@ def canonical(value):
         return "[" + ",".join(canonical(v) for v in value) + "]"
     if value is None or isinstance(value, (str, bool)):
         return json.dumps(value, ensure_ascii=False)
-    raise ValueError("not a string, boolean, null, object or array: no canonical form here")
+    if isinstance(value, int) and abs(value) <= 2**53 - 1:
+        # RFC 8785 section 3.2.2.3 writes an integer of at most 2^53 - 1 in magnitude as its plain decimal digits. The owner
+        # attestation fields (ageSeconds, maxAgeSeconds, years) are such integers. A float is still refused here.
+        return str(value)
+    raise ValueError("not a string, boolean, null, integer, object or array: no canonical form here")
 
 
 def decide_v2(matches):
@@ -184,9 +189,223 @@ def check_mandate(body):
         policy, status, parsed, requirements["network"], requirements["asset"], auth["to"], auth["value"]
     )
     verdict = body["verdict"]
+    if verdict["reason"] in ("attestation_required", "attestation_invalid"):
+        # the attestation is applied after the mandate, to a decision the mandate accepted
+        verdict = {"decision": "accept", "reason": "accountable"}
     checks["mandate.verdict"] = verdict["decision"] == decision and verdict["reason"] == reason
     if field is not None:
         checks["mandate.field"] = verdict.get("detail") == {"field": field}
+    return checks
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Owner attestations, written here from the specification and not from the TypeScript. See spec/threat-model.md.
+# The ZK proof itself is NOT re-verified here (no Python verifier of it is used); everything around it is recomputed.
+
+ATTESTATION_KEY = "aa/attestation"
+ATTESTATION_DOMAIN = "allegedly-autonomous/owner-attestation/v1"
+ANCHOR = re.compile(r"v=1;sha256=([0-9a-f]{64})")
+B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+
+def uleb128(n):
+    out = bytearray()
+    while True:
+        b = n & 0x7F
+        n >>= 7
+        out.append(b | (0x80 if n else 0))
+        if not n:
+            return bytes(out)
+
+
+def base58check(version, payload):
+    body = bytes([version]) + payload
+    full = body + hashlib.sha256(hashlib.sha256(body).digest()).digest()[:4]
+    n = int.from_bytes(full, "big")
+    text = ""
+    while n > 0:
+        n, r = divmod(n, 58)
+        text = B58[r] + text
+    return "1" * (len(full) - len(full.lstrip(b"\x00"))) + text
+
+
+def token_address(index, subindex, token_id_hex):
+    """The Base58Check CIS-2 token address (version byte 2) of a token of a contract."""
+    return base58check(2, uleb128(int(index)) + uleb128(int(subindex)) + bytes.fromhex(token_id_hex))
+
+
+def attestation_nonce(token_addr, owner):
+    return hashlib.sha256(f"{ATTESTATION_DOMAIN}|{token_addr}|{owner}".encode("utf8")).hexdigest()
+
+
+def parse_anchor(text):
+    m = ANCHOR.fullmatch(text) if isinstance(text, str) else None
+    return m.group(1) if m else None
+
+
+def day_number(ymd):
+    """Whole days since 1970-01-01 of a YYYYMMDD, or None when it is not a real date."""
+    from datetime import date
+
+    if not isinstance(ymd, str) or re.fullmatch(r"[0-9]{8}", ymd) is None:
+        return None
+    try:
+        return (date(int(ymd[:4]), int(ymd[4:6]), int(ymd[6:])) - date(1970, 1, 1)).days
+    except ValueError:
+        return None
+
+
+def latest_birth_for_age(ymd, years):
+    """The latest date of birth of a person at least `years` old on `ymd`; a leap day is clamped to the month's last day."""
+    import calendar
+
+    if day_number(ymd) is None:
+        return None
+    y = int(ymd[:4]) - years
+    if y < 1:
+        return None
+    m = int(ymd[4:6])
+    d = min(int(ymd[6:]), calendar.monthrange(y, m)[1])
+    return f"{y:04d}{m:02d}{d:02d}"
+
+
+def attestation_statement_check(req, statements, pinned_ymd):
+    """(ok, detail) for one required statement against the statements the proof covers, on the pinned block's date."""
+    if req["type"] == "minAge":
+        cutoff = latest_birth_for_age(pinned_ymd, req["years"])
+        cutoff_day = day_number(cutoff) if cutoff else None
+        found = [s for s in statements if s["type"] == "AttributeInRange" and s["attributeTag"] == "dob"]
+        if not found:
+            return False, "missing"
+        for s in found:
+            up = day_number(s["upper"])
+            if up is not None and cutoff_day is not None and up - 1 <= cutoff_day:
+                return True, None
+        return False, "bound"
+    if req["type"] == "idNotExpired":
+        found = [s for s in statements if s["type"] == "AttributeInRange" and s["attributeTag"] == "idDocExpiresAt"]
+        if not found:
+            return False, "missing"
+        if any(day_number(s["lower"]) is not None and s["lower"] >= pinned_ymd for s in found):
+            return True, None
+        return False, "bound"
+    found = [s for s in statements if s["type"] == "AttributeInSet" and s["attributeTag"] == "countryOfResidence"]
+    if not found:
+        return False, "missing"
+    allowed = set(req["countries"])
+    if any(s["set"] and all(c in allowed for c in s["set"]) for s in found):
+        return True, None
+    return False, "bound"
+
+
+def anchor_text_of_read(read):
+    """The text stored under aa/attestation, from the recorded return bytes of the getMetadata read (Option<Vec<u8>>)."""
+    raw = bytes.fromhex(read["returnHex"])
+    if raw[:1] == b"\x00":
+        return None
+    count = int.from_bytes(raw[1:5], "little")
+    value = raw[5 : 5 + count]
+    if len(value) != count or count == 0:
+        return None
+    try:
+        return value.decode("utf8")
+    except UnicodeDecodeError:
+        return "�"
+
+
+def utc_ms(text):
+    return int(datetime.fromisoformat(text.replace("Z", "+00:00")).timestamp() * 1000)
+
+
+def check_attestation(vector):
+    """Recomputes what an owner attestation check records and decides, from the recorded body and the attached presentation."""
+    body = vector["body"]
+    decoded = body["decoded"]
+    mode = body["policy"].get("attestation")
+    att = decoded.get("attestation")
+    reason = body["verdict"]["reason"]
+    checks = {}
+    if mode is None:
+        checks["attestation.absent-means-off"] = att is None and "nodeReads" not in body and reason not in (
+            "attestation_required",
+            "attestation_invalid",
+        )
+        return checks
+    if att is None:
+        # refused before the attestation was read, so it was never looked at
+        checks["attestation.none-only-if-refused-first"] = body["verdict"]["decision"] == "refuse" and reason not in (
+            "attestation_required",
+            "attestation_invalid",
+        )
+        return checks
+    requirement = body["policy"]["attestationRequirement"]
+    selected = decoded["selected"]
+    pinned = body["chain"]["block"]
+    anchor_reads = [r for r in body["reads"] if r["id"] == "getMetadata" and r.get("key") == ATTESTATION_KEY]
+    checks["attestation.anchor-read"] = len(anchor_reads) == 1
+    anchor = anchor_text_of_read(anchor_reads[0]) if len(anchor_reads) == 1 else None
+    recorded = {c["name"]: c for c in att["checks"]}
+    presentation = vector.get("attachments", {}).get("attestationPresentation")
+
+    expected_status = "absent" if att["presentationSha256"] is None and not att["checks"] else None
+    if att["presentationSha256"] is not None or att["checks"]:
+        results = [c["result"] for c in att["checks"]]
+        expected_status = "valid" if all(r == "pass" for r in results) else "invalid"
+    checks["attestation.status"] = att["status"] == expected_status
+
+    if att["status"] != "absent" and presentation is not None:
+        try:
+            sha = hashlib.sha256(canonical(presentation).encode("utf8")).hexdigest()
+        except ValueError:
+            sha = None
+        checks["attestation.presentation-hash"] = sha == att["presentationSha256"]
+        anchored = parse_anchor(anchor) if anchor is not None else None
+        checks["attestation.hash-check"] = recorded["hash"]["result"] == ("pass" if sha is not None and sha == anchored else "fail")
+        token = token_address(body["chain"]["agentRegistry"]["index"], body["chain"]["agentRegistry"]["subindex"], selected["tokenId"])
+        given = {g["label"]: g["context"] for g in presentation["presentationContext"]["given"]}
+        nonce_ok = given.get("Nonce") == attestation_nonce(token, selected["keyOwner"]) and given.get("ResourceID") == token
+        if recorded["nonce"]["result"] != "skip":
+            checks["attestation.nonce-check"] = recorded["nonce"]["result"] == ("pass" if nonce_ok else "fail")
+    if att["credential"] is not None and recorded.get("owner", {}).get("result") not in (None, "skip"):
+        checks["attestation.owner-check"] = recorded["owner"]["result"] == (
+            "pass" if att["credential"]["account"] == selected["keyOwner"] else "fail"
+        )
+    if att["credential"] is not None and recorded.get("status", {}).get("result") not in (None, "skip"):
+        checks["attestation.status-check"] = recorded["status"]["result"] == (
+            "pass" if att["credential"]["status"] == "Active" else "fail"
+        )
+    ctx = att["contextBlock"]
+    if ctx is not None and ctx["slotTime"] is not None and recorded.get("freshness", {}).get("result") != "skip":
+        age_ms = utc_ms(pinned["slotTime"]) - utc_ms(ctx["slotTime"])
+        checks["attestation.age"] = ctx["ageSeconds"] == age_ms // 1000
+        checks["attestation.freshness-check"] = recorded["freshness"]["result"] == (
+            "pass" if age_ms <= requirement["maxAgeSeconds"] * 1000 else "fail"
+        )
+    pinned_ymd = datetime.fromtimestamp(utc_ms(pinned["slotTime"]) // 1000, tz=__import__("datetime").timezone.utc).strftime("%Y%m%d")
+    for req in requirement["statements"]:
+        name = "statement:" + req["type"]
+        if name in recorded and recorded[name]["result"] != "skip":
+            ok, detail = attestation_statement_check(req, att["statements"], pinned_ymd)
+            checks["attestation." + name] = recorded[name]["result"] == ("pass" if ok else "fail") and (
+                ok or recorded[name].get("detail") == detail
+            )
+    node_ids = [r["id"] for r in body.get("nodeReads", [])]
+    checks["attestation.node-reads"] = node_ids in ([], ["accountByCredId", "cryptographicParameters"], ["accountByCredId", "cryptographicParameters", "blockInfo"])
+    if att["status"] == "absent":
+        checks["attestation.absent-has-no-reads"] = node_ids == []
+
+    # the verdict the status and the mode give, on top of an accepted base decision (a mandate may already have refused)
+    if body["verdict"]["reason"] in ("accountable", "attestation_required", "attestation_invalid"):
+        if mode == "record" or att["status"] == "valid":
+            expected = ("accept", "accountable")
+        elif att["status"] == "absent":
+            expected = ("refuse", "attestation_required")
+        else:
+            expected = ("refuse", "attestation_invalid")
+        checks["attestation.verdict"] = (body["verdict"]["decision"], body["verdict"]["reason"]) == expected
+        if expected[1] == "attestation_invalid":
+            first = next(c["name"] for c in att["checks"] if c["result"] == "fail")
+            checks["attestation.verdict-detail"] = body["verdict"].get("detail") == first
     return checks
 
 
@@ -205,6 +424,8 @@ def check_pin_continued(body):
         checks["pin.continued-base"] = body["verdict"]["decision"] == "accept" or body["verdict"]["reason"] in (
             "mandate_violation",
             "mandate_required",
+            "attestation_required",
+            "attestation_invalid",
         )
     elif "previousSigner" in pin:
         checks["pin.previousSigner-only-continued"] = False
@@ -256,7 +477,8 @@ def check_v2_body(vector):
         "decision.accepted": body["binding"]["accepted"] == [m["namespace"] for m in decoded["matches"]],
     }
     mandate_on = body["policy"].get("mandate", "off") != "off"
-    if mandate_on and reason == "accountable":
+    attestation_on = body["policy"].get("attestation") is not None
+    if (mandate_on or attestation_on) and reason == "accountable":
         # the mandate is applied after an accept, so the base decision is accountable and the mandate says the rest
         decision.pop("decision.reason")
         decision["decision.base-accountable"] = True
@@ -267,6 +489,7 @@ def check_v2_body(vector):
     checks.update(check_pin_continued(body))
     if decoded.get("selected") is not None and body["verdict"]["reason"] != "pin_mismatch":
         checks.update(check_mandate(body))
+        checks.update(check_attestation(vector))
     return checks
 
 

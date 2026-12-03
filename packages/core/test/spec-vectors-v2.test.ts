@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { bytesToHex } from '../src/bytes.js';
 import { canonicalBytes, canonicalHash, canonicalJson } from '../src/canonical-json.js';
 import { decideV2 } from '../src/decide-v2.js';
+import { applyAttestation } from '../src/attestation.js';
 import { applyMandate } from '../src/mandate.js';
 import { RECORDER_MESSAGE_PREFIX_V2, verifyRecorderSignature } from '../src/receipt.js';
 import { validateReceipt, validateReceiptV2 } from '../src/receipt-validate.js';
 import { replay } from '../src/replay.js';
-import type { ReceiptV2 } from '../src/types-v2.js';
+import type { ReceiptV2, VerdictV2 } from '../src/types-v2.js';
 import { FIXTURES_DIR, loadNamespaceCase } from './support/fixtures.js';
 import { RecordedChainReader, type RecordedCall } from './support/recorded-reader.js';
 import { SPEC_DIR, schemaErrorsV1, schemaErrorsV2 } from './support/schema.js';
@@ -57,7 +58,15 @@ describe('receipt v2 spec vectors', () => {
       'accept-module-untrusted-flagged-by-record-policy',
       'accept-after-failover-from-closed-port',
       'accept-with-crosscheck-agreed',
-      // recorded from the live Stage 2 runs (pass 1: owner mandate, key rotation; pass 2: the card fields), carried unchanged
+      // recorded from the live Stage 2 runs (pass 1: owner mandate, key rotation; pass 2: the card fields; pass 3: owner
+      // attestations, with the presentation carried beside the body), carried unchanged
+      'attestation-accept-valid-required',
+      'attestation-record-failing-accepted-and-flagged',
+      'attestation-refuse-invalid-freshness-max-age-60',
+      'attestation-refuse-invalid-hash-one-character-changed',
+      'attestation-refuse-invalid-statement-country-excluded',
+      'attestation-refuse-required-no-presentation',
+      'attestation-refuse-required-owner-without-attributes',
       'card-recorded-after-owner-set-it',
       'card-recorded-with-extension-and-preflight',
       'mandate-absent-accept-after-clear',
@@ -125,28 +134,48 @@ describe('receipt v2 spec vectors', () => {
       const pin = vector.body['policy'].pin;
       const decision = decideV2({ views, policy: pin === undefined ? {} : { pin } });
       const mandate = decoded.mandate;
-      if (mandate === undefined || decision.verdict.decision !== 'accept') {
+      const attestation = decoded.attestation;
+      if (decision.verdict.decision !== 'accept') {
+        expect(decision.verdict.reason).toBe(vector.body['verdict'].reason);
+      } else if (mandate === undefined && attestation === undefined) {
         expect(decision.verdict.reason).toBe(vector.body['verdict'].reason);
       } else {
-        // the decision accepted, and the owner mandate recorded in the receipt is applied to it by the same function the gate
-        // used: the verdict must be what that gives for the recorded bytes, the block's slot time and the recorded payment
-        const auth = vector.body['payment'].authorization;
-        const applied = applyMandate({
-          verdict: decision.verdict,
-          decoded: decision.decoded,
-          policy: vector.body['policy'].mandate,
-          valueHex: mandate.valueHex,
-          slotUnix: Math.floor(Date.parse(vector.body['chain'].block.slotTime) / 1000),
-          agentOwner: decoded.selected.keyOwner,
-          payment: {
-            network: vector.body['payment'].requirements.network,
-            asset: vector.body['payment'].requirements.asset,
-            payTo: auth.to,
-            value: auth.value,
-          },
-        });
-        expect(applied.verdict).toEqual(vector.body['verdict']);
-        expect(applied.decoded.mandate).toEqual(mandate);
+        // the decision accepted: the owner mandate recorded in the receipt is applied to it by the same function the gate used,
+        // and then the owner attestation. The verdict must be what that gives for the recorded bytes, the block's slot time,
+        // the recorded payment and the recorded attestation outcome.
+        let verdict: VerdictV2 = decision.verdict;
+        let decodedNow = decision.decoded;
+        if (mandate !== undefined) {
+          const auth = vector.body['payment'].authorization;
+          const applied = applyMandate({
+            verdict,
+            decoded: decodedNow,
+            policy: vector.body['policy'].mandate,
+            valueHex: mandate.valueHex,
+            slotUnix: Math.floor(Date.parse(vector.body['chain'].block.slotTime) / 1000),
+            agentOwner: decoded.selected.keyOwner,
+            payment: {
+              network: vector.body['payment'].requirements.network,
+              asset: vector.body['payment'].requirements.asset,
+              payTo: auth.to,
+              value: auth.value,
+            },
+          });
+          expect(applied.decoded.mandate).toEqual(mandate);
+          verdict = applied.verdict;
+          decodedNow = applied.decoded;
+        }
+        if (attestation !== undefined && verdict.decision === 'accept') {
+          const applied = applyAttestation({
+            verdict,
+            decoded: decodedNow,
+            mode: vector.body['policy'].attestation,
+            attestation,
+          });
+          expect(applied.decoded.attestation).toEqual(attestation);
+          verdict = applied.verdict;
+        }
+        expect(verdict).toEqual(vector.body['verdict']);
       }
       expect(decision.decoded.selected?.namespace ?? null).toBe(vector.body['binding'].matched);
       expect(decision.pin).toEqual(

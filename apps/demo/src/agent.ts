@@ -1,13 +1,23 @@
+import { readFile } from 'node:fs/promises';
 import { privateKeyToAccount } from 'viem/accounts';
-import { x402Client, wrapFetchWithPayment, decodePaymentResponseHeader } from '@x402/fetch';
+import {
+  x402Client,
+  wrapFetchWithPayment,
+  decodePaymentResponseHeader,
+  type PaymentPayload,
+  type PaymentRequired,
+} from '@x402/fetch';
+import type { ClientExtensionHooks } from '@x402/core/client';
 import { registerExactEvmScheme } from '@x402/evm/exact/client';
 import {
   ACCOUNTABILITY_EXTENSION_KEY,
+  MAX_PRESENTATION_BYTES,
   bytesToHex,
   compressPublicKey,
   hexToBytes,
   parseAdvert,
   preflight,
+  presentationSha256,
   readerFromEnv,
   type ChainReader,
   type TrustedModules,
@@ -16,6 +26,7 @@ import {
 import { RECEIPT_HEADER } from '@allegedly-autonomous/gate';
 import { NETWORK } from './config.js';
 import { readKeyFile } from './key-file.js';
+import { UPLOAD_PATH } from './seller.js';
 
 export interface AgentOptions {
   /** The paid URL to call. */
@@ -35,6 +46,11 @@ export interface AgentOptions {
   reader?: ChainReader;
   /** The modules this agent trusts to run the registries, for the preflight. Default: the configured set for the network. */
   trustedModules?: TrustedModules;
+  /**
+   * The path of the owner's attestation: a presentation as JSON (see `allegedly attest build`). When the seller asks for one,
+   * the agent uploads it to the seller's POST /attestations and the payment names it by hash.
+   */
+  attestationFile?: string;
 }
 
 /** What the preflight did. A preflight never changes what is signed: it only decides whether anything is. */
@@ -76,6 +92,8 @@ export interface AgentOutcome {
   /** The response body: parsed JSON if it was JSON, otherwise a short text. */
   body: unknown;
   preflight: PreflightReport;
+  /** What the agent did with an owner attestation. `sent` is true only when the seller kept it under the same hash. */
+  attestation?: { sha256: string | null; sent: boolean; why?: string };
 }
 
 const MAX_RESPONSE_BYTES = 1_048_576;
@@ -135,54 +153,108 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
   // (and so before it signs) any payload. The hook can only abort: it never edits the requirements or the payload.
   const mode = options.preflight ?? 'auto';
   const report: PreflightReport = { mode, advertised: false, ran: false, refused: false };
+  // One extension holds both the preflight hook and the attestation: x402 keeps one extension per key.
+  let preflightHooks: ClientExtensionHooks | undefined;
   if (mode === 'auto') {
     let reader = options.reader;
     const publicKey = bytesToHex(compressPublicKey(hexToBytes(account.publicKey)));
-    client.registerExtension({
-      key: ACCOUNTABILITY_EXTENSION_KEY,
-      hooks: {
-        onBeforePaymentCreation: async (declaration, context) => {
-          report.advertised = true;
-          const parsed = parseAdvert(declaration);
-          if (!parsed.ok) {
-            report.why = `the advertisement was not used: ${parsed.why}`;
+    preflightHooks = {
+      onBeforePaymentCreation: async (declaration, context) => {
+        report.advertised = true;
+        const parsed = parseAdvert(declaration);
+        if (!parsed.ok) {
+          report.why = `the advertisement was not used: ${parsed.why}`;
+          return undefined;
+        }
+        const chosen = context.selectedRequirements;
+        try {
+          reader ??= readerFromEnv(process.env);
+          const result = await preflight({
+            reader,
+            advert: parsed.advert,
+            publicKey,
+            payment: {
+              network: chosen.network,
+              asset: chosen.asset,
+              payTo: chosen.payTo,
+              value: chosen.amount,
+            },
+            ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
+          });
+          if (!result.ran) {
+            report.why = result.why;
             return undefined;
           }
-          const chosen = context.selectedRequirements;
+          report.ran = true;
+          report.verdict = result.verdict;
+          report.block = result.block;
+          if (result.verdict.decision === 'refuse') {
+            report.refused = true;
+            return { abort: true as const, reason: describeRefusal(result.verdict) };
+          }
+        } catch {
+          // The preflight is a courtesy and the seller's gate is the enforcement: a chain that cannot be read now does not stop the payment
+          report.why = 'the preflight could not read the chain, so it did not run';
+        }
+        return undefined;
+      },
+    };
+  }
+
+  // The owner attestation. The presentation is 6.6 KB with three statements, and in the PAYMENT-SIGNATURE header it made 12.9 KB
+  // (measured), so the agent uploads it to the seller, before it signs, and the payment carries only its SHA-256. Only when
+  // the seller declared the extension and asked for an attestation, and only if the upload is acknowledged under the same hash.
+  let presentation: unknown;
+  if (options.attestationFile !== undefined) {
+    const text = await readFile(options.attestationFile, 'utf8');
+    if (text.length > MAX_PRESENTATION_BYTES * 2) throw new Error('the attestation file is too large');
+    presentation = JSON.parse(text) as unknown;
+  }
+  const attestation: NonNullable<AgentOutcome['attestation']> = {
+    sha256: presentation === undefined ? null : presentationSha256(presentation),
+    sent: false,
+  };
+  const enrichPaymentPayload =
+    presentation === undefined
+      ? undefined
+      : async (payload: PaymentPayload, required: PaymentRequired): Promise<PaymentPayload> => {
+          const declared = parseAdvert(required.extensions?.[ACCOUNTABILITY_EXTENSION_KEY]);
+          if (!declared.ok || declared.advert.attestation === undefined) {
+            attestation.why = 'the seller did not ask for an attestation';
+            return payload;
+          }
           try {
-            reader ??= readerFromEnv(process.env);
-            const result = await preflight({
-              reader,
-              advert: parsed.advert,
-              publicKey,
-              payment: {
-                network: chosen.network,
-                asset: chosen.asset,
-                payTo: chosen.payTo,
-                value: chosen.amount,
-              },
-              ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
+            const url = new URL(UPLOAD_PATH, options.url);
+            const sent = await (options.fetch ?? globalThis.fetch)(url, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify(presentation),
+              redirect: 'error',
             });
-            if (!result.ran) {
-              report.why = result.why;
-              return undefined;
-            }
-            report.ran = true;
-            report.verdict = result.verdict;
-            report.block = result.block;
-            if (result.verdict.decision === 'refuse') {
-              report.refused = true;
-              return { abort: true as const, reason: describeRefusal(result.verdict) };
+            const answer = (await readBody(sent)) as { sha256?: unknown };
+            if (sent.status !== 201 || answer.sha256 !== attestation.sha256) {
+              attestation.why = `the seller did not keep the attestation (status ${sent.status})`;
+              return payload;
             }
           } catch {
-            // The preflight is a courtesy and the seller's gate is the enforcement: a chain that cannot be read now does not stop the payment
-            report.why = 'the preflight could not read the chain, so it did not run';
+            attestation.why = 'the attestation could not be uploaded';
+            return payload;
           }
-          return undefined;
-        },
-      },
+          attestation.sent = true;
+          return {
+            ...payload,
+            extensions: {
+              ...payload.extensions,
+              [ACCOUNTABILITY_EXTENSION_KEY]: { attestation: { sha256: attestation.sha256 } },
+            },
+          };
+        };
+  if (preflightHooks !== undefined || enrichPaymentPayload !== undefined)
+    client.registerExtension({
+      key: ACCOUNTABILITY_EXTENSION_KEY,
+      ...(preflightHooks ? { hooks: preflightHooks } : {}),
+      ...(enrichPaymentPayload ? { enrichPaymentPayload } : {}),
     });
-  }
   const paying = wrapFetchWithPayment(options.fetch ?? globalThis.fetch, client);
   let response: Response;
   try {
@@ -197,6 +269,7 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
       settlement: null,
       body: { error: 'preflight_refused', reason: describeRefusal(report.verdict!) },
       preflight: report,
+      attestation,
     };
   }
 
@@ -233,5 +306,6 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
     settlement,
     body: await readBody(response),
     preflight: report,
+    attestation,
   };
 }

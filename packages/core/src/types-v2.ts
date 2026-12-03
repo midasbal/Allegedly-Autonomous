@@ -1,4 +1,5 @@
 // Receipt v2 types (draft). Field names mirror spec/receipt-v2.schema.json. Receipt v1 is frozen in types.ts.
+import type { AttestationDecoded, AttestationFailure } from './attestation.js';
 import type { MandateDecoded, MandateField, MandatePolicy } from './mandate.js';
 import type {
   ContextClassification,
@@ -46,6 +47,31 @@ export interface ReceiptReadV2 {
   parameterHex: string;
   returnHex: string;
   namespace?: string;
+  /**
+   * For a getMetadata read: the metadata key that was read. Absent means the owner mandate's key (aa/mandate), which is what
+   * every getMetadata read recorded before attestations was. A read of the attestation anchor names aa/attestation.
+   */
+  key?: string;
+}
+
+/** The node reads an owner attestation is judged on. They are not contract reads, so they are recorded apart from `reads`. */
+export const NODE_READ_IDS = ['accountByCredId', 'cryptographicParameters', 'blockInfo'] as const;
+export type NodeReadId = (typeof NODE_READ_IDS)[number];
+
+/**
+ * One read of the node that is not a contract call: the credential an attestation names (accountByCredId), the global
+ * context its proof is verified against (cryptographicParameters), and the context block it names (blockInfo). The response
+ * itself is not in the receipt: its hash is, and a replay makes the same read and compares. For the first two, the block is
+ * the pinned block; for blockInfo it is the context block. A read that found nothing records the hash of null.
+ */
+export interface ReceiptNodeReadV2 {
+  id: NodeReadId;
+  /** The block the read was made at. */
+  blockHash: string;
+  /** Only for accountByCredId: the credential registration id. */
+  credId?: string;
+  /** SHA-256 of the RFC 8785 canonical form of the response, or of null when the node had none. */
+  responseSha256: string;
 }
 
 /** The only payment kind implemented in this pass: an x402 EVM exact payment. */
@@ -135,7 +161,9 @@ export type VerdictV2 =
   | { decision: 'refuse'; reason: 'module_untrusted'; detail: UntrustedModule }
   | { decision: 'refuse'; reason: 'chain_read_failed'; detail: CrossCheckDetail }
   | { decision: 'refuse'; reason: 'mandate_violation'; detail: { field: MandateField } }
-  | { decision: 'refuse'; reason: 'mandate_required' };
+  | { decision: 'refuse'; reason: 'mandate_required' }
+  | { decision: 'refuse'; reason: 'attestation_required' }
+  | { decision: 'refuse'; reason: 'attestation_invalid'; detail: AttestationFailure };
 
 export interface DecodedMatch {
   namespace: string;
@@ -166,6 +194,8 @@ export interface DecodedV2 {
   agentWalletIsOwner: boolean | null;
   /** The owner mandate of the selected agent at the pinned block. Present only when policy.mandate is not "off". */
   mandate?: MandateDecoded;
+  /** The owner attestation at the pinned block. Present only when policy.attestation is set. */
+  attestation?: AttestationDecoded;
 }
 
 export interface BindingV2 {
@@ -186,6 +216,8 @@ export interface ReceiptBodyV2 {
   chain: ReceiptChainV2 | null;
   binding: BindingV2;
   reads: ReceiptReadV2[];
+  /** The node reads of an attestation check, in the order they were made. Absent unless one was made. */
+  nodeReads?: ReceiptNodeReadV2[];
   decoded: DecodedV2 | null;
   policy: PolicyV2;
   policyHash: string;
@@ -202,6 +234,12 @@ export interface ReceiptV2 {
   body: ReceiptBodyV2;
   recorderSignature?: Hex;
   settlement?: Settlement;
+  /**
+   * Data a replay needs that is not part of the signed body. Today: the presentation an attestation check was run on. The
+   * body holds its SHA-256 (decoded.attestation.presentationSha256), so a replay refuses an attachment that does not hash to
+   * it, and a receipt shared without the attachment still verifies and replays everything but the attestation.
+   */
+  attachments?: { attestationPresentation?: unknown };
 }
 
 /** A receipt of any version this software reads. */

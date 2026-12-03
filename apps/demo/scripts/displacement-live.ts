@@ -52,6 +52,7 @@ const A = accountsFile['A']!.address;
 const B = accountsFile['B']!.address;
 const C = accountsFile['C']!.address;
 const credC = accountsFile['C']!.cred;
+const credA = accountsFile['A']!.cred;
 const T1 = '7d06000000000000';
 const label = (owner: string): string => (owner === A ? 'A' : owner === B ? 'B' : owner === C ? 'C' : owner);
 const evidenceDir = env('AA_EVIDENCE_DIR');
@@ -173,9 +174,11 @@ console.log(`K ${k.address}; accounts A ${A}, B ${B}, C ${C}`);
 const before = await snapshot('before');
 console.log(JSON.stringify(before, null, 2));
 // the premise of the test: K is Active under the bare eip155 for A, and nothing has displaced it already
-// AA_STEP=rebind (default): C re-binds K. AA_STEP=register: after that, C registers its own agent on K.
+// AA_STEP=rebind (default): C re-binds K. AA_STEP=revoke: the original owner A revokes its agent T1, which was holding the
+// reference to K (authorized by the owner of the project, throwaways only). AA_STEP=register: C registers its own agent on K.
 const step = process.env['AA_STEP'] ?? 'rebind';
-if (step !== 'rebind' && step !== 'register') throw new Error('AA_STEP must be rebind or register');
+if (step !== 'rebind' && step !== 'revoke' && step !== 'register')
+  throw new Error('AA_STEP must be rebind, revoke or register');
 const start = before['ownerOfKey[eip155]'] as { owner: string; status: string } | null;
 const expectedOwner = step === 'rebind' ? 'A' : 'C';
 if (start === null || start.owner !== expectedOwner || start.status !== 'Active')
@@ -186,13 +189,23 @@ if (start === null || start.owner !== expectedOwner || start.status !== 'Active'
 const ops = createOps({
   keyFile: kKeyFile,
   seedFile: env('AA_CONCORDIUM_SEED_FILE'),
-  ownerAccount: C,
-  ownerCred: credC,
+  ownerAccount: step === 'revoke' ? A : C,
+  ownerCred: step === 'revoke' ? credA : credC,
   namespace: 'eip155',
 });
 let dry;
 let sent;
-if (step === 'rebind') {
+if (step === 'revoke') {
+  // the agent that stands behind K under the bare eip155 must be T1, owned by A: nothing else is ever revoked here
+  const agentNow = before['agentByExternalReference[eip155]'] as { tokenId: string; owner: string } | null;
+  if (agentNow === null || agentNow.tokenId !== T1 || agentNow.owner !== 'A')
+    throw new Error('the agent behind K is not the throwaway T1 of account A: nothing was sent');
+  dry = await ops.revoke('throwaway test: the original owner revokes T1', 'eip155', { dryRun: true });
+  console.log('dry run:', JSON.stringify(dry));
+  if (!('dryRun' in dry) || dry.outcome !== 'success')
+    throw new Error('the node would reject it: nothing was sent');
+  sent = await ops.revoke('throwaway test: the original owner revokes T1', 'eip155');
+} else if (step === 'rebind') {
   const proof = await ops.signProof('eip155', 'displacement test');
   dry = await ops.submitProof(proof, { dryRun: true });
   console.log('dry run:', JSON.stringify(dry));
@@ -212,7 +225,14 @@ console.log('sent:', JSON.stringify(sent));
 const after = await snapshot('after');
 console.log(JSON.stringify(after, null, 2));
 writeFileSync(
-  join(evidenceDir, step === 'rebind' ? 'A-displacement.json' : 'A-register-after-rebind.json'),
+  join(
+    evidenceDir,
+    step === 'rebind'
+      ? 'A-displacement.json'
+      : step === 'revoke'
+        ? 'A-revoke-original.json'
+        : 'A-register-after-revoke.json',
+  ),
   `${JSON.stringify({ before, dry, sent, after }, null, 2)}\n`,
 );
 process.exit(0);

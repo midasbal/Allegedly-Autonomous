@@ -1,15 +1,60 @@
+import { writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   createCardFetcher,
   checkCardUrl,
+  httpsTransport,
   isPublicAddress,
   type CardTransport,
   type CardTransportResponse,
 } from '../src/node.js';
+import { installEgressTripwire, isInsideByReference, type Tripwire } from './support/no-egress.js';
 
-// No network is used here. The resolver and the transport are substituted, so what is tested is the logic that decides which
-// addresses are connected to, what is done on a redirect, and how much is read, with a transport that records every attempt.
+// No packet leaves the machine here, and that holds even if the guard under test is broken. Every fetcher is built with an
+// injected resolver and an injected connector (`fake`), so no name is resolved and no socket is opened. What is tested is the
+// logic that decides which addresses are connected to, what is done on a redirect, and how much is read.
+//
+// Two checks run after EVERY test in this file, and a mutated guard fails them without a packet leaving:
+//   1. every address any fake connector was asked to connect to is judged by an independent reference (test/support/no-egress.ts),
+//      and none may be inside (loopback, private, link-local, metadata, reserved, multicast);
+//   2. a tripwire on `net.Socket.prototype.connect` refuses and counts any connection to a non-loopback address, and the count
+//      must be zero. Real sockets are opened only to listeners this file starts on 127.0.0.1.
+let tripwire: Tripwire;
+/** Every address a fake connector was asked to connect to, across the whole test. */
+let everyAddress: string[] = [];
+/** Totals over the file, written to AA_EGRESS_REPORT when that is set (the mutation check reads them). */
+const totals = {
+  tests: 0,
+  connectorAttemptsInsideReference: 0,
+  realNonLoopbackAttempts: 0,
+  selfTestRefusals: 0,
+};
+/** The refusals the two tripwire self-tests expect; they are counted apart so the real count is only unexpected ones. */
+let expectedRefusals = 0;
+beforeAll(() => void (tripwire = installEgressTripwire()));
+afterAll(() => {
+  tripwire.restore();
+  const report = process.env['AA_EGRESS_REPORT'];
+  if (report !== undefined) writeFileSync(report, `${JSON.stringify(totals)}\n`);
+});
+beforeEach(() => {
+  everyAddress = [];
+  expectedRefusals = 0;
+  tripwire.nonLoopback.length = 0;
+  tripwire.loopback.length = 0;
+});
+afterEach(() => {
+  totals.tests++;
+  totals.connectorAttemptsInsideReference += everyAddress.filter(isInsideByReference).length;
+  totals.realNonLoopbackAttempts += tripwire.nonLoopback.length;
+  totals.selfTestRefusals += expectedRefusals;
+  expect(
+    everyAddress.filter(isInsideByReference),
+    'a connector was asked to connect to an address that is not public',
+  ).toEqual([]);
+  expect(tripwire.nonLoopback, 'a real connection to a non-loopback address was attempted').toEqual([]);
+});
 
 describe('which addresses may be connected to', () => {
   it.each([
@@ -170,6 +215,7 @@ function fake(
     closed,
     transport: (req) => {
       attempts.push({ url: req.url.toString(), address: req.address });
+      everyAddress.push(req.address);
       const a = answers[req.url.toString()];
       if (a === undefined) return Promise.reject(new Error('connection refused'));
       if (a.hang === true) return new Promise<CardTransportResponse>(() => undefined);
@@ -266,7 +312,12 @@ describe('the card fetcher', () => {
 
   it('connects to a public address literal, and only to it', async () => {
     const t = fake({ 'https://93.184.216.34/c.json': { chunks: [bytes('{}')] } });
-    const got = await createCardFetcher({ transport: t.transport })('https://93.184.216.34/c.json');
+    let resolved = 0;
+    const got = await createCardFetcher({
+      resolve: (h) => (resolved++, resolver(PUBLIC)(h)),
+      transport: t.transport,
+    })('https://93.184.216.34/c.json');
+    expect(resolved).toBe(0);
     expect(got.ok).toBe(true);
     expect(t.attempts).toEqual([{ url: 'https://93.184.216.34/c.json', address: '93.184.216.34' }]);
   });
@@ -540,32 +591,109 @@ describe('the card fetcher', () => {
   });
 });
 
-describe('the real fetcher, with no substitutes', () => {
+/** A listener on 127.0.0.1 that counts connections and drops them. The only real socket these tests open. */
+async function localListener(): Promise<{
+  port: number;
+  connections: () => number;
+  close: () => Promise<void>;
+}> {
+  let connections = 0;
+  const listener = createServer((socket) => {
+    connections++;
+    socket.destroy();
+  });
+  await new Promise<void>((done) => listener.listen(0, '127.0.0.1', done));
+  return {
+    port: (listener.address() as { port: number }).port,
+    connections: () => connections,
+    close: () => new Promise<void>((done) => listener.close(() => done())),
+  };
+}
+const signal = (): AbortSignal => AbortSignal.timeout(5000);
+const PUBLIC_NAMES = { 'cards.example': ['93.184.216.34'] };
+
+describe('the fetcher with an injected resolver and connector, on the addresses that matter most', () => {
   it('refuses localhost, loopback and the metadata address without opening a connection', async () => {
-    let connections = 0;
-    const listener = createServer(() => void connections++);
-    await new Promise<void>((done) => listener.listen(0, '127.0.0.1', done));
+    const listener = await localListener();
     try {
-      const fetcher = createCardFetcher();
+      const t = fake({});
+      // "localhost." resolves to loopback in this table: the system resolver is never asked
+      const fetcher = createCardFetcher({
+        resolve: resolver({ ...PUBLIC_NAMES, 'localhost.': ['127.0.0.1'] }),
+        transport: t.transport,
+      });
       for (const url of [
         'https://127.0.0.1/x',
         'https://169.254.169.254/latest/meta-data/',
         'https://[::1]/x',
         'https://0.0.0.0/x',
+        'https://localhost./x',
       ])
         expect(await fetcher(url), url).toMatchObject({ ok: false, error: 'blocked_address' });
-      // "localhost" is a name with no dot: refused as such. With a trailing dot it is resolved by the system and its answer
-      // (loopback) is refused; on a machine that cannot resolve it, it fails to resolve. Either way no connection is made.
+      // "localhost" is a name with no dot: refused as such
       expect(await fetcher('https://localhost/x')).toMatchObject({ ok: false, error: 'bad_url' });
-      const dotted = await fetcher('https://localhost./x');
-      expect(dotted.ok).toBe(false);
-      expect(['blocked_address', 'dns_failed']).toContain((dotted as { error: string }).error);
       // the port is refused before anything else, so a listener on a local port is never touched
-      const port = (listener.address() as { port: number }).port;
-      expect(await fetcher(`https://127.0.0.1:${port}/x`)).toMatchObject({ ok: false, error: 'bad_url' });
-      expect(connections).toBe(0);
+      expect(await fetcher(`https://127.0.0.1:${listener.port}/x`)).toMatchObject({
+        ok: false,
+        error: 'bad_url',
+      });
+      expect(t.attempts).toEqual([]);
+      expect(listener.connections()).toBe(0);
     } finally {
-      await new Promise<void>((done) => listener.close(() => done()));
+      await listener.close();
     }
+  });
+});
+
+describe('the real https transport, against local listeners only', () => {
+  it('connects to the checked address and to nothing else, whatever the URL names', async () => {
+    const listener = await localListener();
+    try {
+      // the URL names cards.example, which resolves to nothing here: the connection goes to the address it is given
+      await expect(
+        httpsTransport({
+          url: new URL('https://cards.example/c.json'),
+          port: listener.port,
+          address: '127.0.0.1',
+          family: 4,
+          signal: signal(),
+        }),
+      ).rejects.toThrow();
+      expect(listener.connections()).toBe(1);
+      expect(tripwire.loopback.map((a) => a.host)).toContain('127.0.0.1');
+      expect(tripwire.nonLoopback).toEqual([]);
+    } finally {
+      await listener.close();
+    }
+  });
+
+  it('the tripwire catches a real connection to the metadata address and refuses it before any packet', async () => {
+    // this is what the old "real fetcher" test did when the guard was removed; now it is counted and refused
+    await expect(
+      httpsTransport({
+        url: new URL('https://169.254.169.254/latest/meta-data/'),
+        address: '169.254.169.254',
+        family: 4,
+        signal: signal(),
+      }),
+    ).rejects.toThrow();
+    expect(tripwire.nonLoopback.map((a) => a.host)).toEqual(['169.254.169.254']);
+    // expected here: counted as a self-test refusal, and cleared so the check after the test is not tripped
+    expectedRefusals += tripwire.nonLoopback.length;
+    tripwire.nonLoopback.length = 0;
+  });
+
+  it('the tripwire catches a name whose pinned address is private', async () => {
+    await expect(
+      httpsTransport({
+        url: new URL('https://evil.example/x'),
+        address: '10.0.0.5',
+        family: 4,
+        signal: signal(),
+      }),
+    ).rejects.toThrow();
+    expect(tripwire.nonLoopback.map((a) => a.host)).toEqual(['10.0.0.5']);
+    expectedRefusals += tripwire.nonLoopback.length;
+    tripwire.nonLoopback.length = 0;
   });
 });

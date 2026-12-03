@@ -3,6 +3,7 @@ import {
   ConcordiumGRPCWebClient,
   ContractAddress,
   ContractName,
+  CredentialRegistrationId,
   EntrypointName,
   ModuleReference,
   Parameter,
@@ -13,7 +14,15 @@ import {
 import { bytesToHex, hexToBytes } from '../bytes.js';
 import type { ContractId } from '../types.js';
 import { CallPacer, ChainReadError, classifyChainError, type PacerOptions } from './pacer.js';
-import type { BlockInfo, ChainReader, DecodeArgs, EncodeArgs, InvokeArgs } from './reader.js';
+import type {
+  BlockInfo,
+  ChainReader,
+  CredentialAccountRecord,
+  CryptographicParametersRecord,
+  DecodeArgs,
+  EncodeArgs,
+  InvokeArgs,
+} from './reader.js';
 
 export interface GrpcWebReaderOptions {
   /** Node URL without the port. Default: the public Concordium testnet node. */
@@ -217,6 +226,58 @@ export class GrpcWebChainReader implements ChainReader {
     if (result.tag !== 'success')
       throw new ChainReadError('invoke_failed', `${args.entrypoint} was rejected`);
     return result.returnValue ? bytesToHex(new Uint8Array(result.returnValue.buffer)) : '';
+  }
+
+  async accountByCredId(credId: string, blockHash: string): Promise<CredentialAccountRecord | null> {
+    let info;
+    try {
+      info = await this.guarded(`account:${credId}:${blockHash}`, () =>
+        this.client.getAccountInfo(
+          CredentialRegistrationId.fromHexString(credId),
+          BlockHash.fromHexString(blockHash),
+        ),
+      );
+    } catch (error) {
+      // the block is the one this resolution pinned, so "not found" here is the account: no such credential at that block
+      if (error instanceof ChainReadError && error.kind === 'block_unavailable') return null;
+      throw error;
+    }
+    const entry = Object.values(info.accountCredentials).find((c) => {
+      const id = c.value.type === 'initial' ? c.value.contents.regId : c.value.contents.credId;
+      return id === credId;
+    });
+    // an initial credential carries no commitments and cannot be used in a presentation
+    if (entry === undefined || entry.value.type === 'initial') return null;
+    const contents = entry.value.contents;
+    return {
+      accountAddress: info.accountAddress.address,
+      credId,
+      ipIdentity: contents.ipIdentity,
+      createdAt: contents.policy.createdAt,
+      validTo: contents.policy.validTo,
+      commitments: Object.fromEntries(
+        Object.entries(contents.commitments.cmmAttributes).map(([tag, value]) => [tag, String(value)]),
+      ),
+    };
+  }
+
+  async cryptographicParameters(blockHash: string): Promise<CryptographicParametersRecord> {
+    const versioned = await this.guarded(`cryptographicParameters:${blockHash}`, () =>
+      this.client.getCryptographicParameters(BlockHash.fromHexString(blockHash)),
+    );
+    const params = (versioned as { value?: unknown }).value ?? versioned;
+    const p = params as Partial<CryptographicParametersRecord>;
+    if (
+      typeof p.onChainCommitmentKey !== 'string' ||
+      typeof p.bulletproofGenerators !== 'string' ||
+      typeof p.genesisString !== 'string'
+    )
+      throw new ChainReadError('unexpected_shape', 'the cryptographic parameters have an unexpected shape');
+    return {
+      onChainCommitmentKey: p.onChainCommitmentKey,
+      bulletproofGenerators: p.bulletproofGenerators,
+      genesisString: p.genesisString,
+    };
   }
 
   async decodeReturn(args: DecodeArgs): Promise<unknown> {

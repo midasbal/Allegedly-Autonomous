@@ -1,3 +1,4 @@
+import { ATTESTATION_FAILURES } from './attestation.js';
 import { isNamespace } from './namespaces.js';
 import { parsePolicyV2 } from './policy.js';
 import { validateReceiptV1 } from './receipt-validate-v1.js';
@@ -26,7 +27,23 @@ const MAX_TEXT = 1024;
 const MAX_URI = 4096;
 const MAX_SIGNATURE_TEXT = 16_384;
 const MAX_HEX_CHARS = 131_072;
-const MAX_READS = 24;
+const MAX_READS = 32;
+const MAX_NODE_READS = 3;
+const MAX_ATTACHMENT_CHARS = 65_536;
+const META_KEY = /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,63}$/;
+const CRED_ID = /^[0-9a-f]{96}$/;
+const ATTESTATION_CHECK_NAMES = [
+  'hash',
+  'proof',
+  'status',
+  'owner',
+  'nonce',
+  'context',
+  'freshness',
+  'statement:minAge',
+  'statement:idNotExpired',
+  'statement:countryIn',
+];
 
 const CONTRACT_NAMES = ['CIS-8', 'CIS-8004'];
 const STATUSES = ['Active', 'Revoked'];
@@ -66,6 +83,7 @@ const REASONS_WITHOUT_DETAIL = [
   'key_bound_no_active_agent',
   'owner_mismatch',
   'mandate_required',
+  'attestation_required',
 ];
 
 type Rec = Record<string, unknown>;
@@ -131,11 +149,28 @@ export function validateReceiptV2(value: unknown): string[] {
   const doc = obj(
     value,
     'receipt',
-    ['v', 'id', 'body', 'recorderSignature', 'settlement'],
+    ['v', 'id', 'body', 'recorderSignature', 'settlement', 'attachments'],
     ['v', 'id', 'body'],
   );
   if (!doc) return problems;
   if (doc['v'] !== '2') bad('receipt.v', 'must be "2"');
+  if ('attachments' in doc) {
+    const a = obj(doc['attachments'], 'receipt.attachments', ['attestationPresentation'], []);
+    if (a && 'attestationPresentation' in a) {
+      const p = a['attestationPresentation'];
+      let size = Number.POSITIVE_INFINITY;
+      try {
+        size = JSON.stringify(p)?.length ?? Number.POSITIVE_INFINITY;
+      } catch {
+        // not JSON: left infinite
+      }
+      if (!isRec(p) || size > MAX_ATTACHMENT_CHARS)
+        bad(
+          'receipt.attachments.attestationPresentation',
+          'must be a JSON object of at most 65536 characters',
+        );
+    }
+  }
   text(doc['id'], 'receipt.id', HEX64);
   if ('recorderSignature' in doc) text(doc['recorderSignature'], 'receipt.recorderSignature', SIGNATURE_65);
   if ('settlement' in doc) {
@@ -167,7 +202,12 @@ export function validateReceiptV2(value: unknown): string[] {
     'pin',
     'verdict',
   ];
-  const body = obj(doc['body'], 'body', [...allBodyKeys, 'context', 'settle', 'recorder'], allBodyKeys);
+  const body = obj(
+    doc['body'],
+    'body',
+    [...allBodyKeys, 'context', 'settle', 'recorder', 'nodeReads'],
+    allBodyKeys,
+  );
   if (!body) return problems;
   if (body['type'] !== 'allegedly-autonomous/receipt') bad('body.type', 'is wrong');
   if (body['kind'] !== 'resolution') bad('body.kind', 'is wrong');
@@ -356,14 +396,19 @@ export function validateReceiptV2(value: unknown): string[] {
         'parameterHex',
         'returnHex',
         'namespace',
+        'key',
       ];
       const o = obj(
         r,
         path,
         keys,
-        keys.filter((k) => k !== 'namespace'),
+        keys.filter((k) => k !== 'namespace' && k !== 'key'),
       );
       if (!o) return;
+      if ('key' in o) {
+        text(o['key'], `${path}.key`, META_KEY, 64);
+        if (o['id'] !== 'getMetadata') bad(`${path}.key`, 'is only for a getMetadata read');
+      }
       oneOf(o['kind'], `${path}.kind`, ['contract']);
       text(o['id'], `${path}.id`, READ_ID, 64);
       contract(o['contract'], `${path}.contract`);
@@ -376,12 +421,155 @@ export function validateReceiptV2(value: unknown): string[] {
     });
   }
 
+  // the node reads of an attestation check
+  if ('nodeReads' in body) {
+    const list = body['nodeReads'];
+    if (!Array.isArray(list) || list.length < 1 || list.length > MAX_NODE_READS) {
+      bad('body.nodeReads', `must be an array of 1 to ${MAX_NODE_READS} reads`);
+    } else {
+      list.forEach((r: unknown, i: number) => {
+        const path = `body.nodeReads[${i}]`;
+        const o = obj(
+          r,
+          path,
+          ['id', 'blockHash', 'credId', 'responseSha256'],
+          ['id', 'blockHash', 'responseSha256'],
+        );
+        if (!o) return;
+        oneOf(o['id'], `${path}.id`, ['accountByCredId', 'cryptographicParameters', 'blockInfo']);
+        text(o['blockHash'], `${path}.blockHash`, HEX64);
+        text(o['responseSha256'], `${path}.responseSha256`, HEX64);
+        if ((o['id'] === 'accountByCredId') !== 'credId' in o)
+          bad(`${path}.credId`, 'is present exactly for an accountByCredId read');
+        if ('credId' in o) text(o['credId'], `${path}.credId`, CRED_ID);
+      });
+    }
+  }
+
   // decoded
   nullable(body['decoded'], (d) => {
     const required = ['matches', 'selected', 'agentUri', 'metadataHash', 'agentWallet', 'agentWalletIsOwner'];
-    const keys = [...required, 'mandate'];
+    const keys = [...required, 'mandate', 'attestation'];
     const o = obj(d, 'body.decoded', keys, required);
     if (!o) return;
+    if ('attestation' in o) {
+      const a = obj(
+        o['attestation'],
+        'body.decoded.attestation',
+        ['status', 'presentationSha256', 'statements', 'credential', 'contextBlock', 'checks'],
+        ['status', 'presentationSha256', 'statements', 'credential', 'contextBlock', 'checks'],
+      );
+      if (a) {
+        oneOf(a['status'], 'body.decoded.attestation.status', ['absent', 'valid', 'invalid']);
+        nullable(
+          a['presentationSha256'],
+          (v) => void text(v, 'body.decoded.attestation.presentationSha256', HEX64),
+        );
+        const statements = a['statements'];
+        if (!Array.isArray(statements) || statements.length > 8)
+          bad('body.decoded.attestation.statements', 'must be an array of at most 8 statements');
+        else
+          statements.forEach((s: unknown, i: number) => {
+            const path = `body.decoded.attestation.statements[${i}]`;
+            if (!isRec(s) || typeof s['type'] !== 'string' || typeof s['attributeTag'] !== 'string') {
+              bad(path, 'must be an object with a type and an attributeTag');
+              return;
+            }
+            text(s['type'], `${path}.type`, /^[A-Za-z]{1,40}$/, 40);
+            text(s['attributeTag'], `${path}.attributeTag`, /^[A-Za-z]{1,40}$/, 40);
+            const extra =
+              s['type'] === 'AttributeInRange'
+                ? ['lower', 'upper']
+                : s['type'] === 'AttributeInSet'
+                  ? ['set']
+                  : [];
+            for (const k of Object.keys(s))
+              if (!['type', 'attributeTag', ...extra].includes(k))
+                bad(path, `has an unknown property ${k.slice(0, 40)}`);
+            for (const k of extra) if (!(k in s)) bad(path, `is missing ${k}`);
+            if ('lower' in s) text(s['lower'], `${path}.lower`, undefined, 64);
+            if ('upper' in s) text(s['upper'], `${path}.upper`, undefined, 64);
+            if ('set' in s) {
+              if (!Array.isArray(s['set']) || s['set'].length > 300)
+                bad(`${path}.set`, 'must be an array of at most 300 values');
+              else
+                s['set'].forEach((v: unknown, j: number) => void text(v, `${path}.set[${j}]`, undefined, 64));
+            }
+          });
+        nullable(a['credential'], (c) => {
+          const co = obj(
+            c,
+            'body.decoded.attestation.credential',
+            ['credId', 'account', 'status'],
+            ['credId', 'account', 'status'],
+          );
+          if (!co) return;
+          text(co['credId'], 'body.decoded.attestation.credential.credId', CRED_ID);
+          nullable(
+            co['account'],
+            (v) => void text(v, 'body.decoded.attestation.credential.account', CCD_ACCOUNT),
+          );
+          nullable(
+            co['status'],
+            (v) =>
+              void oneOf(v, 'body.decoded.attestation.credential.status', [
+                'Active',
+                'NotActivated',
+                'Expired',
+              ]),
+          );
+        });
+        nullable(a['contextBlock'], (c) => {
+          const co = obj(
+            c,
+            'body.decoded.attestation.contextBlock',
+            ['hash', 'slotTime', 'ageSeconds'],
+            ['hash', 'slotTime', 'ageSeconds'],
+          );
+          if (!co) return;
+          text(co['hash'], 'body.decoded.attestation.contextBlock.hash', HEX64);
+          nullable(
+            co['slotTime'],
+            (v) =>
+              void text(
+                v,
+                'body.decoded.attestation.contextBlock.slotTime',
+                /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{8,16}Z$/,
+                40,
+              ),
+          );
+          nullable(co['ageSeconds'], (v) => {
+            if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 4_000_000_000)
+              bad(
+                'body.decoded.attestation.contextBlock.ageSeconds',
+                'must be a whole number of seconds or null',
+              );
+          });
+        });
+        const checks = a['checks'];
+        if (!Array.isArray(checks) || checks.length > 16)
+          bad('body.decoded.attestation.checks', 'must be an array of at most 16 checks');
+        else
+          checks.forEach((c: unknown, i: number) => {
+            const path = `body.decoded.attestation.checks[${i}]`;
+            const co = obj(c, path, ['name', 'result', 'detail'], ['name', 'result']);
+            if (!co) return;
+            oneOf(co['name'], `${path}.name`, ATTESTATION_CHECK_NAMES);
+            oneOf(co['result'], `${path}.result`, ['pass', 'fail', 'skip']);
+            if ('detail' in co) text(co['detail'], `${path}.detail`, /^[a-z_]{1,40}$/, 40);
+          });
+        // what each status means for the checks
+        if (Array.isArray(checks)) {
+          const results = checks.map((c: unknown) => (isRec(c) ? c['result'] : undefined));
+          if (a['status'] === 'absent' && checks.length !== 0)
+            bad('body.decoded.attestation.checks', 'must be empty for an absent attestation');
+          if (a['status'] === 'valid' && !results.every((r) => r === 'pass'))
+            bad('body.decoded.attestation.status', 'is valid but a check did not pass');
+          if (a['status'] === 'invalid' && !results.some((r) => r === 'fail'))
+            bad('body.decoded.attestation.status', 'is invalid but no check failed');
+        }
+      }
+    }
     if ('mandate' in o) {
       const m = obj(
         o['mandate'],
@@ -546,6 +734,7 @@ export function validateReceiptV2(value: unknown): string[] {
       'binding_conflict',
       'module_untrusted',
       'mandate_violation',
+      'attestation_invalid',
     ];
     if (
       oneOf(verdict['decision'], 'body.verdict.decision', ['accept', 'refuse']) &&
@@ -594,6 +783,8 @@ export function validateReceiptV2(value: unknown): string[] {
             'max',
             'payee',
           ]);
+      } else if (reason === 'attestation_invalid') {
+        oneOf(verdict['detail'], 'body.verdict.detail', ATTESTATION_FAILURES);
       } else if (reason === 'module_untrusted') {
         const d = obj(
           verdict['detail'],

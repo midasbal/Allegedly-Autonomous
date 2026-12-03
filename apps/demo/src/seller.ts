@@ -11,9 +11,15 @@ import {
 } from '@x402/core/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { paymentMiddlewareFromHTTPServer } from '@x402/hono';
-import type { AccountabilityAdvert } from '@allegedly-autonomous/core';
+import {
+  MAX_PRESENTATION_BYTES,
+  looksLikePresentation,
+  presentationCanonicalBytes,
+  type AccountabilityAdvert,
+} from '@allegedly-autonomous/core';
 import {
   KeyedTokenBuckets,
+  type AttestationStore,
   RECEIPT_HEADER,
   accountabilityDeclaration,
   accountabilityExtension,
@@ -57,6 +63,11 @@ export interface SellerOptions {
    * a payee, an amount, a scheme or a network.
    */
   advertise?: AccountabilityAdvert;
+  /**
+   * Where owner attestation uploads are kept. When present, the seller takes `POST /attestations` (a JSON presentation, at
+   * most 32 KB) and returns its SHA-256; the gate looks presentations up here by the hash a payment names.
+   */
+  attestations?: AttestationStore;
   /** Milliseconds since the epoch. Injected for tests. */
   now?: () => number;
   /** Looks up the caller's address when the app is run behind a Node server. Absent in tests. */
@@ -65,6 +76,8 @@ export interface SellerOptions {
 
 const MAX_PAYMENT_HEADER_CHARS = 16_384;
 const MAX_BODY_BYTES = 1024;
+/** Where an agent uploads an owner attestation. Fixed, so the agent needs no more than the seller's origin. */
+export const UPLOAD_PATH = '/attestations';
 const RECEIPT_ID = /^[0-9a-f]{64}$/;
 const IPISH = /^[0-9a-fA-F:.]{2,45}$/;
 
@@ -177,17 +190,25 @@ export function createSeller(options: SellerOptions): Hono {
 
   // 2. fixed, boring responses: only GET, no bodies, no caching, hardened headers
   app.use('*', secureHeaders());
+  // the one POST this seller takes is an owner attestation upload, and only when the seller keeps attestations
+  const isUpload = (c: Context): boolean =>
+    options.attestations !== undefined && c.req.method === 'POST' && c.req.path === UPLOAD_PATH;
   app.use('*', async (c, next) => {
-    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS') {
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS' && !isUpload(c)) {
       return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD, OPTIONS' });
     }
     c.header('Cache-Control', 'no-store');
     await next();
   });
-  app.use(
-    '*',
-    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: 'body_too_large' }, 413) }),
-  );
+  const smallBodies = bodyLimit({
+    maxSize: MAX_BODY_BYTES,
+    onError: (c) => c.json({ error: 'body_too_large' }, 413),
+  });
+  const uploadBodies = bodyLimit({
+    maxSize: MAX_PRESENTATION_BYTES,
+    onError: (c) => c.json({ error: 'body_too_large' }, 413),
+  });
+  app.use('*', (c, next) => (isUpload(c) ? uploadBodies(c, next) : smallBodies(c, next)));
 
   // 3. CORS: only the configured origins, and only for reading
   if (allowedOrigins.size > 0) {
@@ -376,6 +397,36 @@ export function createSeller(options: SellerOptions): Hono {
     const stored = await store.get(id);
     if (stored === undefined) return c.json({ error: 'not_found' }, 404);
     return c.json(stored.receipt);
+  });
+
+  // An owner attestation upload. The agent sends its presentation here BEFORE it pays and the payment names it by hash.
+  // What is kept is only what parses as a presentation, by the hash of its canonical bytes, and nothing about who sent it.
+  // Uploads have their own, smaller allowance per client than reads do.
+  const uploads = new KeyedTokenBuckets({ capacity: 6, refillPerSecond: 0.1, maxKeys: 10_000 }, now);
+  app.post(UPLOAD_PATH, async (c) => {
+    const keep = options.attestations!;
+    const taken = uploads.take(clientOf(c));
+    if (!taken.ok)
+      return c.json({ error: 'throttled', detail: 'client' }, 429, {
+        'Retry-After': String(taken.retryAfterSeconds),
+      });
+    let presentation: unknown;
+    try {
+      presentation = JSON.parse(await c.req.text());
+    } catch {
+      return c.json({ error: 'not_json' }, 400);
+    }
+    if (!looksLikePresentation(presentation)) return c.json({ error: 'not_a_presentation' }, 400);
+    let sha: string;
+    try {
+      // the canonical form is what is hashed, and what must fit: a presentation that cannot be canonicalized is refused
+      if (presentationCanonicalBytes(presentation).length > MAX_PRESENTATION_BYTES)
+        return c.json({ error: 'body_too_large' }, 413);
+      sha = await keep.put(presentation);
+    } catch {
+      return c.json({ error: 'not_a_presentation' }, 400);
+    }
+    return c.json({ sha256: sha }, 201);
   });
 
   app.notFound((c) => c.json({ error: 'not_found' }, 404));

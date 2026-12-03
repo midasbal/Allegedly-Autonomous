@@ -10,6 +10,7 @@ import {
   sha256Hex,
   type CardFetcher,
 } from '@allegedly-autonomous/core';
+import { createCardFetcher } from '@allegedly-autonomous/core/node';
 import { createOps } from '../src/ops.js';
 
 // ops card set refuses, before anything is sent, unless the card file is usable, names this token in its badge extension, and
@@ -129,18 +130,34 @@ describe('ops card set refuses before it sends', () => {
     ).rejects.toThrow('4096');
   });
 
-  it('with the real fetcher, refuses a URL that is not https or points inside, without any network', async () => {
+  it('with the real guard, refuses a URL that is not https or points inside, and no connection is attempted', async () => {
     const bytes = card(SHORT);
     const p = file('j.json', bytes);
+    // the real card fetcher, with the resolver and the connector injected: nothing is resolved and no socket is opened, so a
+    // guard that stops working makes `attempts` non-empty and fails the test, and no packet leaves
+    const attempts: string[] = [];
+    const guarded = createCardFetcher({
+      resolve: () => Promise.reject(new Error('no resolver in this test')),
+      transport: (req) => {
+        attempts.push(req.address);
+        return Promise.reject(new Error('no connector in this test'));
+      },
+    });
     await expect(
-      ops.setCard({ uri: 'http://example.org/card.json', file: p, tokenId: TOKEN }),
+      ops.setCard({ uri: 'http://example.org/card.json', file: p, tokenId: TOKEN, fetchCard: guarded }),
     ).rejects.toThrow(/not_https/);
     await expect(
-      ops.setCard({ uri: 'https://127.0.0.1/card.json', file: p, tokenId: TOKEN }),
+      ops.setCard({ uri: 'https://127.0.0.1/card.json', file: p, tokenId: TOKEN, fetchCard: guarded }),
     ).rejects.toThrow(/blocked_address/);
     await expect(
-      ops.setCard({ uri: 'https://169.254.169.254/latest/meta-data', file: p, tokenId: TOKEN }),
+      ops.setCard({
+        uri: 'https://169.254.169.254/latest/meta-data',
+        file: p,
+        tokenId: TOKEN,
+        fetchCard: guarded,
+      }),
     ).rejects.toThrow(/blocked_address/);
+    expect(attempts).toEqual([]);
   });
 
   it('computes the hash from the file bytes, the same as sha256 of those bytes', async () => {

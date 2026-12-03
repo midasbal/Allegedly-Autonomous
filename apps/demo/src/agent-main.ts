@@ -8,6 +8,8 @@ the receipt id. Base Sepolia only, and never more than 0.01 USDC per call.
 When the seller advertises its accountability requirements (the x402 extension "allegedly-autonomous"), the agent first
 resolves its own key against them at a finalized block and does not sign if the seller's gate would refuse it.
 AA_AGENT_PREFLIGHT=skip turns that off (default auto).
+If AA_ATTESTATION_FILE names the owner's attestation (a presentation made by \`allegedly attest build\`), the agent uploads it
+to the seller's POST /attestations when the seller asks for one, and the payment names it by its SHA-256.
 Exit code 0 means the call succeeded, 1 means it did not, 2 means bad usage.`;
 
 let parsed;
@@ -39,7 +41,13 @@ if (preflightSetting !== 'auto' && preflightSetting !== 'skip') {
 }
 
 try {
-  const outcome = await runAgent({ url, keyFile, preflight: preflightSetting });
+  const outcome = await runAgent({
+    url,
+    keyFile,
+    preflight: preflightSetting,
+    // the owner's attestation (see `allegedly attest build`): uploaded to the seller if it asks for one, named by hash in the payment
+    ...(process.env['AA_ATTESTATION_FILE'] ? { attestationFile: process.env['AA_ATTESTATION_FILE'] } : {}),
+  });
   if (values.json) {
     console.log(JSON.stringify(outcome, null, 2));
   } else {
@@ -48,6 +56,10 @@ try {
       `preflight   ${p.mode === 'skip' ? 'skipped by policy' : !p.advertised ? 'the seller advertises no requirements' : p.refused ? `REFUSED before signing: ${outcome.body && typeof outcome.body === 'object' ? JSON.stringify((outcome.body as { reason?: string }).reason) : ''}` : p.ran ? 'passed' : `did not run (${p.why ?? 'unknown'})`}`,
     );
     console.log(`status      ${outcome.status}${outcome.ok ? ' (ok)' : ''}`);
+    if (outcome.attestation?.sha256)
+      console.log(
+        `attestation ${outcome.attestation.sent ? 'uploaded and named by hash' : `not sent (${outcome.attestation.why ?? 'unknown'})`}, sha256 ${outcome.attestation.sha256}`,
+      );
     console.log(`receipt id  ${outcome.receiptId ?? '(none)'}`);
     if (outcome.settlement)
       console.log(`settlement  ${outcome.settlement.network} ${outcome.settlement.transaction}`);

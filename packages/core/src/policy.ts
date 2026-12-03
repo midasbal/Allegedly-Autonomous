@@ -1,3 +1,4 @@
+import { parseAttestationRequirement } from './attestation.js';
 import { canonicalHash } from './canonical-json.js';
 import { parseAcceptNamespaces } from './namespaces.js';
 import type { Policy } from './types.js';
@@ -71,7 +72,8 @@ export function parsePolicy(input: unknown): Policy {
 export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces?: boolean } = {}): Policy {
   if (typeof input !== 'object' || input === null || Array.isArray(input))
     throw new Error('policy must be an object');
-  const { acceptNamespaces, modules, mandate, ...rest } = input as Record<string, unknown>;
+  const { acceptNamespaces, modules, mandate, attestation, attestationRequirement, ...rest } =
+    input as Record<string, unknown>;
   // pin.continuedFrom belongs to receipt v2: take it out, let the strict v1 parser check the rest, and put it back checked
   let continuedFrom: string | undefined;
   const pinInput = rest['pin'];
@@ -104,6 +106,28 @@ export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces
     if (mandate !== 'off' && mandate !== 'enforce' && mandate !== 'require')
       throw new Error('policy.mandate must be "off", "enforce" or "require"');
     policy.mandate = mandate;
+  }
+  // The attestation policy. "off" is a configuration value that means "nothing": it is dropped, and never written to a receipt
+  // (a receipt validator passes requireAcceptNamespaces, and there only "record" and "require" are valid).
+  if (attestation !== undefined) {
+    const inReceipt = options.requireAcceptNamespaces === true;
+    if (attestation !== 'record' && attestation !== 'require' && !(attestation === 'off' && !inReceipt))
+      throw new Error(
+        inReceipt
+          ? 'policy.attestation must be "record" or "require"'
+          : 'policy.attestation must be "off", "record" or "require"',
+      );
+    if (attestation === 'off') {
+      if (attestationRequirement !== undefined)
+        throw new Error('policy.attestationRequirement must not be given with attestation "off"');
+    } else {
+      const parsed = parseAttestationRequirement(attestationRequirement);
+      if (!parsed.ok) throw new Error(`policy.attestationRequirement: ${parsed.why}`);
+      policy.attestation = attestation;
+      policy.attestationRequirement = parsed.requirement;
+    }
+  } else if (attestationRequirement !== undefined) {
+    throw new Error('policy.attestationRequirement needs policy.attestation');
   }
   return policy;
 }

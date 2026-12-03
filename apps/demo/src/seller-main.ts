@@ -20,7 +20,13 @@ import {
   type ChainReader,
   type Recorder,
 } from '@allegedly-autonomous/core';
-import { AccountabilityGate, FilePinBook, FileReceiptStore, loadRecorder } from '@allegedly-autonomous/gate';
+import {
+  AccountabilityGate,
+  FileAttestationStore,
+  FilePinBook,
+  FileReceiptStore,
+  loadRecorder,
+} from '@allegedly-autonomous/gate';
 import { NETWORK, readSellerConfig } from './config.js';
 import { readTokenFile } from './key-file.js';
 import { jsonLogger, type Logger } from './log.js';
@@ -68,10 +74,22 @@ const recorder = await loadRecorder(process.env);
 const reader = readerFromEnv(process.env);
 const moduleConfig = await moduleSettings(process.env);
 const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
+// uploaded owner attestations, by hash; only a seller that asks for them keeps any
+const attestations =
+  config.attestation === 'off'
+    ? undefined
+    : await FileAttestationStore.open(join(config.dataDir, 'attestations'));
 const pins = config.tofu === 'off' ? undefined : await FilePinBook.open(join(config.dataDir, 'pins.json'));
 
 // One policy object, used by the gate and by the advertisement, so what the seller says is what the gate does
-const gatePolicy = { ...DEFAULT_POLICY, modules: moduleConfig.modules, mandate: config.mandate };
+const gatePolicy = {
+  ...DEFAULT_POLICY,
+  modules: moduleConfig.modules,
+  mandate: config.mandate,
+  ...(config.attestation !== 'off' && config.attestationRequirement
+    ? { attestation: config.attestation, attestationRequirement: config.attestationRequirement }
+    : {}),
+};
 const advertise = config.advertise
   ? buildAdvert({
       policy: gatePolicy,
@@ -86,6 +104,7 @@ const gate = new AccountabilityGate({
   recorder,
   store,
   policy: gatePolicy,
+  ...(attestations ? { attestations } : {}),
   ...(moduleConfig.trustedModules ? { trustedModules: moduleConfig.trustedModules } : {}),
   ...(pins
     ? {
@@ -100,6 +119,7 @@ const gate = new AccountabilityGate({
 
 const app = createSeller({
   ...(advertise ? { advertise } : {}),
+  ...(attestations ? { attestations } : {}),
   gate,
   store,
   payTo: config.payTo,
@@ -121,6 +141,8 @@ const app = createSeller({
 
 // A plain HTTP server, bound to the configured host (loopback by default). TLS, if any, belongs to a reverse proxy.
 const server = serve(
+  // Set explicitly, to the value Node uses by default. An owner attestation is NOT carried in a header: its 6.6 KB would
+  // make the PAYMENT-SIGNATURE header 12.9 KB (apps/demo/test/carriage.test.ts), so the agent uploads it and names it by hash.
   { fetch: app.fetch, port: config.port, hostname: config.host, serverOptions: { maxHeaderSize: 16_384 } },
   (info) => {
     log('info', 'listening', {
@@ -131,6 +153,7 @@ const server = serve(
       payTo: config.payTo,
       tofu: config.tofu,
       mandate: config.mandate,
+      attestation: config.attestation,
       advertise: advertise !== undefined,
       facilitator: config.facilitator,
       facilitatorUrl: config.facilitatorUrl,

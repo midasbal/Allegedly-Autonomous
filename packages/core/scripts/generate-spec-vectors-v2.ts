@@ -88,6 +88,8 @@ type Entry = {
   body: ReceiptBodyV2;
   /** The signature the gate's recorder made over the id, for a receipt that was signed when it was made. */
   recorderSignature?: string;
+  /** What sits beside the receipt and outside its id: the presentation an attestation was checked on. */
+  attachments?: unknown;
 };
 const entries: Entry[] = [
   {
@@ -156,7 +158,7 @@ if (existsSync(liveDir))
     const live = JSON.parse(readFileSync(resolve(liveDir, file), 'utf8')) as {
       name: string;
       note: string;
-      receipt: { body: ReceiptBodyV2; recorderSignature?: string };
+      receipt: { body: ReceiptBodyV2; recorderSignature?: string; attachments?: unknown };
     };
     entries.push({
       name: live.name,
@@ -166,10 +168,11 @@ if (existsSync(liveDir))
       ...(live.receipt.recorderSignature !== undefined
         ? { recorderSignature: live.receipt.recorderSignature }
         : {}),
+      ...(live.receipt.attachments !== undefined ? { attachments: live.receipt.attachments } : {}),
     });
   }
 
-const vectors = entries.map(({ name, fixture, note, body, recorderSignature }) => {
+const vectors = entries.map(({ name, fixture, note, body, recorderSignature, attachments }) => {
   const block = body.chain?.block;
   if (block === undefined) throw new Error(`${name} has no pinned block`);
   return {
@@ -181,6 +184,7 @@ const vectors = entries.map(({ name, fixture, note, body, recorderSignature }) =
     body,
     // the live receipts were signed by the gate's recorder when they were made: its signature over the id, which is public
     ...(recorderSignature !== undefined ? { recorderSignature } : {}),
+    ...(attachments !== undefined ? { attachments } : {}),
     canonicalJson: canonicalJson(body),
     canonicalUtf8Hex: bytesToHex(canonicalBytes(body)),
     id: canonicalHash(body),

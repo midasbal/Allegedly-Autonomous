@@ -129,6 +129,8 @@ export function isPublicAddress(address: string): boolean {
 
 export interface CardTransportRequest {
   url: URL;
+  /** Absent in every real fetch (port 443). A test that connects to a local listener names its port. */
+  port?: number;
   /** The address that was checked. The connection must go to it and to nothing else. */
   address: string;
   family: 4 | 6;
@@ -153,13 +155,14 @@ class Refused extends Error {
 }
 
 /** The default transport: node:https with the lookup pinned to the checked address, certificate checking on, no pooling. */
-const httpsTransport: CardTransport = (req) =>
+export const httpsTransport: CardTransport = (req) =>
   new Promise((resolve, reject) => {
     const host = req.url.hostname.replace(/^\[|\]$/g, '');
     const pending = httpsRequest(
       {
         host,
-        port: 443,
+        // the fetcher never sets `port`: every card URL is on 443. Only a test that talks to a local listener does.
+        port: req.port ?? 443,
         path: `${req.url.pathname}${req.url.search}`,
         method: 'GET',
         // the name is for the certificate and the SNI; the address is the one that was checked

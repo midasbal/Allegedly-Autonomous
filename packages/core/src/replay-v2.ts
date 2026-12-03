@@ -1,9 +1,18 @@
-import { canonicalJson } from './canonical-json.js';
+import { ATTESTATION_KEY, anchorText, applyAttestation } from './attestation.js';
+import { checkAttestation } from './attestation-sdk.js';
+import { badgeShort } from './token-address.js';
+import { canonicalHash, canonicalJson } from './canonical-json.js';
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
 import { MANDATE_KEY, applyMandate } from './mandate.js';
-import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
+import {
+  NETWORK_CONFIGS,
+  isTrustedModule,
+  networkByGenesis,
+  type RegistryRole,
+  type TrustedModules,
+} from './networks.js';
 import { evaluatePayment } from './payment.js';
 import { policyHash } from './policy.js';
 import { receiptId, recoverRecorderPublicKey, verifyRecorderSignature } from './receipt.js';
@@ -171,7 +180,14 @@ export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptio
         ? 'the receipt reads the registry contracts this verifier trusts'
         : 'the receipt reads registry contracts this verifier does not trust, so its verdict only holds for those contracts',
     );
-    await replayChainV2(body, evaluation.recovered?.publicKey, options.reader, add, options.trustedModules);
+    await replayChainV2(
+      body,
+      evaluation.recovered?.publicKey,
+      options.reader,
+      add,
+      options.trustedModules,
+      receipt.attachments,
+    );
   }
 
   // 4. the recorder
@@ -264,6 +280,7 @@ async function replayChainV2(
   reader: ChainReader,
   add: Add,
   trustedOverride?: TrustedModules,
+  attachments?: ReceiptV2['attachments'],
 ): Promise<void> {
   const chain = body.chain!;
   const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
@@ -413,8 +430,8 @@ async function replayChainV2(
         ...(publicKey !== undefined ? { publicKey } : {}),
         ...(token !== undefined ? { token } : {}),
         ...(read.namespace !== undefined ? { namespace: read.namespace } : {}),
-        // the mandate is always read under its one key
-        ...(readId === 'getMetadata' ? { key: MANDATE_KEY } : {}),
+        // a metadata read names its key; one that does not is the mandate's, as every read made before attestations was
+        ...(readId === 'getMetadata' ? { key: read.key ?? MANDATE_KEY } : {}),
       });
       const hex = await reader.encodeParameter({
         moduleRef: read.moduleRef,
@@ -446,6 +463,40 @@ async function replayChainV2(
             ? 'return bytes are identical'
             : 'return bytes differ from the receipt',
       };
+    });
+  }
+
+  // the node reads of an attestation check: each is made again at the block it names, and its response hash compared
+  for (const nodeRead of body.nodeReads ?? []) {
+    const name = `nodeRead.${nodeRead.id}`;
+    await attempt(name, async () => {
+      if (nodeRead.id !== 'blockInfo' && nodeRead.blockHash !== chain.block.hash)
+        return { ok: false, detail: 'the read is not at the pinned block' };
+      let response: unknown;
+      if (nodeRead.id === 'accountByCredId') {
+        if (reader.accountByCredId === undefined || nodeRead.credId === undefined)
+          return { ok: false, detail: 'this reader cannot read account credentials' };
+        response = await reader.accountByCredId(nodeRead.credId, nodeRead.blockHash);
+      } else if (nodeRead.id === 'cryptographicParameters') {
+        if (reader.cryptographicParameters === undefined)
+          return { ok: false, detail: 'this reader cannot read cryptographic parameters' };
+        response = await reader.cryptographicParameters(nodeRead.blockHash);
+      } else {
+        try {
+          const info = await reader.blockInfo(nodeRead.blockHash);
+          response = {
+            hash: info.hash,
+            height: info.height,
+            slotTime: info.slotTime,
+            finalized: info.finalized,
+          };
+        } catch (error) {
+          if (!(error instanceof ChainReadError) || error.kind !== 'block_unavailable') throw error;
+          response = null;
+        }
+      }
+      const ok = canonicalHash(response) === nodeRead.responseSha256;
+      return { ok, detail: ok ? 'the response hashes the same' : 'the response differs from the receipt' };
     });
   }
 
@@ -494,7 +545,9 @@ async function replayChainV2(
       mandatePolicy !== undefined &&
       mandatePolicy !== 'off'
     ) {
-      const metadataRead = replayable.find((r) => r.id === 'getMetadata');
+      const metadataRead = replayable.find(
+        (r) => r.id === 'getMetadata' && (r.key === undefined || r.key === MANDATE_KEY),
+      );
       if (metadataRead === undefined)
         return {
           ok: false,
@@ -521,13 +574,74 @@ async function replayChainV2(
       decoded = applied.decoded;
       mandateNote = `; the mandate is ${decoded.mandate?.status}`;
     }
+    // the owner attestation, re-evaluated by the same function the gate used, at the pinned block
+    let attestationNote = '';
+    const attestationMode = body.policy.attestation;
+    const attestationRequirement = body.policy.attestationRequirement;
+    if (
+      verdict.decision === 'accept' &&
+      decoded.selected !== null &&
+      attestationMode !== undefined &&
+      attestationRequirement !== undefined
+    ) {
+      const anchorRead = replayable.find((r) => r.id === 'getMetadata' && r.key === ATTESTATION_KEY);
+      if (anchorRead === undefined)
+        return {
+          ok: false,
+          detail: `policy.attestation is ${attestationMode} but the receipt has no read of ${ATTESTATION_KEY}`,
+        };
+      const recorded = body.decoded?.attestation;
+      if (recorded === undefined) return { ok: false, detail: 'the receipt records no attestation outcome' };
+      const anchor = anchorText(parseMetadataRecord(await decode(anchorRead)).valueHex);
+      const presentation = attachments?.attestationPresentation ?? null;
+      let attestation = recorded;
+      if (recorded.presentationSha256 !== null && presentation === null) {
+        // shared without its presentation: the outcome cannot be re-proved, but the verdict must still follow from it
+        attestationNote =
+          '; the presentation is not attached, so the attestation outcome is taken as recorded and its proof was not re-checked';
+      } else {
+        const registry: RegistryAddresses = {
+          keyRegistry: chain.keyRegistry,
+          agentRegistry: chain.agentRegistry,
+        };
+        const genesis = networkByGenesis(chain.genesisHash);
+        if (genesis === undefined) return { ok: false, detail: 'the network is not one this software knows' };
+        const again = await checkAttestation({
+          reader,
+          presentation,
+          anchor,
+          requirement: attestationRequirement,
+          tokenAddress: badgeShort(registry, decoded.selected.tokenId),
+          owner: decoded.selected.keyOwner,
+          block: {
+            hash: chain.block.hash,
+            height: chain.block.height,
+            slotTime: chain.block.slotTime,
+            finalized: true,
+          },
+          network: genesis === NETWORK_CONFIGS.mainnet ? 'Mainnet' : 'Testnet',
+        });
+        if (!same(again.decoded, recorded))
+          return {
+            ok: false,
+            detail: 'the attestation outcome does not reproduce from the presentation and the chain',
+          };
+        if (!same(again.nodeReads, body.nodeReads ?? []))
+          return { ok: false, detail: 'the attestation reads do not reproduce' };
+        attestation = again.decoded;
+        attestationNote = `; the attestation is ${attestation.status} and reproduces from the presentation and the chain`;
+      }
+      const applied = applyAttestation({ verdict, decoded, mode: attestationMode, attestation });
+      verdict = applied.verdict;
+      decoded = applied.decoded;
+    }
     const ok =
       same(verdict, body.verdict) &&
       same(decision.pin, body.pin) &&
       same(decoded, body.decoded) &&
       same(decoded.selected?.namespace ?? null, body.binding.matched);
     let detail = ok
-      ? `the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes${mandateNote}`
+      ? `the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes${mandateNote}${attestationNote}`
       : 'the recorded verdict does not follow from the recorded bytes';
     const prior = replayable.find((r) => r.id === 'agentOf');
     if (ok && prior !== undefined) {

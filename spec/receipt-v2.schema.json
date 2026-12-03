@@ -11,7 +11,13 @@
     "id": { "$ref": "#/$defs/hex64" },
     "body": { "$ref": "#/$defs/body" },
     "recorderSignature": { "$ref": "#/$defs/signature65" },
-    "settlement": { "$ref": "#/$defs/settlement" }
+    "settlement": { "$ref": "#/$defs/settlement" },
+    "attachments": {
+      "description": "Data a replay needs that is outside the signed body and the id. Today only the presentation an attestation check ran on. The body holds its SHA-256 (decoded.attestation.presentationSha256), so a replay refuses an attachment that does not hash to it, and a receipt shared without the attachment still verifies and replays everything but the attestation proof.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "attestationPresentation": { "type": "object" } }
+    }
   },
   "if": { "properties": { "recorderSignature": true }, "required": ["recorderSignature"] },
   "then": {
@@ -75,6 +81,58 @@
           "description": "The owner mandate: off reads nothing; enforce reads the aa/mandate entry of the selected agent and refuses a payment that breaks it, or an entry that is malformed or expired; require also refuses an agent with no mandate or one that names another owner. Written by every receipt made since the mandate; absent only in an earlier v2 draft receipt.",
           "enum": ["off", "enforce", "require"]
         },
+        "attestation": {
+          "description": "The owner attestation policy. Written only when it is not off, and always with attestationRequirement. record checks the presentation a payment names and writes the outcome in the receipt, and accepts the payment whatever the outcome; require refuses a payment with no attestation (attestation_required) and one whose attestation fails any check (attestation_invalid).",
+          "enum": ["record", "require"]
+        },
+        "attestationRequirement": {
+          "description": "What an attestation must show: the most seconds between the context block's slot time and the pinned block's, and one to three statements, each of a different type.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxAgeSeconds", "statements"],
+          "properties": {
+            "maxAgeSeconds": { "type": "integer", "minimum": 1, "maximum": 2592000 },
+            "statements": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "years"],
+                    "properties": {
+                      "type": { "const": "minAge" },
+                      "years": { "type": "integer", "minimum": 1, "maximum": 150 }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type"],
+                    "properties": { "type": { "const": "idNotExpired" } }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["type", "countries"],
+                    "properties": {
+                      "type": { "const": "countryIn" },
+                      "countries": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "uniqueItems": true,
+                        "items": { "type": "string", "pattern": "^[A-Z]{2}$" }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
         "pin": {
           "type": "object",
           "additionalProperties": false,
@@ -90,7 +148,62 @@
           },
           "dependentRequired": { "continuedFrom": ["expectedOwner"] }
         }
+      },
+      "dependentRequired": {
+        "attestation": ["attestationRequirement"],
+        "attestationRequirement": ["attestation"]
       }
+    },
+    "nodeRead": {
+      "description": "One read of the node that is not a contract call, made for an attestation: the credential the presentation names (accountByCredId) and the global context its proof is verified against (cryptographicParameters), both at the pinned block, and the context block it names (blockInfo, at that block). The response is not in the receipt, its hash is: a replay makes the same read and compares. A read that found nothing records the hash of null.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "blockHash", "responseSha256"],
+      "properties": {
+        "id": { "enum": ["accountByCredId", "cryptographicParameters", "blockInfo"] },
+        "blockHash": { "$ref": "#/$defs/hex64" },
+        "credId": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
+        "responseSha256": { "$ref": "#/$defs/hex64" }
+      },
+      "if": { "properties": { "id": { "const": "accountByCredId" } }, "required": ["id"] },
+      "then": { "required": ["credId"], "properties": { "credId": true } },
+      "else": { "not": { "type": "object", "properties": { "credId": true }, "required": ["credId"] } }
+    },
+    "attestationCheck": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "result"],
+      "properties": {
+        "name": {
+          "enum": [
+            "hash",
+            "proof",
+            "status",
+            "owner",
+            "nonce",
+            "context",
+            "freshness",
+            "statement:minAge",
+            "statement:idNotExpired",
+            "statement:countryIn"
+          ]
+        },
+        "result": { "enum": ["pass", "fail", "skip"] },
+        "detail": { "type": "string", "pattern": "^[a-z_]{1,40}$" }
+      }
+    },
+    "attestationStatement": {
+      "description": "A statement the verified proof covers, as the proof reports it. Range bounds: lower inclusive, upper exclusive, as YYYYMMDD for dates.",
+      "type": "object",
+      "required": ["type", "attributeTag"],
+      "properties": {
+        "type": { "type": "string", "pattern": "^[A-Za-z]{1,40}$" },
+        "attributeTag": { "type": "string", "pattern": "^[A-Za-z]{1,40}$" },
+        "lower": { "type": "string", "maxLength": 64 },
+        "upper": { "type": "string", "maxLength": 64 },
+        "set": { "type": "array", "maxItems": 300, "items": { "type": "string", "maxLength": 64 } }
+      },
+      "additionalProperties": false
     },
     "read": {
       "description": "One chain read, a union on kind. Only contract exists. A replay reports an id it does not know, or one that is reserved, as skipped, not failed. Reads of ownerOfKey and agentByExternalReference say which namespace they asked about.",
@@ -119,7 +232,12 @@
         "moduleRef": { "$ref": "#/$defs/hex64" },
         "parameterHex": { "$ref": "#/$defs/hex" },
         "returnHex": { "$ref": "#/$defs/hex" },
-        "namespace": { "$ref": "#/$defs/namespace" }
+        "namespace": { "$ref": "#/$defs/namespace" },
+        "key": {
+          "description": "For a getMetadata read: the metadata key that was read. Absent means the owner mandate's key, aa/mandate, as every getMetadata read made before attestations. The attestation anchor's read names aa/attestation.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9/_.-]{0,63}$"
+        }
       }
     },
     "match": {
@@ -354,7 +472,14 @@
             }
           }
         },
-        "reads": { "type": "array", "items": { "$ref": "#/$defs/read" }, "maxItems": 24 },
+        "reads": { "type": "array", "items": { "$ref": "#/$defs/read" }, "maxItems": 32 },
+        "nodeReads": {
+          "description": "The node reads of an attestation check, in the order they were made. Absent unless one was made.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/nodeRead" },
+          "minItems": 1,
+          "maxItems": 3
+        },
         "decoded": {
           "oneOf": [
             { "type": "null" },
@@ -397,6 +522,104 @@
                 "metadataHash": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex64" }] },
                 "agentWallet": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
                 "agentWalletIsOwner": { "oneOf": [{ "type": "null" }, { "type": "boolean" }] },
+                "attestation": {
+                  "description": "The owner attestation at the pinned block. Present only when policy.attestation is set. status: absent (the payment named no presentation, or none was stored under that name; checks is empty), invalid (a check failed) or valid (every check passed). Every date in a check is the pinned block's, never the local clock's. statements and credential are what the verified proof covers; they are empty and null unless the proof verified.",
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "presentationSha256",
+                    "statements",
+                    "credential",
+                    "contextBlock",
+                    "checks"
+                  ],
+                  "properties": {
+                    "status": { "enum": ["absent", "valid", "invalid"] },
+                    "presentationSha256": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/hex64" }] },
+                    "statements": {
+                      "type": "array",
+                      "maxItems": 8,
+                      "items": { "$ref": "#/$defs/attestationStatement" }
+                    },
+                    "credential": {
+                      "oneOf": [
+                        { "type": "null" },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["credId", "account", "status"],
+                          "properties": {
+                            "credId": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
+                            "account": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
+                            "status": {
+                              "oneOf": [{ "type": "null" }, { "enum": ["Active", "NotActivated", "Expired"] }]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "contextBlock": {
+                      "oneOf": [
+                        { "type": "null" },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["hash", "slotTime", "ageSeconds"],
+                          "properties": {
+                            "hash": { "$ref": "#/$defs/hex64" },
+                            "slotTime": {
+                              "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 40 }]
+                            },
+                            "ageSeconds": {
+                              "oneOf": [
+                                { "type": "null" },
+                                { "type": "integer", "minimum": 0, "maximum": 4000000000 }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "checks": {
+                      "type": "array",
+                      "maxItems": 16,
+                      "items": { "$ref": "#/$defs/attestationCheck" }
+                    }
+                  },
+                  "allOf": [
+                    {
+                      "if": { "properties": { "status": { "const": "absent" } }, "required": ["status"] },
+                      "then": { "properties": { "checks": { "type": "array", "maxItems": 0 } } }
+                    },
+                    {
+                      "if": { "properties": { "status": { "const": "valid" } }, "required": ["status"] },
+                      "then": {
+                        "properties": {
+                          "checks": {
+                            "type": "array",
+                            "items": { "type": "object", "properties": { "result": { "const": "pass" } } }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": { "properties": { "status": { "const": "invalid" } }, "required": ["status"] },
+                      "then": {
+                        "properties": {
+                          "checks": {
+                            "type": "array",
+                            "contains": {
+                              "type": "object",
+                              "properties": { "result": { "const": "fail" } },
+                              "required": ["result"]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                },
                 "mandate": {
                   "description": "The owner mandate of the selected agent at the pinned block. Present only when policy.mandate is not off. status: absent (no entry, or an empty one), malformed, stale (it names another owner than the agent's current owner, so it is never enforced), expired (exp is at or before the slot time of the pinned block, never the local clock) or valid. parsed is present exactly when the status is valid.",
                   "type": "object",
@@ -496,7 +719,9 @@
                 "binding_conflict",
                 "module_untrusted",
                 "mandate_violation",
-                "mandate_required"
+                "mandate_required",
+                "attestation_required",
+                "attestation_invalid"
               ]
             },
             "detail": {
@@ -656,6 +881,40 @@
               "if": { "properties": { "reason": { "const": "mandate_required" } }, "required": ["reason"] },
               "then": {
                 "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
+              }
+            },
+            {
+              "if": {
+                "properties": { "reason": { "const": "attestation_required" } },
+                "required": ["reason"]
+              },
+              "then": {
+                "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
+              }
+            },
+            {
+              "if": {
+                "properties": { "reason": { "const": "attestation_invalid" } },
+                "required": ["reason"]
+              },
+              "then": {
+                "required": ["detail"],
+                "properties": {
+                  "detail": {
+                    "enum": [
+                      "hash",
+                      "proof",
+                      "status",
+                      "owner",
+                      "nonce",
+                      "context",
+                      "freshness",
+                      "statement:minAge",
+                      "statement:idNotExpired",
+                      "statement:countryIn"
+                    ]
+                  }
+                }
               }
             },
             {

@@ -1,7 +1,8 @@
-import { ContractAddress, tokenAddressFromBase58, tokenAddressToBase58 } from '@concordium/web-sdk';
+import { tokenAddressFromBase58 } from '@concordium/web-sdk';
 import { sha256Hex } from './canonical-json.js';
 import type { ChainReader } from './chain/reader.js';
 import { readAgentOfExt, type AgentRecordExt } from './registry.js';
+import { badgeShort } from './token-address.js';
 import type { RegistryAddresses } from './types.js';
 
 // An agent card is a JSON document that a registered agent publishes at its on-chain `agent_uri`, and whose SHA-256 the
@@ -29,16 +30,7 @@ export const CARD_NOTICE =
 // The badge string
 
 /** The short badge: the Base58Check CIS-2 token address of the agent's CIS-8004 NFT, from the registry and the token id. */
-export function badgeShort(registry: RegistryAddresses, tokenId: string): string {
-  if (!/^[0-9a-f]{16}$/.test(tokenId)) throw new Error('a token id is 16 lowercase hex characters');
-  return tokenAddressToBase58({
-    contract: ContractAddress.create(
-      BigInt(registry.agentRegistry.index),
-      BigInt(registry.agentRegistry.subindex),
-    ),
-    id: tokenId,
-  });
-}
+export { badgeShort };
 
 /** The CAIP-2 chain id of a Concordium network: `ccd:` and the first 32 hex characters of its genesis hash. */
 export const ccdChainId = (genesisHash: string): string => `ccd:${genesisHash.slice(0, 32)}`;

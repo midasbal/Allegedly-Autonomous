@@ -9,8 +9,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import {
+  ACCOUNTABILITY_EXTENSION_KEY,
   DEFAULT_POLICY,
   GrpcWebChainReader,
+  type AttestationRequirement,
   recorderFromAccount,
   type ChainReader,
   type Hex,
@@ -23,6 +25,7 @@ import {
   AccountabilityGate,
   FilePinBook,
   FileReceiptStore,
+  MemoryAttestationStore,
   runInScope,
   type RequestScope,
 } from '@allegedly-autonomous/gate';
@@ -42,6 +45,13 @@ export interface GateVerdictInput {
   receiptOut?: string;
   /** Unix seconds. Default: now. */
   nowUnix?: number;
+  /** The attestation policy the gate runs with. Default: off. */
+  attestation?: { mode: 'record' | 'require'; requirement: AttestationRequirement };
+  /**
+   * A presentation the agent "uploaded": it is kept in a throwaway store under its hash, and the payment names it by that hash,
+   * as the real agent's payment does. Without it, the payment names none.
+   */
+  presentation?: unknown;
 }
 
 export interface GateVerdict {
@@ -53,7 +63,11 @@ export interface GateVerdict {
   receiptId: string | null;
   pin: PinResultV2 | null;
   matched: string | null;
+  /** The owner and agent token the gate selected, when it accepted. */
+  selected: { namespace: string; keyOwner: string; tokenId: string } | null;
   mandate: string | null;
+  /** What the receipt recorded about the owner attestation, when the policy asked for one. */
+  attestation: NonNullable<ReceiptV2['body']['decoded']>['attestation'] | null;
   verdict: ReceiptV2['body']['verdict'] | null;
 }
 
@@ -62,6 +76,7 @@ export async function signedPayment(
   keyFile: string,
   requirements: X402Requirements,
   nowUnix: number,
+  extensions?: Record<string, unknown>,
 ): Promise<{ payload: unknown; signer: string }> {
   const account = privateKeyToAccount(await readKeyFile(keyFile, 'payer'));
   const authorization = {
@@ -100,14 +115,27 @@ export async function signedPayment(
     },
   });
   return {
-    payload: { x402Version: 2, accepted: requirements, payload: { authorization, signature } },
+    payload: {
+      x402Version: 2,
+      accepted: requirements,
+      payload: { authorization, signature },
+      ...(extensions ? { extensions } : {}),
+    },
     signer: account.address,
   };
 }
 
 export async function gateVerdict(input: GateVerdictInput): Promise<GateVerdict> {
   const nowUnix = input.nowUnix ?? Math.floor(Date.now() / 1000);
-  const { payload, signer } = await signedPayment(input.keyFile, input.requirements, nowUnix);
+  const attestations = new MemoryAttestationStore();
+  const reference =
+    input.presentation === undefined ? undefined : { sha256: await attestations.put(input.presentation) };
+  const { payload, signer } = await signedPayment(
+    input.keyFile,
+    input.requirements,
+    nowUnix,
+    reference ? { [ACCOUNTABILITY_EXTENSION_KEY]: { attestation: reference } } : undefined,
+  );
   const dir = mkdtempSync(join(tmpdir(), 'aa-gate-verdict-'));
   let store: FileReceiptStore | undefined;
   try {
@@ -126,7 +154,11 @@ export async function gateVerdict(input: GateVerdictInput): Promise<GateVerdict>
         ...DEFAULT_POLICY,
         mandate: input.mandate ?? 'enforce',
         ...(input.acceptNamespaces ? { acceptNamespaces: input.acceptNamespaces } : {}),
+        ...(input.attestation
+          ? { attestation: input.attestation.mode, attestationRequirement: input.attestation.requirement }
+          : {}),
       },
+      attestations,
       tofu: { book, pin: 'owner' },
       now: () => nowUnix * 1000,
     });
@@ -146,7 +178,9 @@ export async function gateVerdict(input: GateVerdictInput): Promise<GateVerdict>
       receiptId: scope.receiptId ?? null,
       pin: receipt?.body.pin ?? null,
       matched: receipt?.body.binding.matched ?? null,
+      selected: receipt?.body.decoded?.selected ?? null,
       mandate: receipt?.body.decoded?.mandate?.status ?? null,
+      attestation: receipt?.body.decoded?.attestation ?? null,
       verdict: receipt?.body.verdict ?? null,
     };
   } finally {

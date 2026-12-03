@@ -13,6 +13,32 @@ export interface BlockInfo {
   finalized: boolean;
 }
 
+/**
+ * What the node holds about one account credential at one block, reduced to the fields a presentation check uses. The values
+ * are plain strings and numbers so that a record has one canonical form and a receipt can hold its hash.
+ */
+export interface CredentialAccountRecord {
+  /** The Base58 address of the account the credential belongs to. */
+  accountAddress: string;
+  /** The credential registration id, 96 lowercase hex characters. */
+  credId: string;
+  /** The identity provider that issued it. */
+  ipIdentity: number;
+  /** The first month the credential is valid, as YYYYMM. */
+  createdAt: string;
+  /** The last month it is valid, as YYYYMM. */
+  validTo: string;
+  /** The commitments to the attributes, tag to hex. */
+  commitments: Record<string, string>;
+}
+
+/** The global context a presentation is proved and verified against, as the node reports it at a block. */
+export interface CryptographicParametersRecord {
+  onChainCommitmentKey: string;
+  bulletproofGenerators: string;
+  genesisString: string;
+}
+
 export interface EncodeArgs {
   moduleRef: string;
   contractName: string;
@@ -59,6 +85,13 @@ export interface ChainReader {
   /** Invokes a contract entrypoint at the given block and returns the raw return value as lowercase hex. */
   invoke(args: InvokeArgs): Promise<string>;
   decodeReturn(args: DecodeArgs): Promise<unknown>;
+  /**
+   * Optional, needed only for owner attestations. The account credential with this registration id, as the node holds it at
+   * the given block, or null when the node knows no such normal credential at that block.
+   */
+  accountByCredId?(credId: string, blockHash: string): Promise<CredentialAccountRecord | null>;
+  /** Optional, needed only for owner attestations. The cryptographic parameters at the given block. */
+  cryptographicParameters?(blockHash: string): Promise<CryptographicParametersRecord>;
 }
 
 /** One resolution's view of a multi-node reader. Not shared between resolutions. */

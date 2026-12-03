@@ -1,4 +1,6 @@
+import { parseAttestationRequirement, type AttestationRequirement } from './attestation.js';
 import { ChainReadError } from './chain/pacer.js';
+import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
 import { decideV2, type NamespaceView } from './decide-v2.js';
 import { MANDATE_KEY, applyMandate, type MandatePayment } from './mandate.js';
@@ -22,7 +24,7 @@ import type { DecodedV2, VerdictV2 } from './types-v2.js';
 // The extension informs and never changes a payment: it carries no payTo, no amount, no scheme and no network of the payment.
 
 /** The key under which the seller declares the extension, in PaymentRequired.extensions. */
-export const ACCOUNTABILITY_EXTENSION_KEY = 'allegedly-autonomous';
+export { ACCOUNTABILITY_EXTENSION_KEY };
 export const ACCOUNTABILITY_SPEC_VERSION = '1';
 
 /** What a seller advertises. Every field is STATIC: it is the seller's configuration, the same on every response. */
@@ -41,6 +43,12 @@ export interface AccountabilityAdvert {
   modules: 'refuse' | 'record';
   /** Reserved for a later stage: the seller's own accountability, so a payer can check who it pays. Null now. */
   payee: null;
+  /**
+   * What the seller asks of the agent's owner, when it checks attestations: whether a missing or failed attestation refuses
+   * ("require") or is only recorded ("record"), which statements it must show, and how old its context block may be. Absent
+   * when the policy is "off", so an advertisement for a seller that does not ask is exactly what it was before attestations.
+   */
+  attestation?: { policy: 'record' | 'require' } & AttestationRequirement;
 }
 
 /** The advertisement a seller with this gate policy makes, for a payment on `paymentNetwork` (an eip155 chain id). */
@@ -66,6 +74,15 @@ export function buildAdvert(input: {
     mandate: effective.mandate ?? 'off',
     modules: effective.modules ?? 'refuse',
     payee: null,
+    ...(effective.attestation !== undefined && effective.attestationRequirement !== undefined
+      ? {
+          attestation: {
+            policy: effective.attestation,
+            maxAgeSeconds: effective.attestationRequirement.maxAgeSeconds,
+            statements: effective.attestationRequirement.statements,
+          },
+        }
+      : {}),
   };
 }
 
@@ -92,6 +109,54 @@ export const ADVERT_SCHEMA = {
     mandate: { enum: ['off', 'enforce', 'require'] },
     modules: { enum: ['refuse', 'record'] },
     payee: { type: 'null' },
+    attestation: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['policy', 'maxAgeSeconds', 'statements'],
+      properties: {
+        policy: { enum: ['record', 'require'] },
+        maxAgeSeconds: { type: 'integer', minimum: 1, maximum: 2592000 },
+        statements: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 3,
+          items: {
+            oneOf: [
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['type', 'years'],
+                properties: {
+                  type: { const: 'minAge' },
+                  years: { type: 'integer', minimum: 1, maximum: 150 },
+                },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['type'],
+                properties: { type: { const: 'idNotExpired' } },
+              },
+              {
+                type: 'object',
+                additionalProperties: false,
+                required: ['type', 'countries'],
+                properties: {
+                  type: { const: 'countryIn' },
+                  countries: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 32,
+                    uniqueItems: true,
+                    items: { type: 'string', pattern: '^[A-Z]{2}$' },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
   },
   $defs: {
     contract: {
@@ -135,7 +200,15 @@ export type AdvertParse = { ok: true; advert: AccountabilityAdvert } | { ok: fal
 export function parseAdvert(value: unknown): AdvertParse {
   const info = isObject(value) && Object.prototype.hasOwnProperty.call(value, 'info') ? value['info'] : value;
   if (!isObject(info)) return { ok: false, why: 'the advertisement is not an object' };
-  const allowed = ['specVersion', 'concordium', 'acceptNamespaces', 'mandate', 'modules', 'payee'];
+  const allowed = [
+    'specVersion',
+    'concordium',
+    'acceptNamespaces',
+    'mandate',
+    'modules',
+    'payee',
+    'attestation',
+  ];
   const unknown = Object.keys(info).find((k) => !allowed.includes(k));
   if (unknown !== undefined)
     return { ok: false, why: `the advertisement has an unknown field ${unknown.slice(0, 40)}` };
@@ -169,6 +242,17 @@ export function parseAdvert(value: unknown): AdvertParse {
   if (modules !== 'refuse' && modules !== 'record')
     return { ok: false, why: 'modules is not refuse or record' };
   if (info['payee'] !== null) return { ok: false, why: 'payee is reserved and must be null in this version' };
+  let attestation: AccountabilityAdvert['attestation'];
+  if ('attestation' in info) {
+    const a = info['attestation'];
+    if (!isObject(a)) return { ok: false, why: 'attestation is not an object' };
+    const { policy: mode, ...requirement } = a;
+    if (mode !== 'record' && mode !== 'require')
+      return { ok: false, why: 'attestation.policy is not record or require' };
+    const parsed = parseAttestationRequirement(requirement);
+    if (!parsed.ok) return { ok: false, why: `attestation: ${parsed.why}` };
+    attestation = { policy: mode, ...parsed.requirement };
+  }
   return {
     ok: true,
     advert: {
@@ -178,6 +262,7 @@ export function parseAdvert(value: unknown): AdvertParse {
       mandate,
       modules,
       payee: null,
+      ...(attestation !== undefined ? { attestation } : {}),
     },
   };
 }
