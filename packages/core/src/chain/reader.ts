@@ -32,6 +32,43 @@ export interface CredentialAccountRecord {
   commitments: Record<string, string>;
 }
 
+/**
+ * What the node holds about an account's keys at a block: the threshold of credentials and, for each credential, its own
+ * threshold and public keys. It is what a transaction's sender signature is checked against. Numbers stay numbers here
+ * because the record is read and hashed, never written into a receipt.
+ */
+export interface AccountKeysRecord {
+  accountAddress: string;
+  threshold: number;
+  credentials: Record<
+    string,
+    { threshold: number; keys: Record<string, { schemeId: string; verifyKey: string }> }
+  >;
+}
+
+/** A transaction of an account as the node reports it once it is in a block: what a settlement check compares with. */
+export interface TransactionRecord {
+  hash: string;
+  /** The hash of the block the transaction is in. */
+  blockHash: string;
+  finalized: boolean;
+  /** Whether it was executed successfully (not rejected). */
+  success: boolean;
+  /** The sender account. */
+  sender: string;
+  /** The sponsor account of a sponsored transaction, or null when it was not sponsored. */
+  sponsor: string | null;
+  /** `transfer` for a CCD transfer, `tokenUpdate` for a protocol-level token transfer, or the node's own name. */
+  type: string;
+  recipient: string | null;
+  /** The amount in atomic units, as a decimal string. */
+  amount: string | null;
+  /** `CCD`, or the protocol-level token's id. */
+  asset: string | null;
+  /** The cost of the transaction in microCCD, as a decimal string. */
+  cost: string | null;
+}
+
 /** The global context a presentation is proved and verified against, as the node reports it at a block. */
 export interface CryptographicParametersRecord {
   onChainCommitmentKey: string;
@@ -92,6 +129,13 @@ export interface ChainReader {
   accountByCredId?(credId: string, blockHash: string): Promise<CredentialAccountRecord | null>;
   /** Optional, needed only for owner attestations. The cryptographic parameters at the given block. */
   cryptographicParameters?(blockHash: string): Promise<CryptographicParametersRecord>;
+  /** Optional, needed only for the native Concordium rail. The keys of an account at the given block, or null if there is none. */
+  accountKeys?(address: string, blockHash: string): Promise<AccountKeysRecord | null>;
+  /**
+   * Optional, needed only to check a native settlement. The transaction with this hash, once the node has it in a block, or
+   * null when the node does not know it. It does not depend on a pinned block: a settlement happens after the pin.
+   */
+  transactionByHash?(hash: string): Promise<TransactionRecord | null>;
 }
 
 /** One resolution's view of a multi-node reader. Not shared between resolutions. */

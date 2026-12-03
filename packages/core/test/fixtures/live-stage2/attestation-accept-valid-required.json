@@ -1,10 +1,10 @@
 {
   "recorded": "RECORDED from the live Concordium testnet and Base Sepolia run of Stage 2 pass 1. Do not edit by hand.",
   "name": "attestation-accept-valid-required",
-  "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D (token 9806..., an identity with attributes) uploaded its owner's presentation, the payment named it by hash, every check passed, and the payment settled on Base Sepolia (settle phase receipt).",
+  "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D (token 9806..., an identity with attributes) uploaded its owner's presentation, the payment named it by hash, every check passed, and the payment settled on Base Sepolia (settle phase receipt). Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
   "receipt": {
     "v": "2",
-    "id": "8eed010ba860172fa7a7dcd761c5e2ecf447249b58120ccbb6ec040c45fe5557",
+    "id": "7b56e9ebc789ea1934828022002c28a23aa4018c928023d9dd43e96e6cce43f4",
     "body": {
       "type": "allegedly-autonomous/receipt",
       "kind": "resolution",
@@ -252,7 +252,7 @@
           "contextBlock": {
             "hash": "2e165c56d5d1d7988cea045cd2f0ecd40ef443e318799fa3560da8ba715ddac2",
             "slotTime": "2026-12-03T07:07:14.605Z",
-            "ageSeconds": 244
+            "ageSeconds": "244"
           },
           "checks": [
             {
@@ -316,11 +316,11 @@
         ],
         "attestation": "require",
         "attestationRequirement": {
-          "maxAgeSeconds": 3600,
+          "maxAgeSeconds": "3600",
           "statements": [
             {
               "type": "minAge",
-              "years": 18
+              "years": "18"
             },
             {
               "type": "idNotExpired"
@@ -336,7 +336,7 @@
           ]
         }
       },
-      "policyHash": "74cf8e5b360e888e3cf7daf711ac9ce348f7319cf6a01d600a2f78b6ec54a7c2",
+      "policyHash": "0995c5d04fdcc82161f822ac78f69f4d3bf03bdc86b2ec397a3dbfe5e0f3dfaf",
       "pin": {
         "result": "pass"
       },
@@ -346,13 +346,9 @@
       },
       "settle": {
         "mode": "reread",
-        "verifyReceiptId": "7e94a1123d04b53eab7fff4fe0dd520e4068ef2428fe517fca639c74a9cd9b1e"
-      },
-      "recorder": {
-        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
+        "verifyReceiptId": "636c6bc255b9adbb0b4d981a2401da068b0546c45f489858329678ad7d40cd28"
       }
     },
-    "recorderSignature": "0xa5e203125280757698324b63e63fd6830d2506f276398154d56b671677a2dc6e3adb4b0af970c07b3b731a020f575f2fd94b4ee2d06ea9f8d4da4112b5a053c51c",
     "attachments": {
       "attestationPresentation": {
         "type": [
@@ -1901,5 +1897,6 @@
         "result": "skip"
       }
     ]
-  }
+  },
+  "migrated": true
 }

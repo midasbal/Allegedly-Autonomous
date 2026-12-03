@@ -27,7 +27,9 @@ export {
 export type {
   BlockInfo,
   ChainReader,
+  AccountKeysRecord,
   CredentialAccountRecord,
+  TransactionRecord,
   CryptographicParametersRecord,
   DecodeArgs,
   EncodeArgs,
@@ -81,11 +83,14 @@ export {
   readAgentByExternalReferenceExt,
   readAgentOfExt,
   readAgentOf,
+  readAgentWallet,
+  parseAgentWallet,
   readOwnerOfKey,
   unwrapOption,
   warmRegistryReads,
   type AgentRecord,
   type AgentRecordExt,
+  type AgentWalletRecord,
   type KeyRecord,
   type NetworkName,
   type ReadResult,
@@ -145,6 +150,8 @@ export {
   evaluateAttestation,
   firstFailure,
   formatAnchor,
+  fromWireRequirement,
+  toWireRequirement,
   latestBirthForAge,
   normalizeStatement,
   parseAnchor,
@@ -169,8 +176,14 @@ export {
   type PresentationLookup,
   type RequirementParse,
   type StatementRequirement,
+  type WireAttestationRequirement,
+  type WireStatementRequirement,
 } from './attestation.js';
-export { checkAttestationForToken, type TokenAttestationCheck } from './attestation-check.js';
+export {
+  checkAttestationForToken,
+  readAttestationAnchor,
+  type TokenAttestationCheck,
+} from './attestation-check.js';
 export {
   buildPresentation,
   checkAttestation,
@@ -250,11 +263,33 @@ export {
   buildAdvert,
   parseAdvert,
   preflight,
+  preflightNative,
   type AccountabilityAdvert,
   type AdvertParse,
+  type AdvertRail,
+  type AdvertRailKind,
   type PreflightInput,
+  type PreflightNativeInput,
   type PreflightResult,
 } from './accountability.js';
+
+export {
+  CCD_ACCOUNT_NAMESPACE,
+  CCD_PAYLOAD_KIND,
+  MAX_CCD_EXPIRY_SECONDS,
+  ccdMandateTerms,
+  ccdPaymentVerdict,
+  ccdSignableJson,
+  evaluateCcdPayment,
+  isCcdRequirements,
+  parseSignedTransaction,
+  tokenClaimOf,
+  verifyCcdSenderSignature,
+  type CcdEvaluation,
+  type CcdSignature,
+  type CcdTransactionRecord,
+  type ReceiptCcdPaymentV2,
+} from './native-ccd.js';
 
 export type * from './types.js';
 export type * from './types-v2.js';

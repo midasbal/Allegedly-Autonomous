@@ -2,7 +2,9 @@ import {
   ATTESTATION_KEY,
   anchorText,
   applyAttestation,
+  fromWireRequirement,
   presentationRefOf,
+  toWireRequirement,
   presentationSha256,
   type PresentationLookup,
 } from './attestation.js';
@@ -22,6 +24,15 @@ import {
   type RegistryRole,
   type TrustedModules,
 } from './networks.js';
+import { canonicalHash } from './canonical-json.js';
+import { CCD_ACCOUNT_NAMESPACE } from './namespaces.js';
+import {
+  ccdMandateTerms,
+  ccdPaymentVerdict,
+  evaluateCcdPayment,
+  isCcdRequirements,
+  verifyCcdSenderSignature,
+} from './native-ccd.js';
 import { evaluatePayment } from './payment.js';
 import { DEFAULT_POLICY, policyHash } from './policy.js';
 import {
@@ -29,6 +40,8 @@ import {
   TESTNET_REGISTRY,
   readAgentByExternalReferenceExt,
   readAgentOf,
+  readAgentOfExt,
+  readAgentWallet,
   readMetadata,
   readOwnerOfKey,
 } from './registry.js';
@@ -102,8 +115,10 @@ export interface ResolutionV2 {
 
 /** The policy as the receipt records it: the same policy with the accepted namespaces made explicit. */
 export function effectivePolicy(policy: Policy, paymentNetwork: string): PolicyV2 {
-  const acceptNamespaces =
-    policy.acceptNamespaces === undefined
+  // a native payment binds no key: whatever EVM namespaces the policy accepts, its one "namespace" is the account itself
+  const acceptNamespaces = paymentNetwork.startsWith('ccd:')
+    ? [CCD_ACCOUNT_NAMESPACE]
+    : policy.acceptNamespaces === undefined
       ? defaultAcceptNamespaces(paymentNetwork)
       : parseAcceptNamespaces(policy.acceptNamespaces);
   // "off" is written as nothing, so a receipt (and its policy hash) is the same as one made before attestations existed
@@ -116,7 +131,7 @@ export function effectivePolicy(policy: Policy, paymentNetwork: string): PolicyV
     modules: policy.modules ?? 'refuse',
     mandate: policy.mandate ?? 'off',
     ...(attestation !== undefined && attestationRequirement !== undefined
-      ? { attestation, attestationRequirement }
+      ? { attestation, attestationRequirement: toWireRequirement(attestationRequirement) }
       : {}),
   };
 }
@@ -152,12 +167,18 @@ function withModuleMemo(inner: ChainReader): ChainReader {
     ...(inner.cryptographicParameters !== undefined
       ? { cryptographicParameters: (blockHash: string) => inner.cryptographicParameters!(blockHash) }
       : {}),
+    ...(inner.accountKeys !== undefined
+      ? { accountKeys: (address: string, blockHash: string) => inner.accountKeys!(address, blockHash) }
+      : {}),
+    ...(inner.transactionByHash !== undefined
+      ? { transactionByHash: (hash: string) => inner.transactionByHash!(hash) }
+      : {}),
   };
 }
 
 const ROLES: RegistryRole[] = ['keyRegistry', 'agentRegistry'];
 
-const toReadV2 = (read: ReceiptRead, namespace?: string): ReceiptReadV2 => ({
+const toReadV2 = (read: Omit<ReceiptRead, 'id'> & { id: string }, namespace?: string): ReceiptReadV2 => ({
   kind: 'contract',
   ...read,
   ...(namespace !== undefined ? { namespace } : {}),
@@ -178,10 +199,31 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
   const registry = input.registry ?? TESTNET_REGISTRY;
   const nowUnix = input.nowUnix ?? Math.floor(Date.now() / 1000);
 
-  const evaluation = await evaluatePayment(input.paymentPayload, input.requirements, {
-    policy: basePolicy,
-    nowUnix,
-  });
+  // Two rails. A payment on a ccd: network is a native Concordium sponsored transaction; anything else is an EVM payment.
+  const nativeEvaluation = isCcdRequirements(input.requirements)
+    ? evaluateCcdPayment(input.paymentPayload, input.requirements, {
+        allowedNetworks: basePolicy.allowedNetworks,
+        nowUnix,
+      })
+    : null;
+  const evaluation =
+    nativeEvaluation !== null
+      ? null
+      : await evaluatePayment(input.paymentPayload, input.requirements, { policy: basePolicy, nowUnix });
+  // set once the sender's signature has verified against the account's keys at the pinned block: only then is there a payer
+  let nativeSigned = false;
+  // what the payment moves, as the owner mandate reads it
+  const mandateTerms =
+    nativeEvaluation !== null
+      ? ccdMandateTerms(nativeEvaluation.payment)
+      : evaluation?.payment.authorization != null
+        ? {
+            network: evaluation.payment.requirements.network,
+            asset: evaluation.payment.requirements.asset,
+            payTo: evaluation.payment.authorization.to,
+            value: evaluation.payment.authorization.value,
+          }
+        : null;
 
   const assemble = (parts: {
     verdict: VerdictV2;
@@ -194,23 +236,40 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     nodeReads?: ReceiptNodeReadV2[];
     attachments?: ResolutionV2['attachments'];
   }): ResolutionV2 => {
-    const { payloadKind, ...paymentRest } = evaluation.payment;
+    let payment: ReceiptBodyV2['payment'];
+    let payer: ReceiptBodyV2['payer'];
+    if (nativeEvaluation !== null) {
+      payment = nativeEvaluation.payment;
+      const sender = nativeEvaluation.payment.transaction?.sender;
+      payer =
+        nativeSigned && sender !== undefined
+          ? { kind: 'ccd-account', address: sender, signature: 'verified' }
+          : null;
+    } else {
+      const { payloadKind, ...paymentRest } = evaluation!.payment;
+      payment = { ...paymentRest, payloadKind: 'evm-exact-eip3009', payloadForm: payloadKind };
+      payer =
+        evaluation!.recovered === null
+          ? null
+          : {
+              kind: 'evm-key',
+              publicKey: evaluation!.recovered.publicKey,
+              address: evaluation!.recovered.address,
+            };
+    }
     const body: ReceiptBodyV2 = {
       type: 'allegedly-autonomous/receipt',
       kind: 'resolution',
       notice: 'Resolution receipt. Not proof of payment.',
       observedAtUnix: String(nowUnix),
-      payment: { ...paymentRest, payloadKind: 'evm-exact-eip3009', payloadForm: payloadKind },
-      payer:
-        evaluation.recovered === null
-          ? null
-          : {
-              kind: 'evm-key',
-              publicKey: evaluation.recovered.publicKey,
-              address: evaluation.recovered.address,
-            },
+      payment,
+      payer,
       chain: parts.chain,
-      binding: { keyType: BINDING_KEY_TYPE, accepted: policy.acceptNamespaces, matched: parts.matched },
+      binding: {
+        keyType: nativeEvaluation !== null ? 'ccd-account' : BINDING_KEY_TYPE,
+        accepted: policy.acceptNamespaces,
+        matched: parts.matched,
+      },
       reads: parts.reads,
       ...(parts.nodeReads ? { nodeReads: parts.nodeReads } : {}),
       decoded: parts.decoded,
@@ -227,16 +286,26 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
   const noChain = (verdict: VerdictV2): ResolutionV2 =>
     assemble({ verdict, chain: null, reads: [], decoded: null, pin: { result: 'none' }, matched: null });
 
-  if (evaluation.verdict !== null || evaluation.recovered === null) {
-    return noChain(evaluation.verdict ?? { decision: 'refuse', reason: 'signature_mismatch' });
+  if (nativeEvaluation !== null) {
+    // refused before any chain read: the payment is not a payment this gate can take, or it names no agent
+    const early = ccdPaymentVerdict(nativeEvaluation);
+    if (early !== null) return noChain(early);
+  } else if (evaluation!.verdict !== null || evaluation!.recovered === null) {
+    return noChain(evaluation!.verdict ?? { decision: 'refuse', reason: 'signature_mismatch' });
   }
-  const publicKey = evaluation.recovered.publicKey;
+  // the EVM signer's key, or for a native payment the sender account (it has no public key to name, and none is read)
+  const nativeTransaction = nativeEvaluation?.payment.transaction ?? null;
+  const publicKey = evaluation?.recovered?.publicKey ?? '';
+  const payerAddress = nativeTransaction?.sender ?? evaluation!.recovered!.address;
 
   let release: (() => void) | undefined;
   if (input.admission !== undefined) {
     let admission: Admission;
     try {
-      admission = await input.admission({ address: evaluation.recovered.address, publicKey });
+      admission = await input.admission({
+        address: payerAddress,
+        publicKey: nativeTransaction !== null ? payerAddress : publicKey,
+      });
     } catch {
       // A broken admission check must never let a payment through to the chain unchecked.
       admission = { ok: false, detail: 'capacity' };
@@ -290,25 +359,69 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
       });
     }
 
-    // every accepted namespace, both reads, at the one pinned block
-    const perNamespace = await Promise.all(
-      policy.acceptNamespaces.map(async (namespace) => {
-        const [owner, agent] = await Promise.all([
-          readOwnerOfKey(reader, registry, publicKey, block.hash, namespace),
-          readAgentByExternalReferenceExt(reader, registry, publicKey, block.hash, namespace),
-        ]);
-        return { namespace, owner, agent };
-      }),
-    );
-    const views: NamespaceView[] = perNamespace.map((p) => ({
-      namespace: p.namespace,
-      key: p.owner.record,
-      agent: p.agent.record,
-    }));
-    const reads: ReceiptReadV2[] = perNamespace.flatMap((p) => [
-      toReadV2(p.owner.read, p.namespace),
-      toReadV2(p.agent.read, p.namespace),
-    ]);
+    let nodeReads: ReceiptNodeReadV2[] | undefined;
+    let views: NamespaceView[];
+    let reads: ReceiptReadV2[];
+    if (nativeTransaction !== null) {
+      // THE NATIVE RAIL. First the signature: the sender's signature must verify against the keys the node holds for the sender
+      // account at the pinned block (never keys the payment brings). It is checked before anything else is read about the
+      // agent, and long before the facilitator is asked to submit anything.
+      if (reader.accountKeys === undefined)
+        throw new ChainReadError('unexpected_shape', 'this node reader cannot read account keys');
+      const keys = await reader.accountKeys(nativeTransaction.sender, block.hash);
+      nodeReads = [
+        {
+          id: 'accountKeys',
+          blockHash: block.hash,
+          account: nativeTransaction.sender,
+          responseSha256: canonicalHash(keys),
+        },
+      ];
+      nativeSigned = await verifyCcdSenderSignature(nativeTransaction, keys);
+      if (!nativeSigned) {
+        return assemble({
+          verdict: { decision: 'refuse', reason: 'signature_mismatch' },
+          chain: chain(untrusted.length > 0 ? { untrustedModules: untrusted } : {}),
+          reads: [],
+          decoded: null,
+          pin: { result: 'none' },
+          matched: null,
+          nodeReads,
+        });
+      }
+      // then the agent the payment names. The "key" is the account itself, owned by the agent's owner: what binds the payer to
+      // the agent here is not a registered key but the check, below, that the sender is the agent's registered wallet.
+      const token = nativeEvaluation!.payment.tokenClaim!;
+      const agent = await readAgentOfExt(reader, registry, token, block.hash);
+      views = [
+        {
+          namespace: CCD_ACCOUNT_NAMESPACE,
+          key: agent.record === null ? null : { owner: agent.record.owner, status: 'Active' },
+          agent: agent.record,
+        },
+      ];
+      reads = [toReadV2(agent.read, CCD_ACCOUNT_NAMESPACE)];
+    } else {
+      // every accepted namespace, both reads, at the one pinned block
+      const perNamespace = await Promise.all(
+        policy.acceptNamespaces.map(async (namespace) => {
+          const [owner, agent] = await Promise.all([
+            readOwnerOfKey(reader, registry, publicKey, block.hash, namespace),
+            readAgentByExternalReferenceExt(reader, registry, publicKey, block.hash, namespace),
+          ]);
+          return { namespace, owner, agent };
+        }),
+      );
+      views = perNamespace.map((p) => ({
+        namespace: p.namespace,
+        key: p.owner.record,
+        agent: p.agent.record,
+      }));
+      reads = perNamespace.flatMap((p) => [
+        toReadV2(p.owner.read, p.namespace),
+        toReadV2(p.agent.read, p.namespace),
+      ]);
+    }
     let decision = decideV2({ views, policy });
 
     // Continuity. A signer with no pin of its own that is accepted on a token an earlier signer was pinned to continues
@@ -318,6 +431,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     // fail open: if it throws, the resolution fails.
     const selectedNow = decision.decoded.selected;
     if (
+      nativeTransaction === null &&
       decision.verdict.decision === 'accept' &&
       selectedNow !== null &&
       policy.pin === undefined &&
@@ -340,13 +454,23 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     let verdict = decision.verdict;
     let decoded = decision.decoded;
     const selectedAgent = decoded.selected;
-    const payment = evaluation.payment;
+
+    // The native rail's last identity check: the sender must be the wallet the claimed agent registered. getAgentWallet is read
+    // at the pinned block, and a sender that is not that wallet is refused (the signature proved who the sender is, not that
+    // the agent is theirs). Read only for an agent that was otherwise accepted.
+    if (nativeTransaction !== null && verdict.decision === 'accept' && selectedAgent !== null) {
+      const wallet = await readAgentWallet(reader, registry, selectedAgent.tokenId, block.hash);
+      reads.push(toReadV2(wallet.read));
+      if (wallet.record.wallet !== nativeTransaction.sender)
+        verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
+    }
+
     if (
       verdict.decision === 'accept' &&
       selectedAgent !== null &&
       policy.mandate !== undefined &&
       policy.mandate !== 'off' &&
-      payment.authorization !== null
+      mandateTerms !== null
     ) {
       const metadata = await readMetadata(reader, registry, selectedAgent.tokenId, MANDATE_KEY, block.hash);
       reads.push({ kind: 'contract', ...metadata.read });
@@ -358,12 +482,7 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
         // the clock is the pinned block's, never the local one
         slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
         agentOwner: selectedAgent.keyOwner,
-        payment: {
-          network: payment.requirements.network,
-          asset: payment.requirements.asset,
-          payTo: payment.authorization.to,
-          value: payment.authorization.value,
-        },
+        payment: mandateTerms,
       });
       verdict = applied.verdict;
       decoded = applied.decoded;
@@ -371,7 +490,6 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
 
     // The owner attestation. Read only after everything else accepted (a payment the gate already refuses costs no
     // attestation read), for the selected agent, at the pinned block, and judged by the pinned block's slot time.
-    let nodeReads: ReceiptNodeReadV2[] | undefined;
     let attachments: ResolutionV2['attachments'];
     if (
       verdict.decision === 'accept' &&
@@ -400,17 +518,20 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
           'unexpected_shape',
           'an attestation can only be checked on a network this software knows',
         );
+      const requirement = fromWireRequirement(policy.attestationRequirement);
+      if (!requirement.ok)
+        throw new ChainReadError('unexpected_shape', 'the recorded attestation requirement is not usable');
       const checked = await checkAttestation({
         reader,
         presentation,
         anchor: anchorText(anchor.record.valueHex),
-        requirement: policy.attestationRequirement,
+        requirement: requirement.requirement,
         tokenAddress: badgeShort(registry, selectedAgent.tokenId),
         owner: selectedAgent.keyOwner,
         block,
         network: network === NETWORK_CONFIGS.mainnet ? 'Mainnet' : 'Testnet',
       });
-      if (checked.nodeReads.length > 0) nodeReads = checked.nodeReads;
+      if (checked.nodeReads.length > 0) nodeReads = [...(nodeReads ?? []), ...checked.nodeReads];
       // the presentation goes beside the receipt, not in it: the body holds its hash. One that is too large is dropped.
       if (presentation !== null && checked.decoded.presentationSha256 !== null)
         attachments = { attestationPresentation: presentation };
@@ -425,7 +546,9 @@ export async function resolveV2(input: ResolveInputV2): Promise<ResolutionV2> {
     }
 
     let context: ReceiptContext | undefined;
-    const knownToken = policy.pin?.expectedToken ?? input.priorToken;
+    // (a native payment names its own token, which its first read already recorded: there is no context to add)
+    const knownToken =
+      nativeTransaction !== null ? undefined : (policy.pin?.expectedToken ?? input.priorToken);
     if (decision.verdict.decision === 'refuse' && knownToken !== undefined) {
       try {
         const prior = await readAgentOf(reader, registry, knownToken, block.hash);

@@ -123,7 +123,7 @@ describe('every v1 recorded case, resolved by the v2 resolver over the legacy na
       const v1 = await receiptFor(c);
       const v2 = await receiptV2For(c, { policy: legacyOnly(c) });
       expect(
-        v2.body.payer === null
+        v2.body.payer === null || v2.body.payer.kind !== 'evm-key'
           ? null
           : { publicKey: v2.body.payer.publicKey, address: v2.body.payer.address },
       ).toEqual(v1.body.recovered);
@@ -355,7 +355,6 @@ describe('read ids: a registered set, with unknown ones skipped, not failed', ()
 
   it.each([
     ['an id from a later version', 'someFutureRead'],
-    ['getAgentWallet, which is reserved', 'getAgentWallet'],
     ['operatorOf, which is reserved', 'operatorOf'],
   ])('%s replays as skip and the receipt still passes', async (_name, id) => {
     const base = await receiptV2For(c);
@@ -422,7 +421,7 @@ describe('the validator dispatches on v, and the two versions do not mix', () =>
       change(copy.body);
       return validateReceiptV2(copy);
     };
-    expect(mutate((b) => void (b['payment'].payloadKind = 'ccd-exact-sponsored-v1')).join(' ')).toContain(
+    expect(mutate((b) => void (b['payment'].payloadKind = 'future-rail-v9')).join(' ')).toContain(
       'payloadKind',
     );
     expect(mutate((b) => void (b['extra'] = 1)).join(' ')).toContain('unknown property');

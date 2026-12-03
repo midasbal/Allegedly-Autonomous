@@ -1,6 +1,7 @@
 import {
   ATTESTATION_KEY,
   anchorText,
+  parseAnchor,
   type AttestationDecoded,
   type AttestationRequirement,
 } from './attestation.js';
@@ -11,6 +12,26 @@ import { readAgentOf, readMetadata } from './registry.js';
 import { badgeShort } from './token-address.js';
 import type { ReceiptNodeReadV2 } from './types-v2.js';
 import type { RegistryAddresses } from './types.js';
+
+/**
+ * The hash an agent's owner anchored on its token, read at the reader's last finalized block: the 64 hex characters of the
+ * `v=1;sha256=` entry at aa/attestation, or null when there is no entry or it is not exactly that grammar. A seller asks this
+ * before it keeps an upload, so it only ever keeps a presentation its owner anchored.
+ */
+export async function readAttestationAnchor(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  token: string,
+): Promise<{ block: BlockInfo; sha256: string | null }> {
+  const session = reader.session?.();
+  const r = session ?? reader;
+  const block = await r.finalizedBlock();
+  if (!block.finalized)
+    throw new ChainReadError('block_unavailable', 'the reader returned a block that is not finalized');
+  const { record } = await readMetadata(r, registry, token, ATTESTATION_KEY, block.hash);
+  const text = anchorText(record.valueHex);
+  return { block, sha256: text === null ? null : parseAnchor(text) };
+}
 
 /** What `allegedly attest check` and `ops attest set` found out about one presentation for one agent token. */
 export interface TokenAttestationCheck {

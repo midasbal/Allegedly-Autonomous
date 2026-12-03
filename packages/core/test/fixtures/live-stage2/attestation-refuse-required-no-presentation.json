@@ -1,10 +1,10 @@
 {
   "recorded": "RECORDED from the live Concordium testnet and Base Sepolia run of Stage 2 pass 1. Do not edit by hand.",
   "name": "attestation-refuse-required-no-presentation",
-  "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D paid without naming any presentation: attestation_required. Unsettled.",
+  "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D paid without naming any presentation: attestation_required. Unsettled. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
   "receipt": {
     "v": "2",
-    "id": "26d92359965e7005af3018064d71b1f15be30d0909d16b59cd214de95a94d69b",
+    "id": "879da54b43791d75411d645ae048c496a6aa45832090ba93f76ec194ee5a61f3",
     "body": {
       "type": "allegedly-autonomous/receipt",
       "kind": "resolution",
@@ -226,11 +226,11 @@
         ],
         "attestation": "require",
         "attestationRequirement": {
-          "maxAgeSeconds": 3600,
+          "maxAgeSeconds": "3600",
           "statements": [
             {
               "type": "minAge",
-              "years": 18
+              "years": "18"
             },
             {
               "type": "idNotExpired"
@@ -246,19 +246,15 @@
           ]
         }
       },
-      "policyHash": "346ee2ad5bd45654c53a62468a6d0ca1e994892b37d07d549318e2dccafd3d2b",
+      "policyHash": "53428514be57fb5690bfdc1075efcce10cae4ddf2bc723689b95dcb554850113",
       "pin": {
         "result": "pass"
       },
       "verdict": {
         "decision": "refuse",
         "reason": "attestation_required"
-      },
-      "recorder": {
-        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
       }
-    },
-    "recorderSignature": "0x26b7eeaf783ff41bb7888eb4e00c0d6968f1cf091cc833ee3e27390196c89d8c20d729a5956e5e09da0d20fa5ce768d6d7085b02dcb30590c29415c4039985611c"
+    }
   },
   "calls": [
     {
@@ -1658,5 +1654,6 @@
         "result": "skip"
       }
     ]
-  }
+  },
+  "migrated": true
 }

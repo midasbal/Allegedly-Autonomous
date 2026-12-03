@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { checkAttestation } from '../src/attestation-sdk.js';
 import type { AttestationDecoded } from '../src/attestation.js';
-import { attestationNonce, formatAnchor } from '../src/attestation.js';
-import { bareWorldReader, loadAttestationFixture, worldOf } from './support/attestation-world.js';
+import { attestationNonce, formatAnchor, presentationSha256 } from '../src/attestation.js';
+import {
+  bareWorldReader,
+  loadAttestationFixture,
+  loadWrongResourceFixture,
+  worldOf,
+} from './support/attestation-world.js';
 
 // The real SDK verifier, over a RECORDED real presentation (test/fixtures/attestation/fixture.json). Only the node's answers
 // are changed, one at a time, so each check is failed on its own. The checks and their order are in src/attestation.ts.
@@ -54,7 +59,7 @@ describe('the recorded presentation, with the node saying what it said', () => {
     expect(decoded.presentationSha256).toBe(fx.presentationSha256);
     expect(decoded.credential).toEqual({ credId: fx.credId, account: fx.owner, status: 'Active' });
     expect(decoded.contextBlock?.hash).toBe(fx.contextBlock.hash);
-    expect(decoded.contextBlock?.ageSeconds).toBeGreaterThan(0);
+    expect(decoded.contextBlock?.ageSeconds).toMatch(/^[1-9][0-9]*$/);
     expect(decoded.statements.map((s) => s.attributeTag)).toEqual([
       'dob',
       'idDocExpiresAt',
@@ -138,6 +143,20 @@ describe('each check fails on its own', () => {
   it('nonce: the same presentation offered for another agent token', async () => {
     const { decoded } = await run({}, { token: 'AnotherTokenAddress' });
     expect(failedChecks(decoded)).toEqual(['nonce']);
+  });
+
+  it('resource id: a real proof whose nonce is right for this agent and owner and whose resource id is another string', async () => {
+    const wrong = loadWrongResourceFixture();
+    // the nonce in the presentation is exactly the one this agent and owner call for: only the resource id differs
+    expect(wrong.nonce).toBe(attestationNonce(fx.tokenAddress, fx.owner));
+    const sha = presentationSha256(wrong.presentation);
+    expect(sha).toBe(wrong.presentationSha256);
+    const { decoded } = await run({ anchor: formatAnchor(sha) }, { presentation: wrong.presentation });
+    // everything else about it is right: it is anchored, the proof verifies, the credential is the owner's and Active
+    expect(decoded.checks.slice(0, 4).map((c) => c.result)).toEqual(['pass', 'pass', 'pass', 'pass']);
+    expect(failedChecks(decoded)).toEqual(['nonce']);
+    expect(decoded.checks.find((c) => c.name === 'nonce')?.detail).toBe('resource');
+    expect(decoded.status).toBe('invalid');
   });
 
   it('context: a block the node does not know, one not finalized, and one after the pinned block', async () => {

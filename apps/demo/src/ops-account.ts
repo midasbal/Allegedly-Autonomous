@@ -1,7 +1,8 @@
 // Creates a throwaway Concordium testnet account under the operator's wallet seed, and funds it from the testnet
 // faucet. For live tests and demos only: it needs the seed and the identity object, so it is operator code, like ops.ts.
 // Nothing here prints or returns a key, a seed or a passcode.
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { credentials } from '@grpc/grpc-js';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import {
@@ -15,6 +16,12 @@ import {
 } from '@concordium/web-sdk';
 import { ConcordiumGRPCNodeClient } from '@concordium/web-sdk/nodejs';
 import { bytesToHex } from '@allegedly-autonomous/core';
+
+/** Writes a secret to a new file: mode 600, in a directory of mode 700. Refuses to overwrite one. Never logs the content. */
+export function writeSecretFile(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  writeFileSync(path, content, { mode: 0o600, flag: 'wx' });
+}
 
 const WALLET_PROXY = 'https://wallet-proxy.testnet.concordium.com';
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,7 +43,17 @@ export async function createThrowawayAccount(config: {
   seedFile: string;
   identityFile: string;
   cred: number;
+  /** Which identity of the seed the credential is made under, and so which identity object `identityFile` holds. Default 0. */
+  identityIndex?: number;
+  /**
+   * Builds and signs the credential deployment and derives the address, then stops before anything is sent: no transaction,
+   * no faucet request. The result has an empty credentialTransaction and faucetSubmission.
+   */
+  dryRun?: boolean;
+  /** Where to write the new account's signing key (hex, mode 600, in a directory of mode 700). It is never printed. */
+  keyOutFile?: string;
 }): Promise<ThrowawayAccount> {
+  const identityIndex = config.identityIndex ?? 0;
   const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(config.seedFile, 'utf8').trim()));
   const idObject: unknown = JSON.parse(readFileSync(config.identityFile, 'utf8'));
   const node = new ConcordiumGRPCNodeClient('grpc.testnet.concordium.com', 20000, credentials.createSsl());
@@ -61,19 +78,21 @@ export async function createThrowawayAccount(config: {
       credNumber: config.cred,
       seedAsHex: seedHex,
       net: 'Testnet',
-      identityIndex: 0,
+      identityIndex,
     } as unknown as Parameters<typeof createCredentialPayload>[0],
     expiry,
   );
   const address = getAccountAddress(payload.unsignedCdi.credId).address;
   const signingKey = ConcordiumHdWallet.fromHex(seedHex, 'Testnet')
-    .getAccountSigningKey(0, 0, config.cred)
+    .getAccountSigningKey(0, identityIndex, config.cred)
     .toString('hex');
   const signature = await signCredentialTransaction(payload, signingKey);
-  const hash = await node.sendCredentialDeploymentTransaction(
-    serializeCredentialDeploymentPayload([signature], payload),
-    expiry,
-  );
+  // the serialization is what would be sent: a dry run builds it, so a malformed payload fails here and not on chain
+  const serialized = serializeCredentialDeploymentPayload([signature], payload);
+  if (config.keyOutFile !== undefined) writeSecretFile(config.keyOutFile, `${signingKey}\n`);
+  if (config.dryRun === true)
+    return { address, cred: config.cred, credentialTransaction: '', faucetSubmission: '' };
+  const hash = await node.sendCredentialDeploymentTransaction(serialized, expiry);
   await node.waitForTransactionFinalization(hash, 120_000);
 
   const balance = async (): Promise<bigint> =>

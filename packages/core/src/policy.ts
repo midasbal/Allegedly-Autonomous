@@ -1,6 +1,6 @@
-import { parseAttestationRequirement } from './attestation.js';
+import { fromWireRequirement, parseAttestationRequirement } from './attestation.js';
 import { canonicalHash } from './canonical-json.js';
-import { parseAcceptNamespaces } from './namespaces.js';
+import { CCD_ACCOUNT_NAMESPACE, parseAcceptNamespaces } from './namespaces.js';
 import type { Policy } from './types.js';
 
 const CAIP2 = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/;
@@ -95,7 +95,16 @@ export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces
   }
   const policy = parsePolicy(rest);
   if (continuedFrom !== undefined && policy.pin !== undefined) policy.pin.continuedFrom = continuedFrom;
-  if (acceptNamespaces !== undefined) policy.acceptNamespaces = parseAcceptNamespaces(acceptNamespaces);
+  if (
+    options.requireAcceptNamespaces === true &&
+    Array.isArray(acceptNamespaces) &&
+    acceptNamespaces.length === 1 &&
+    acceptNamespaces[0] === CCD_ACCOUNT_NAMESPACE
+  ) {
+    // a receipt of a native payment: no key is bound, so the one "namespace" is the account itself (never a configured policy)
+    policy.acceptNamespaces = [CCD_ACCOUNT_NAMESPACE];
+  } else if (acceptNamespaces !== undefined)
+    policy.acceptNamespaces = parseAcceptNamespaces(acceptNamespaces);
   else if (options.requireAcceptNamespaces === true) throw new Error('policy.acceptNamespaces is required');
   if (modules !== undefined) {
     if (modules !== 'refuse' && modules !== 'record')
@@ -121,10 +130,15 @@ export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces
       if (attestationRequirement !== undefined)
         throw new Error('policy.attestationRequirement must not be given with attestation "off"');
     } else {
-      const parsed = parseAttestationRequirement(attestationRequirement);
+      // in a receipt the two numbers are decimal strings (and are kept as written); in a configuration they are integers
+      const parsed = inReceipt
+        ? fromWireRequirement(attestationRequirement)
+        : parseAttestationRequirement(attestationRequirement);
       if (!parsed.ok) throw new Error(`policy.attestationRequirement: ${parsed.why}`);
       policy.attestation = attestation;
-      policy.attestationRequirement = parsed.requirement;
+      policy.attestationRequirement = inReceipt
+        ? (attestationRequirement as Policy['attestationRequirement'])
+        : parsed.requirement;
     }
   } else if (attestationRequirement !== undefined) {
     throw new Error('policy.attestationRequirement needs policy.attestation');
@@ -133,6 +147,8 @@ export function parsePolicyV2(input: unknown, options: { requireAcceptNamespaces
 }
 
 /** Stable hash of a policy: sha256 of its RFC 8785 canonical form, lowercase hex. */
-export function policyHash(policy: Policy): string {
+export function policyHash(
+  policy: Omit<Policy, 'attestationRequirement'> & { attestationRequirement?: unknown },
+): string {
   return canonicalHash(policy);
 }

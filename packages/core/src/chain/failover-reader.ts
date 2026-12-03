@@ -3,6 +3,7 @@ import type { ContractId } from '../types.js';
 import { DEFAULT_DEADLINE_MS, GrpcWebChainReader } from './grpc-web-reader.js';
 import { ChainReadError, type PacerOptions } from './pacer.js';
 import type {
+  AccountKeysRecord,
   BlockInfo,
   ChainReader,
   CredentialAccountRecord,
@@ -11,6 +12,7 @@ import type {
   EncodeArgs,
   InvokeArgs,
   ReaderSession,
+  TransactionRecord,
 } from './reader.js';
 
 /** One node a reader may use. */
@@ -244,6 +246,12 @@ export class FailoverChainReader implements ChainReader {
   cryptographicParameters(blockHash: string): Promise<CryptographicParametersRecord> {
     return this.session().cryptographicParameters!(blockHash);
   }
+  accountKeys(address: string, blockHash: string): Promise<AccountKeysRecord | null> {
+    return this.session().accountKeys!(address, blockHash);
+  }
+  transactionByHash(hash: string): Promise<TransactionRecord | null> {
+    return this.session().transactionByHash!(hash);
+  }
 
   /** Nodes not cooling down first, in configured order, then the cooling ones as a last resort. */
   private order(): Handle[] {
@@ -352,6 +360,22 @@ export class FailoverChainReader implements ChainReader {
           return r.accountByCredId(credId, blockHash);
         });
       },
+      // the two reads of the native rail: an account's keys at the pinned block only, and a transaction by hash (a settlement
+      // happens after the pin, so it is not tied to it)
+      accountKeys: async (address, blockHash) => {
+        this.sameBlock(tracker, blockHash);
+        return this.route(tracker, (r) => {
+          if (r.accountKeys === undefined)
+            throw new ChainReadError('unexpected_shape', 'this node reader cannot read account keys');
+          return r.accountKeys(address, blockHash);
+        });
+      },
+      transactionByHash: async (hash) =>
+        this.route(tracker, (r) => {
+          if (r.transactionByHash === undefined)
+            throw new ChainReadError('unexpected_shape', 'this node reader cannot read transactions');
+          return r.transactionByHash(hash);
+        }),
       cryptographicParameters: async (blockHash) => {
         this.sameBlock(tracker, blockHash);
         return this.route(tracker, (r) => {

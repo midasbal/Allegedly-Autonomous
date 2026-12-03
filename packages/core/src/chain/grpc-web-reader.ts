@@ -1,5 +1,7 @@
 import {
+  AccountAddress,
   BlockHash,
+  CcdAmount,
   ConcordiumGRPCWebClient,
   ContractAddress,
   ContractName,
@@ -8,6 +10,7 @@ import {
   ModuleReference,
   Parameter,
   ReceiveName,
+  TransactionHash,
   deserializeReceiveReturnValue,
   serializeUpdateContractParameters,
 } from '@concordium/web-sdk';
@@ -15,6 +18,7 @@ import { bytesToHex, hexToBytes } from '../bytes.js';
 import type { ContractId } from '../types.js';
 import { CallPacer, ChainReadError, classifyChainError, type PacerOptions } from './pacer.js';
 import type {
+  AccountKeysRecord,
   BlockInfo,
   ChainReader,
   CredentialAccountRecord,
@@ -22,6 +26,7 @@ import type {
   DecodeArgs,
   EncodeArgs,
   InvokeArgs,
+  TransactionRecord,
 } from './reader.js';
 
 export interface GrpcWebReaderOptions {
@@ -259,6 +264,91 @@ export class GrpcWebChainReader implements ChainReader {
         Object.entries(contents.commitments.cmmAttributes).map(([tag, value]) => [tag, String(value)]),
       ),
     };
+  }
+
+  async accountKeys(address: string, blockHash: string): Promise<AccountKeysRecord | null> {
+    let info;
+    try {
+      info = await this.guarded(`accountKeys:${address}:${blockHash}`, () =>
+        this.client.getAccountInfo(AccountAddress.fromBase58(address), BlockHash.fromHexString(blockHash)),
+      );
+    } catch (error) {
+      // the block is the one this resolution pinned, so "not found" is the account: no such account at that block
+      if (error instanceof ChainReadError && error.kind === 'block_unavailable') return null;
+      throw error;
+    }
+    const credentials: AccountKeysRecord['credentials'] = {};
+    for (const [index, credential] of Object.entries(info.accountCredentials)) {
+      // a normal and an initial credential both hold the account's signing keys under this name
+      const holder = (
+        credential.value.contents as {
+          credentialPublicKeys: {
+            threshold: number;
+            keys: Record<string, { schemeId: string; verifyKey: string } | null | undefined>;
+          };
+        }
+      ).credentialPublicKeys;
+      credentials[index] = {
+        threshold: holder.threshold,
+        keys: Object.fromEntries(
+          Object.entries(holder.keys).flatMap(([keyIndex, key]) =>
+            key === null || key === undefined
+              ? []
+              : [[keyIndex, { schemeId: key.schemeId, verifyKey: key.verifyKey }]],
+          ),
+        ),
+      };
+    }
+    return { accountAddress: info.accountAddress.address, threshold: info.accountThreshold, credentials };
+  }
+
+  async transactionByHash(hash: string): Promise<TransactionRecord | null> {
+    const status = await this.guarded(`transaction:${hash}`, () =>
+      this.client.getBlockItemStatus(TransactionHash.fromHexString(hash)),
+    );
+    if (status === undefined || status === null) return null;
+    if (status.status === 'received') return null;
+    const outcome = (status as { outcome: { blockHash: BlockHash.Type; summary: Record<string, any> } })
+      .outcome;
+    const summary = outcome.summary;
+    if (summary['type'] !== 'accountTransaction') return null;
+    const kind = String(summary['transactionType']);
+    const base = {
+      hash,
+      blockHash: outcome.blockHash.toString(),
+      finalized: status.status === 'finalized',
+      sender: summary['sender'].address as string,
+      sponsor: summary['sponsor'] === undefined ? null : (summary['sponsor'].sponsor.address as string),
+      // a sponsored transaction's cost is the sponsor's; an unsponsored one's is the sender's
+      cost: String(
+        summary['sponsor'] === undefined ? summary['cost'] : CcdAmount.toMicroCcd(summary['sponsor'].cost),
+      ),
+    };
+    if (kind === 'failed')
+      return { ...base, success: false, type: 'failed', recipient: null, amount: null, asset: null };
+    if ((kind === 'transfer' || kind === 'transferWithMemo') && summary['transfer'] !== undefined) {
+      return {
+        ...base,
+        success: true,
+        type: kind,
+        recipient: summary['transfer'].to.address as string,
+        amount: CcdAmount.toMicroCcd(summary['transfer'].amount).toString(),
+        asset: 'CCD',
+      };
+    }
+    if (kind === 'tokenUpdate' && Array.isArray(summary['events'])) {
+      const event = summary['events'].find((e: Record<string, any>) => e['tag'] === 'TokenTransfer');
+      if (event !== undefined)
+        return {
+          ...base,
+          success: true,
+          type: kind,
+          recipient: event['to']?.address?.address ?? null,
+          amount: event['amount']?.value === undefined ? null : String(event['amount'].value),
+          asset: event['tokenId']?.value ?? null,
+        };
+    }
+    return { ...base, success: true, type: kind, recipient: null, amount: null, asset: null };
   }
 
   async cryptographicParameters(blockHash: string): Promise<CryptographicParametersRecord> {

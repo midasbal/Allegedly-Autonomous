@@ -37,7 +37,7 @@ export interface ReadResult<T> {
 
 export type ReadId = ReceiptRead['id'];
 /** The read ids of receipt v2: those of v1, and the metadata read that the owner mandate uses. */
-export type ReadIdV2 = ReadId | 'getMetadata';
+export type ReadIdV2 = ReadId | 'getMetadata' | 'getAgentWallet';
 
 // ---------------------------------------------------------------------------------------------
 // Parameters (the JSON form the module schema encodes)
@@ -80,6 +80,7 @@ export function expectedParameterJson(
         kind: { Cis8: [keyJson(args.publicKey, args.namespace)] },
       };
     case 'agentOf':
+    case 'getAgentWallet':
       if (args.token === undefined) throw new Error('token is required');
       return args.token;
   }
@@ -90,6 +91,7 @@ export const READ_TARGETS: Record<
   { contractName: 'CIS-8' | 'CIS-8004'; entrypoint: string; which: keyof RegistryAddresses }
 > = {
   getMetadata: { contractName: 'CIS-8004', entrypoint: 'getMetadata', which: 'agentRegistry' },
+  getAgentWallet: { contractName: 'CIS-8004', entrypoint: 'getAgentWallet', which: 'agentRegistry' },
   ownerOfKey: { contractName: 'CIS-8', entrypoint: 'ownerOfKey', which: 'keyRegistry' },
   agentByExternalReference: {
     contractName: 'CIS-8004',
@@ -350,6 +352,31 @@ export async function readAgentOf(
 ): Promise<ReadResult<AgentRecord>> {
   const { read, decoded } = await readAt(reader, registry, 'agentOf', blockHash, { token });
   return { read, record: parseAgentRecord(decoded) };
+}
+
+/** What getAgentWallet returns: the account registered as the agent's wallet, or null when it has none. */
+export interface AgentWalletRecord {
+  wallet: string | null;
+}
+
+/** Parses the decoded return of getAgentWallet: an account address, or an Option of one. Any other shape fails closed. */
+export function parseAgentWallet(decoded: unknown): AgentWalletRecord {
+  if (typeof decoded === 'string') return { wallet: decoded };
+  const inner = unwrapOption(decoded);
+  if (inner === null) return { wallet: null };
+  if (typeof inner !== 'string') throw unexpected('agent wallet');
+  return { wallet: inner };
+}
+
+/** getAgentWallet(token) at a block: the registered wallet of the agent, which a native payment's sender must be. */
+export async function readAgentWallet(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  token: string,
+  blockHash: string,
+): Promise<{ read: Omit<ReceiptRead, 'id'> & { id: 'getAgentWallet' }; record: AgentWalletRecord }> {
+  const { read, decoded } = await readAt(reader, registry, 'getAgentWallet', blockHash, { token });
+  return { read, record: parseAgentWallet(decoded) };
 }
 
 // ---------------------------------------------------------------------------------------------

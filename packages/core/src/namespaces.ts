@@ -4,6 +4,12 @@
 // before the namespace fix used the bare `eip155`. That form is still read (it is how the demo payer key was bound) but
 // new bindings do not use it.
 
+/**
+ * The pseudo-namespace of a native Concordium payment: the payer is an account, so no key is bound under any namespace. It
+ * stands where a namespace stands in a receipt (accepted, matched, selected) and is never a namespace a policy can accept.
+ */
+export const CCD_ACCOUNT_NAMESPACE = 'ccd-account' as const;
+
 /** The bare namespace of the first bindings. Read-only legacy: new bindings use `eip155:<chainId>`. */
 export const LEGACY_NAMESPACE = 'eip155' as const;
 

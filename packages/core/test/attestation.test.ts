@@ -324,7 +324,7 @@ describe('evaluating one attestation', () => {
     expect(d.contextBlock).toEqual({
       hash: CTX_HASH,
       slotTime: '2026-12-03T11:30:00.000Z',
-      ageSeconds: 1800,
+      ageSeconds: '1800',
     });
     expect(d.checks.every((c) => c.result === 'pass')).toBe(true);
   });

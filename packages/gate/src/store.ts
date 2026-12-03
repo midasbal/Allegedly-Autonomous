@@ -44,6 +44,7 @@ interface Entry {
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const SETTLEMENT_HASH = /^0x[0-9a-fA-F]{64}$/;
+const CCD_SETTLEMENT_HASH = /^[0-9a-f]{64}$/;
 const NETWORK = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/;
 const NEWLINE = 0x0a;
 /** Appends waiting behind the one being written. Past this, a new append is turned away instead of piling up in memory. */
@@ -54,12 +55,10 @@ const LOW_PRIORITY_SHARE = 0.75;
 function validSettlement(value: unknown): value is Settlement {
   if (typeof value !== 'object' || value === null) return false;
   const s = value as Record<string, unknown>;
-  return (
-    typeof s['network'] === 'string' &&
-    NETWORK.test(s['network']) &&
-    typeof s['transactionHash'] === 'string' &&
-    SETTLEMENT_HASH.test(s['transactionHash'])
-  );
+  if (typeof s['network'] !== 'string' || !NETWORK.test(s['network'])) return false;
+  // a Concordium transaction hash has no 0x prefix
+  const hash = s['network'].startsWith('ccd:') ? CCD_SETTLEMENT_HASH : SETTLEMENT_HASH;
+  return typeof s['transactionHash'] === 'string' && hash.test(s['transactionHash']);
 }
 
 /**

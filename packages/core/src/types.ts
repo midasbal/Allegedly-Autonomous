@@ -110,7 +110,12 @@ export type PrecheckDetail =
   | 'expired'
   | 'nonce_shape'
   | 'address_shape'
-  | 'missing_eip712_domain';
+  | 'missing_eip712_domain'
+  // the native Concordium rail
+  | 'expiry_too_far'
+  | 'sponsor_not_fee_payer'
+  | 'sender_is_sponsor'
+  | 'unsupported_transaction';
 
 export type UnsupportedSignatureDetail = 'permit2' | 'erc6492' | 'non_ecdsa_length';
 
@@ -249,7 +254,8 @@ export interface ReceiptBody {
 
 export interface Settlement {
   network: string;
-  transactionHash: Hex;
+  /** An EVM transaction hash with its 0x prefix, or for a Concordium network the 64 lowercase hex characters of the hash. */
+  transactionHash: string;
 }
 
 export interface Receipt {

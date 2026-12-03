@@ -1,5 +1,5 @@
 import { ATTESTATION_FAILURES } from './attestation.js';
-import { isNamespace } from './namespaces.js';
+import { CCD_ACCOUNT_NAMESPACE, isNamespace } from './namespaces.js';
 import { parsePolicyV2 } from './policy.js';
 import { validateReceiptV1 } from './receipt-validate-v1.js';
 
@@ -28,7 +28,7 @@ const MAX_URI = 4096;
 const MAX_SIGNATURE_TEXT = 16_384;
 const MAX_HEX_CHARS = 131_072;
 const MAX_READS = 32;
-const MAX_NODE_READS = 3;
+const MAX_NODE_READS = 4;
 const MAX_ATTACHMENT_CHARS = 65_536;
 const META_KEY = /^[A-Za-z0-9][A-Za-z0-9/_.-]{0,63}$/;
 const CRED_ID = /^[0-9a-f]{96}$/;
@@ -62,6 +62,10 @@ const PRECHECK_DETAILS = [
   'nonce_shape',
   'address_shape',
   'missing_eip712_domain',
+  'expiry_too_far',
+  'sponsor_not_fee_payer',
+  'sender_is_sponsor',
+  'unsupported_transaction',
 ];
 const UNSUPPORTED_DETAILS = ['permit2', 'erc6492', 'non_ecdsa_length'];
 const CHAIN_FAILURE_DETAILS = [
@@ -84,6 +88,8 @@ const REASONS_WITHOUT_DETAIL = [
   'owner_mismatch',
   'mandate_required',
   'attestation_required',
+  'token_claim_missing',
+  'wallet_mismatch',
 ];
 
 type Rec = Record<string, unknown>;
@@ -97,6 +103,12 @@ export function validateReceipt(value: unknown): string[] {
 
 export function validateReceiptV2(value: unknown): string[] {
   const problems: string[] = [];
+  // a receipt of a native Concordium payment, by what its payment says it is
+  const isNativeReceipt =
+    isRec(value) &&
+    isRec(value['body']) &&
+    isRec(value['body']['payment']) &&
+    value['body']['payment']['payloadKind'] === 'ccd-exact-sponsored-v1';
   const bad = (path: string, why: string): void => void problems.push(`${path} ${why}`);
 
   const obj = (
@@ -132,7 +144,9 @@ export function validateReceiptV2(value: unknown): string[] {
     if (v !== null) check(v);
   };
   const namespace = (v: unknown, path: string): v is string => {
-    if (typeof v !== 'string' || !isNamespace(v)) {
+    // a native payment's one "namespace" is the account itself; any other receipt holds EVM namespaces only
+    const nativeNamespace = v === CCD_ACCOUNT_NAMESPACE && isNativeReceipt;
+    if (typeof v !== 'string' || (!isNamespace(v) && !nativeNamespace)) {
       bad(path, 'is not a namespace (eip155 or eip155:<chainId>)');
       return false;
     }
@@ -182,7 +196,9 @@ export function validateReceiptV2(value: unknown): string[] {
     );
     if (s) {
       text(s['network'], 'receipt.settlement.network', NETWORK);
-      text(s['transactionHash'], 'receipt.settlement.transactionHash', HEX32_PREFIXED);
+      // an EVM transaction hash is 0x-prefixed; a Concordium one is 64 lowercase hex characters, with no prefix
+      const native = typeof s['network'] === 'string' && s['network'].startsWith('ccd:');
+      text(s['transactionHash'], 'receipt.settlement.transactionHash', native ? HEX64 : HEX32_PREFIXED);
     }
   }
 
@@ -214,18 +230,94 @@ export function validateReceiptV2(value: unknown): string[] {
   if (body['notice'] !== 'Resolution receipt. Not proof of payment.') bad('body.notice', 'is wrong');
   text(body['observedAtUnix'], 'body.observedAtUnix', UNIX);
 
-  // payment: only the EVM exact rail is implemented
-  const paymentKeys = [
-    'requirements',
-    'payloadKind',
-    'payloadForm',
-    'accepted',
-    'authorization',
-    'signature',
-    'eip712',
-  ];
+  // payment: the EVM exact rail, or the native Concordium sponsored rail, told apart by payloadKind
+  const nativePayment = isNativeReceipt;
+  const paymentKeys = nativePayment
+    ? ['requirements', 'payloadKind', 'payloadForm', 'accepted', 'tokenClaim', 'transaction']
+    : ['requirements', 'payloadKind', 'payloadForm', 'accepted', 'authorization', 'signature', 'eip712'];
   const payment = obj(body['payment'], 'body.payment', paymentKeys, paymentKeys);
-  if (payment) {
+  if (payment && nativePayment) {
+    const req = obj(
+      payment['requirements'],
+      'body.payment.requirements',
+      ['scheme', 'network', 'asset', 'amount', 'payTo', 'feePayer', 'maxTimeoutSeconds'],
+      ['scheme', 'network', 'asset', 'amount', 'payTo', 'feePayer', 'maxTimeoutSeconds'],
+    );
+    if (req) {
+      for (const k of ['scheme', 'network', 'asset', 'amount', 'payTo'])
+        text(req[k], `body.payment.requirements.${k}`);
+      nullable(req['feePayer'], (v) => void text(v, 'body.payment.requirements.feePayer', CCD_ACCOUNT));
+      nullable(
+        req['maxTimeoutSeconds'],
+        (v) => void text(v, 'body.payment.requirements.maxTimeoutSeconds', UINT, 10),
+      );
+    }
+    oneOf(payment['payloadKind'], 'body.payment.payloadKind', ['ccd-exact-sponsored-v1']);
+    oneOf(payment['payloadForm'], 'body.payment.payloadForm', ['ccd-exact-sponsored-v1', 'malformed']);
+    nullable(payment['accepted'], (a) => {
+      const o = obj(
+        a,
+        'body.payment.accepted',
+        ['network', 'asset', 'payTo', 'amount'],
+        ['network', 'asset', 'payTo', 'amount'],
+      );
+      if (o)
+        for (const k of ['network', 'asset', 'payTo', 'amount'])
+          nullable(o[k], (v) => void text(v, `body.payment.accepted.${k}`));
+    });
+    nullable(payment['tokenClaim'], (v) => void text(v, 'body.payment.tokenClaim', TOKEN_ID));
+    if ((payment['payloadForm'] === 'malformed') !== (payment['transaction'] === null))
+      bad('body.payment.transaction', 'is null exactly when the payload is malformed');
+    nullable(payment['transaction'], (t) => {
+      const keys = [
+        'version',
+        'sender',
+        'nonce',
+        'expiry',
+        'energy',
+        'numSignatures',
+        'sponsor',
+        'sponsorNumSignatures',
+        'kind',
+        'asset',
+        'toAddress',
+        'amount',
+        'decimals',
+        'operationsHex',
+        'senderSignatures',
+      ];
+      const o = obj(t, 'body.payment.transaction', keys, keys);
+      if (!o) return;
+      if (o['version'] !== '1') bad('body.payment.transaction.version', 'must be "1"');
+      for (const k of ['sender', 'sponsor', 'toAddress'])
+        text(o[k], `body.payment.transaction.${k}`, CCD_ACCOUNT);
+      for (const k of ['nonce', 'expiry', 'energy', 'numSignatures', 'sponsorNumSignatures', 'amount'])
+        text(o[k], `body.payment.transaction.${k}`, UINT, 20);
+      oneOf(o['kind'], 'body.payment.transaction.kind', ['ccd', 'plt']);
+      text(o['asset'], 'body.payment.transaction.asset', /^[A-Za-z0-9._-]{1,128}$/, 128);
+      if ((o['kind'] === 'plt') !== (o['decimals'] !== null))
+        bad('body.payment.transaction.decimals', 'is present exactly for a token transfer');
+      if ((o['kind'] === 'plt') !== (o['operationsHex'] !== null))
+        bad('body.payment.transaction.operationsHex', 'is present exactly for a token transfer');
+      nullable(o['decimals'], (v) => void text(v, 'body.payment.transaction.decimals', /^[0-9]{1,2}$/, 2));
+      nullable(
+        o['operationsHex'],
+        (v) => void text(v, 'body.payment.transaction.operationsHex', /^([0-9a-f]{2}){1,1024}$/, 2048),
+      );
+      const sigs = o['senderSignatures'];
+      if (!Array.isArray(sigs) || sigs.length < 1 || sigs.length > 16)
+        bad('body.payment.transaction.senderSignatures', 'must be an array of 1 to 16 signatures');
+      else
+        sigs.forEach((s: unknown, i: number) => {
+          const path = `body.payment.transaction.senderSignatures[${i}]`;
+          const so = obj(s, path, ['credential', 'key', 'signature'], ['credential', 'key', 'signature']);
+          if (!so) return;
+          text(so['credential'], `${path}.credential`, /^[0-9]{1,3}$/, 3);
+          text(so['key'], `${path}.key`, /^[0-9]{1,3}$/, 3);
+          text(so['signature'], `${path}.signature`, /^[0-9a-f]{128}$/, 128);
+        });
+    });
+  } else if (payment) {
     const req = obj(
       payment['requirements'],
       'body.payment.requirements',
@@ -276,6 +368,18 @@ export function validateReceiptV2(value: unknown): string[] {
   }
 
   nullable(body['payer'], (p) => {
+    if (isRec(p) && p['kind'] === 'ccd-account') {
+      // a native payer is identified by its account signature, which was verified against the account's keys
+      const o = obj(p, 'body.payer', ['kind', 'address', 'signature'], ['kind', 'address', 'signature']);
+      if (o) {
+        text(o['address'], 'body.payer.address', CCD_ACCOUNT);
+        if (o['signature'] !== 'verified') bad('body.payer.signature', 'must be "verified"');
+      }
+      if (!nativePayment)
+        bad('body.payer.kind', 'is a Concordium account but the payment is not a native one');
+      return;
+    }
+    if (nativePayment) bad('body.payer.kind', 'must be a Concordium account for a native payment');
     const o = obj(p, 'body.payer', ['kind', 'publicKey', 'address'], ['kind', 'publicKey', 'address']);
     if (o) {
       oneOf(o['kind'], 'body.payer.kind', ['evm-key']);
@@ -355,7 +459,8 @@ export function validateReceiptV2(value: unknown): string[] {
     ['keyType', 'accepted', 'matched'],
   );
   if (binding) {
-    if (binding['keyType'] !== 'secp256k1-compressed') bad('body.binding.keyType', 'is wrong');
+    if (binding['keyType'] !== (nativePayment ? 'ccd-account' : 'secp256k1-compressed'))
+      bad('body.binding.keyType', 'is wrong');
     const list = binding['accepted'];
     if (!Array.isArray(list) || list.length < 1 || list.length > 6) {
       bad('body.binding.accepted', 'must be an array of 1 to 6 namespaces');
@@ -432,16 +537,26 @@ export function validateReceiptV2(value: unknown): string[] {
         const o = obj(
           r,
           path,
-          ['id', 'blockHash', 'credId', 'responseSha256'],
+          ['id', 'blockHash', 'credId', 'account', 'responseSha256'],
           ['id', 'blockHash', 'responseSha256'],
         );
         if (!o) return;
-        oneOf(o['id'], `${path}.id`, ['accountByCredId', 'cryptographicParameters', 'blockInfo']);
+        oneOf(o['id'], `${path}.id`, [
+          'accountByCredId',
+          'cryptographicParameters',
+          'blockInfo',
+          'accountKeys',
+        ]);
         text(o['blockHash'], `${path}.blockHash`, HEX64);
         text(o['responseSha256'], `${path}.responseSha256`, HEX64);
         if ((o['id'] === 'accountByCredId') !== 'credId' in o)
           bad(`${path}.credId`, 'is present exactly for an accountByCredId read');
         if ('credId' in o) text(o['credId'], `${path}.credId`, CRED_ID);
+        if ((o['id'] === 'accountKeys') !== 'account' in o)
+          bad(`${path}.account`, 'is present exactly for an accountKeys read');
+        if ('account' in o) text(o['account'], `${path}.account`, CCD_ACCOUNT);
+        if (o['id'] === 'accountKeys' && !nativePayment)
+          bad(`${path}.id`, 'an accountKeys read belongs to a native payment');
       });
     }
   }
@@ -538,13 +653,10 @@ export function validateReceiptV2(value: unknown): string[] {
                 40,
               ),
           );
-          nullable(co['ageSeconds'], (v) => {
-            if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 4_000_000_000)
-              bad(
-                'body.decoded.attestation.contextBlock.ageSeconds',
-                'must be a whole number of seconds or null',
-              );
-          });
+          nullable(
+            co['ageSeconds'],
+            (v) => void text(v, 'body.decoded.attestation.contextBlock.ageSeconds', UINT, 10),
+          );
         });
         const checks = a['checks'];
         if (!Array.isArray(checks) || checks.length > 16)

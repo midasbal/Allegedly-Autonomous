@@ -5,11 +5,19 @@ import { createPublicClient, formatEther, http } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { NETWORK, readFacilitatorConfig } from './config.js';
-import { buildFacilitator, createFacilitatorApp, evmExactRegistration } from './facilitator.js';
-import { readKeyFile, readTokenFile } from './key-file.js';
+import {
+  buildFacilitator,
+  ccdExactRegistration,
+  createFacilitatorApp,
+  evmExactRegistration,
+} from './facilitator.js';
+import { readCcdKeyFile, readKeyFile, readTokenFile } from './key-file.js';
 import { jsonLogger } from './log.js';
+import { SponsorBudget } from './sponsor-budget.js';
+import { GrpcWebChainReader } from '@allegedly-autonomous/core';
 
-// The facilitator service. The registrations list is where another payment rail would be added later.
+// The facilitator service. The registrations list is where a payment rail is added: the EVM exact scheme, and (when a sponsor
+// key is configured) the native Concordium exact scheme, with the sponsor account as its signer.
 const log = jsonLogger();
 const config = readFacilitatorConfig(process.env);
 const account = privateKeyToAccount(await readKeyFile(config.keyFile, 'facilitator'));
@@ -17,12 +25,49 @@ const authToken = config.authFile
   ? await readTokenFile(config.authFile, 'facilitator auth token')
   : undefined;
 
-const facilitator = buildFacilitator([evmExactRegistration({ account, rpcUrl: config.rpcUrl })]);
+const ccd = config.ccd;
+const sponsorKey = ccd ? await readCcdKeyFile(ccd.sponsorKeyFile, 'sponsor') : undefined;
+// what a settlement cost the sponsor is read from the node after it finalizes (never from the payer)
+const feeReader = ccd
+  ? new GrpcWebChainReader({
+      baseUrl: `${ccd.node.useTls ? 'https' : 'http'}://${ccd.node.host}`,
+      port: ccd.node.port,
+    })
+  : undefined;
+const facilitator = buildFacilitator([
+  evmExactRegistration({ account, rpcUrl: config.rpcUrl }),
+  ...(ccd && sponsorKey
+    ? [
+        ccdExactRegistration({
+          network: ccd.network,
+          sponsorAddress: ccd.sponsorAddress,
+          sponsorKeyHex: sponsorKey,
+          host: ccd.node.host,
+          port: ccd.node.port,
+          useTls: ccd.node.useTls,
+        }),
+      ]
+    : []),
+]);
 const app = createFacilitatorApp({
   facilitator,
   log,
   networks: [NETWORK],
   maxAmount: config.maxAmount,
+  ...(ccd && feeReader
+    ? {
+        ccd: {
+          network: ccd.network,
+          payToAllow: ccd.payToAllow,
+          maxAmount: ccd.maxAmount,
+          sponsor: new SponsorBudget(ccd.budget),
+          feeOf: async (hash: string) => {
+            const found = await feeReader.transactionByHash(hash);
+            return found === null || found.cost === null ? null : BigInt(found.cost);
+          },
+        },
+      }
+    : {}),
   ...(authToken ? { authToken } : {}),
   ...(config.payToAllow ? { payToAllow: config.payToAllow } : {}),
   remoteAddress: (c) => {
@@ -44,6 +89,16 @@ const server = serve(
       signer: account.address,
       auth: authToken !== undefined,
       payToAllowed: config.payToAllow?.length ?? 0,
+      ...(ccd
+        ? {
+            ccdNetwork: ccd.network,
+            ccdSponsor: ccd.sponsorAddress,
+            ccdPayToAllowed: ccd.payToAllow.length,
+            ccdMaxAmount: ccd.maxAmount.toString(),
+            sponsorBudgetMicroCcd: ccd.budget.maxTotalMicroCcd.toString(),
+            sponsorMaxSettlements: ccd.budget.maxSettlements,
+          }
+        : {}),
     });
   },
 );

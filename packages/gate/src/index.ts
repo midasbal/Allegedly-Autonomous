@@ -15,7 +15,14 @@ export {
   type SettleResultHookContext,
   type TofuOptions,
 } from './gate.js';
-export { FileAttestationStore, MemoryAttestationStore, type AttestationStore } from './attestations.js';
+export {
+  AttestationStoreFull,
+  FileAttestationStore,
+  MemoryAttestationStore,
+  type AttestationStore,
+  type AttestationStoreLimits,
+  type AttestationStoreStats,
+} from './attestations.js';
 export {
   accountabilityDeclaration,
   accountabilityExtension,

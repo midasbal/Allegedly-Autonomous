@@ -6,11 +6,14 @@ import { createWalletClient, http, publicActions } from 'viem';
 import type { PrivateKeyAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
 import { x402Facilitator } from '@x402/core/facilitator';
+import { MAX_EXPIRY_OFFSET_SECONDS, toConcordiumFacilitatorSigner } from '@x402/concordium';
+import { ExactConcordiumScheme } from '@x402/concordium/exact/facilitator';
 import { toFacilitatorEvmSigner } from '@x402/evm';
 import { registerExactEvmScheme } from '@x402/evm/exact/facilitator';
 import { KeyedTokenBuckets, type BucketOptions } from '@allegedly-autonomous/gate';
 import { NETWORK } from './config.js';
 import type { Logger } from './log.js';
+import type { SponsorBudget } from './sponsor-budget.js';
 
 /**
  * Adds one payment scheme to a facilitator. The service takes a list of these, so another rail (for example a
@@ -40,6 +43,41 @@ export function evmExactRegistration(options: {
   return (facilitator) => void registerExactEvmScheme(facilitator, { signer, networks: NETWORK });
 }
 
+/**
+ * The native Concordium exact scheme, from @x402/concordium: the payer signs a sponsored transaction and this facilitator,
+ * with the sponsor account as its signer, verifies it, adds its sponsor signature, submits it and waits for finalization.
+ * The sponsor pays the fee in CCD. The package's scheme has no recipient allow-list, amount cap or fee budget of its own:
+ * those are this service's edge (see `ccd` in FacilitatorServiceOptions).
+ */
+export function ccdExactRegistration(options: {
+  /** CAIP-2 network, e.g. ccd:4221332d34e1694168c2a0c0b3fd0f27 (testnet). */
+  network: string;
+  sponsorAddress: string;
+  /** The sponsor's signing key as hex. Read from a file by the caller, never logged. */
+  sponsorKeyHex: string;
+  host: string;
+  port: number;
+  useTls: boolean;
+  finalizationTimeoutMs?: number;
+}): SchemeRegistration {
+  const signer = toConcordiumFacilitatorSigner(options.sponsorAddress, options.sponsorKeyHex, {
+    host: options.host,
+    port: options.port,
+    useTls: options.useTls,
+    network: options.network as never,
+  });
+  return (facilitator) =>
+    void facilitator.register(
+      options.network as never,
+      new ExactConcordiumScheme({
+        signer,
+        requireFinalization: true,
+        finalizationTimeoutMs: options.finalizationTimeoutMs ?? 60_000,
+        maxExpiryOffsetSeconds: MAX_EXPIRY_OFFSET_SECONDS,
+      }),
+    );
+}
+
 /** Builds the official x402 facilitator with the given schemes registered. */
 export function buildFacilitator(registrations: SchemeRegistration[]): x402Facilitator {
   const facilitator = new x402Facilitator();
@@ -65,6 +103,21 @@ export interface FacilitatorServiceOptions {
   payToAllow?: string[];
   /** The largest amount, in atomic units, that one payment may carry. Default 100000 (0.1 USDC). */
   maxAmount?: bigint;
+  /**
+   * The native Concordium rail's edge. A payment on this network is served only to the listed recipients (compared exactly:
+   * a base58 address is case sensitive), only up to the cap, and only while the sponsor's fee budget allows another
+   * settlement. Without it, no ccd network is served.
+   */
+  ccd?: {
+    network: string;
+    /** The only recipients served, as base58 addresses. */
+    payToAllow: string[];
+    /** The most one payment may carry, in the atomic units of its asset (microCCD, or the token's own). */
+    maxAmount: bigint;
+    sponsor: SponsorBudget;
+    /** The fee a finalized settlement cost the sponsor, in microCCD, or null when it cannot be read. */
+    feeOf: (transactionHash: string) => Promise<bigint | null>;
+  };
   limits?: { verify: BucketOptions; settle: BucketOptions };
   now?: () => number;
   /** The caller's address, for throttling. Absent in tests, where every caller is 'unknown'. */
@@ -74,6 +127,7 @@ export interface FacilitatorServiceOptions {
 const MAX_BODY_BYTES = 65_536;
 const MAX_QUEUED_SETTLES = 32;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const CCD_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 const DEFAULT_LIMITS = {
   verify: { capacity: 30, refillPerSecond: 1, maxKeys: 10_000 },
   settle: { capacity: 5, refillPerSecond: 0.2, maxKeys: 10_000 },
@@ -93,7 +147,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
   const { facilitator, log } = options;
   const now = options.now ?? Date.now;
-  const networks = new Set(options.networks ?? [NETWORK]);
+  const ccd = options.ccd;
+  const networks = new Set([...(options.networks ?? [NETWORK]), ...(ccd === undefined ? [] : [ccd.network])]);
+  const ccdRecipients = ccd === undefined ? undefined : new Set(ccd.payToAllow);
   const payTo =
     options.payToAllow === undefined ? undefined : new Set(options.payToAllow.map((a) => a.toLowerCase()));
   const maxAmount = options.maxAmount ?? 100_000n;
@@ -167,6 +223,19 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     const recipient = req['payTo'];
     if (typeof req['network'] !== 'string' || !networks.has(req['network']))
       return c.json({ error: 'network_not_served' }, 400);
+    if (ccd !== undefined && req['network'] === ccd.network) {
+      // the native rail: its own cap and its own allow-list, a base58 recipient compared exactly
+      if (
+        typeof amount !== 'string' ||
+        !/^(0|[1-9][0-9]{0,30})$/.test(amount) ||
+        BigInt(amount) > ccd.maxAmount
+      )
+        return c.json({ error: 'amount_not_served' }, 400);
+      if (typeof recipient !== 'string' || !CCD_ADDRESS.test(recipient))
+        return c.json({ error: 'bad_request' }, 400);
+      if (!ccdRecipients!.has(recipient)) return c.json({ error: 'recipient_not_served' }, 403);
+      return { payload: body['paymentPayload'] as never, requirements: req as never };
+    }
     if (typeof amount !== 'string' || !/^(0|[1-9][0-9]{0,30})$/.test(amount) || BigInt(amount) > maxAmount) {
       return c.json({ error: 'amount_not_served' }, 400);
     }
@@ -175,6 +244,57 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     if (payTo !== undefined && !payTo.has(recipient.toLowerCase()))
       return c.json({ error: 'recipient_not_served' }, 403);
     return { payload: body['paymentPayload'] as never, requirements: req as never };
+  };
+
+  const isCcd = (requirements: unknown): boolean =>
+    ccd !== undefined && isRecord(requirements) && requirements['network'] === ccd.network;
+
+  /**
+   * A native settlement, inside the settle queue: the sponsor's worst-case fee is reserved first (no budget, no submission),
+   * the official scheme verifies and submits, and what the settlement really cost the sponsor is read back and recorded.
+   * Once a transaction hash exists the fee is spent whatever happened after, so the reservation is kept (at its real cost
+   * if it can be read, at the worst case if not). A call that fails before submitting anything is only known by its error,
+   * so it keeps the reservation too: the budget errs towards spending less.
+   */
+  const settleSponsored = async (payload: never, requirements: never): Promise<unknown> => {
+    const reservation = ccd!.sponsor.reserve();
+    if (reservation === null) {
+      log('warn', 'sponsor_budget_exhausted', { ...ccd!.sponsor.snapshot() });
+      return {
+        success: false,
+        errorReason: 'sponsor_budget_exhausted',
+        transaction: '',
+        network: ccd!.network,
+      };
+    }
+    try {
+      const result = await facilitator.settle(payload, requirements);
+      const record = isRecord(result) ? result : {};
+      const hash =
+        typeof record['transaction'] === 'string' && /^[0-9a-f]{64}$/.test(record['transaction'])
+          ? record['transaction']
+          : null;
+      if (hash === null) {
+        reservation.release();
+        return result;
+      }
+      let fee: bigint | null = null;
+      try {
+        fee = await ccd!.feeOf(hash);
+      } catch {
+        fee = null;
+      }
+      reservation.commit(fee);
+      log('info', 'sponsor_fee', {
+        transaction: hash,
+        feeMicroCcd: fee === null ? 'unknown' : fee.toString(),
+        ...ccd!.sponsor.snapshot(),
+      });
+      return result;
+    } catch (error) {
+      reservation.commit(null);
+      throw error;
+    }
   };
 
   const throttled = (c: Context, buckets: KeyedTokenBuckets): Response | null => {
@@ -207,6 +327,9 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     const parsed = await readRequest(c);
     if (parsed instanceof Response) return parsed;
     const started = performance.now();
+    // a native payment is not verified once the sponsor could not pay for its settlement
+    if (isCcd(parsed.requirements) && !ccd!.sponsor.available())
+      return c.json({ isValid: false, invalidReason: 'sponsor_budget_exhausted' });
     try {
       const result = await facilitator.verify(parsed.payload, parsed.requirements);
       const valid = isRecord(result) && result['isValid'] === true;
@@ -225,7 +348,11 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     if (queued >= MAX_QUEUED_SETTLES) return c.json({ error: 'busy' }, 503, { 'Retry-After': '5' });
     queued += 1;
     const started = performance.now();
-    const run = tail.then(() => facilitator.settle(parsed.payload, parsed.requirements));
+    const run = tail.then(() =>
+      isCcd(parsed.requirements)
+        ? settleSponsored(parsed.payload, parsed.requirements)
+        : facilitator.settle(parsed.payload, parsed.requirements),
+    );
     tail = run.catch(() => undefined);
     try {
       const result = await run;

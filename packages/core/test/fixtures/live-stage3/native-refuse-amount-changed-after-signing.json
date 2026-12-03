@@ -1,0 +1,94 @@
+{
+  "name": "native-refuse-amount-changed-after-signing",
+  "note": "One character of the amount changed after the sender signed: refused as amount_mismatch before any chain read.",
+  "recorded": "RECORDED from Concordium testnet. Do not edit by hand.",
+  "receipt": {
+    "body": {
+      "type": "allegedly-autonomous/receipt",
+      "kind": "resolution",
+      "notice": "Resolution receipt. Not proof of payment.",
+      "observedAtUnix": "1796286125",
+      "payment": {
+        "requirements": {
+          "scheme": "exact",
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "amount": "1000",
+          "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "feePayer": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+          "maxTimeoutSeconds": "60"
+        },
+        "accepted": {
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "amount": "1000"
+        },
+        "payloadKind": "ccd-exact-sponsored-v1",
+        "payloadForm": "ccd-exact-sponsored-v1",
+        "tokenClaim": "6b06000000000000",
+        "transaction": {
+          "version": "1",
+          "sender": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "nonce": "72",
+          "expiry": "1796286180",
+          "energy": "300",
+          "numSignatures": "1",
+          "sponsor": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+          "sponsorNumSignatures": "1",
+          "senderSignatures": [
+            {
+              "credential": "0",
+              "key": "0",
+              "signature": "a42c7f5461acfa897937fcc32a7a63bb18d95724f3c14eb9e17c8547279cd008c09eac7a4a0d451cba7238aa82c9581f7b9278dbd2f0229629e3f3b4e9869b0e"
+            }
+          ],
+          "kind": "ccd",
+          "asset": "CCD",
+          "toAddress": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "amount": "1001",
+          "decimals": null,
+          "operationsHex": null
+        }
+      },
+      "payer": null,
+      "chain": null,
+      "binding": {
+        "keyType": "ccd-account",
+        "accepted": [
+          "ccd-account"
+        ],
+        "matched": null
+      },
+      "reads": [],
+      "decoded": null,
+      "policy": {
+        "id": "default",
+        "version": "1",
+        "allowedNetworks": [
+          "eip155:84532",
+          "ccd:4221332d34e1694168c2a0c0b3fd0f27"
+        ],
+        "modules": "refuse",
+        "mandate": "enforce",
+        "acceptNamespaces": [
+          "ccd-account"
+        ]
+      },
+      "policyHash": "1563cb162e906be6e81acc747b608ea966ae2c9a0854775a9dada2ec8c8a6248",
+      "pin": {
+        "result": "none"
+      },
+      "verdict": {
+        "decision": "refuse",
+        "reason": "precheck_failed",
+        "detail": "amount_mismatch"
+      },
+      "recorder": {
+        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
+      }
+    },
+    "recorderSignature": "0x56fe5e5c45ef5d46132970616a59ac3ba85ee6f509a0811ed997ae63aace8bd26d438adf0df714f5de2076d2d4c9590e6efbb86040c668d42d6fdbff1e34f7c61b"
+  },
+  "calls": []
+}

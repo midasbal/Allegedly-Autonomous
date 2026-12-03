@@ -79,7 +79,12 @@ conflictBody.recorder = { address: recorder.address };
 const extra = now.extraReads?.[0];
 if (extra === undefined) throw new Error('payer-migrated-now holds no extra read: record it again');
 const withExtraRead = carried(now);
-withExtraRead.reads.push(clone(extra) as unknown as ReceiptBodyV2['reads'][number]);
+// The recorded extra read is a real getAgentWallet call. That id became replayable with the native rail, so the vector labels
+// the same real bytes with the reserved id operatorOf, which this verifier does not replay (the note says so).
+withExtraRead.reads.push({
+  ...(clone(extra) as unknown as ReceiptBodyV2['reads'][number]),
+  id: 'operatorOf',
+});
 
 type Entry = {
   name: string;
@@ -91,6 +96,14 @@ type Entry = {
   /** What sits beside the receipt and outside its id: the presentation an attestation was checked on. */
   attachments?: unknown;
 };
+function liveFilesOf(stage: string): string[] {
+  const liveDir = resolve(dirname(fileURLToPath(import.meta.url)), '../test/fixtures', stage);
+  if (!existsSync(liveDir)) return [];
+  return readdirSync(liveDir)
+    .filter((f) => f.endsWith('.json'))
+    .sort()
+    .map((f) => resolve(liveDir, f));
+}
 const entries: Entry[] = [
   {
     name: 'refuse-binding-conflict-from-recorded-reads',
@@ -119,7 +132,7 @@ const entries: Entry[] = [
   {
     name: 'accept-with-unknown-read-id-replays-as-skip',
     fixture: now,
-    note: 'The recorded accept above with one more real read, getAgentWallet of the selected agent at the same block. The id is registered but reserved, so a verifier of this version does not replay it: it reports that read as skip and every other check passes.',
+    note: 'The recorded accept above with one more read at the same block: the bytes of a real getAgentWallet call of the selected agent, labelled with the reserved id operatorOf (getAgentWallet itself is replayed since the native rail). The id is registered but reserved, so a verifier of this version does not replay it: it reports that read as skip and every other check passes.',
     body: withExtraRead,
   },
   {
@@ -150,19 +163,19 @@ const entries: Entry[] = [
 
 // The receipts the gate made during the Stage 2 live checks (owner mandate, key rotation), carried unchanged from the
 // fixtures scripts/record-live-receipts-v2.ts wrote. Each is a real receipt whose replay passed against the live testnet.
-const liveDir = resolve(dirname(fileURLToPath(import.meta.url)), '../test/fixtures/live-stage2');
-if (existsSync(liveDir))
-  for (const file of readdirSync(liveDir)
-    .filter((f) => f.endsWith('.json'))
-    .sort()) {
-    const live = JSON.parse(readFileSync(resolve(liveDir, file), 'utf8')) as {
+// Stage 3 adds the receipts of the native Concordium rail, recorded the same way (scripts/record-live-native.ts).
+for (const stage of ['live-stage2', 'live-stage3'])
+  for (const file of liveFilesOf(stage)) {
+    const live = JSON.parse(readFileSync(file, 'utf8')) as {
       name: string;
       note: string;
       receipt: { body: ReceiptBodyV2; recorderSignature?: string; attachments?: unknown };
     };
+    // a receipt refused before any chain read pins no block, which a vector must say: it stays a live fixture and a unit test
+    if (live.receipt.body.chain === null) continue;
     entries.push({
       name: live.name,
-      fixture: { name: `live-stage2/${live.name}` },
+      fixture: { name: `${stage}/${live.name}` },
       note: live.note,
       body: live.receipt.body,
       ...(live.receipt.recorderSignature !== undefined

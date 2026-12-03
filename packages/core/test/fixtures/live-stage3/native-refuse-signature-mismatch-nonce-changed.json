@@ -1,0 +1,164 @@
+{
+  "name": "native-refuse-signature-mismatch-nonce-changed",
+  "note": "The nonce changed after the sender signed, a field only the signature covers: the signature does not verify against the account keys at the pinned block.",
+  "recorded": "RECORDED from Concordium testnet. Do not edit by hand.",
+  "receipt": {
+    "body": {
+      "type": "allegedly-autonomous/receipt",
+      "kind": "resolution",
+      "notice": "Resolution receipt. Not proof of payment.",
+      "observedAtUnix": "1796286127",
+      "payment": {
+        "requirements": {
+          "scheme": "exact",
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "amount": "1000",
+          "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "feePayer": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+          "maxTimeoutSeconds": "60"
+        },
+        "accepted": {
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "asset": "CCD",
+          "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "amount": "1000"
+        },
+        "payloadKind": "ccd-exact-sponsored-v1",
+        "payloadForm": "ccd-exact-sponsored-v1",
+        "tokenClaim": "6b06000000000000",
+        "transaction": {
+          "version": "1",
+          "sender": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "nonce": "73",
+          "expiry": "1796286182",
+          "energy": "300",
+          "numSignatures": "1",
+          "sponsor": "3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2",
+          "sponsorNumSignatures": "1",
+          "senderSignatures": [
+            {
+              "credential": "0",
+              "key": "0",
+              "signature": "a8d70423f2811505290c7e16742da3371058241fa784f4513e8b3790a2e12db75e294ccdd65209e97fc1e7d83161e170ecb5d69d0f648090ba4e43f52d2b520e"
+            }
+          ],
+          "kind": "ccd",
+          "asset": "CCD",
+          "toAddress": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+          "amount": "1000",
+          "decimals": null,
+          "operationsHex": null
+        }
+      },
+      "payer": null,
+      "chain": {
+        "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+        "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+        "block": {
+          "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b",
+          "height": "51613501",
+          "slotTime": "2026-12-03T08:22:04.605Z"
+        },
+        "keyRegistry": {
+          "index": "12801",
+          "subindex": "0"
+        },
+        "agentRegistry": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "nodes": [
+          {
+            "endpoint": "grpc.testnet.concordium.com:20000",
+            "transport": "tls",
+            "role": "primary"
+          }
+        ]
+      },
+      "binding": {
+        "keyType": "ccd-account",
+        "accepted": [
+          "ccd-account"
+        ],
+        "matched": null
+      },
+      "reads": [],
+      "nodeReads": [
+        {
+          "id": "accountKeys",
+          "blockHash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b",
+          "account": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+          "responseSha256": "1004efba42ea960af6065fcf15d43978b52c9a4f6fdc337fcd804c186ab99ba6"
+        }
+      ],
+      "decoded": null,
+      "policy": {
+        "id": "default",
+        "version": "1",
+        "allowedNetworks": [
+          "eip155:84532",
+          "ccd:4221332d34e1694168c2a0c0b3fd0f27"
+        ],
+        "modules": "refuse",
+        "mandate": "enforce",
+        "acceptNamespaces": [
+          "ccd-account"
+        ]
+      },
+      "policyHash": "1563cb162e906be6e81acc747b608ea966ae2c9a0854775a9dada2ec8c8a6248",
+      "pin": {
+        "result": "none"
+      },
+      "verdict": {
+        "decision": "refuse",
+        "reason": "signature_mismatch"
+      },
+      "recorder": {
+        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
+      }
+    },
+    "recorderSignature": "0x1a520624bf553b8b237dc1c949dce987fbe7263ebc6e5737b0851ca4c614627b3fe2e6acb593b6a7939e439fc2556f3c2a06ec3f115ccb4fd85c74193c3f8f741b"
+  },
+  "calls": [
+    {
+      "method": "genesisHash",
+      "args": null,
+      "result": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796"
+    },
+    {
+      "method": "blockInfo",
+      "args": {
+        "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b"
+      },
+      "result": {
+        "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b",
+        "height": "51613501",
+        "slotTime": "2026-12-03T08:22:04.605Z",
+        "finalized": true
+      }
+    },
+    {
+      "method": "accountKeys",
+      "args": {
+        "address": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "blockHash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b"
+      },
+      "result": {
+        "accountAddress": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "threshold": 1,
+        "credentials": {
+          "0": {
+            "threshold": 1,
+            "keys": {
+              "0": {
+                "schemeId": "Ed25519",
+                "verifyKey": "4d4ce752bf370cf04eaaaf8711fd412fa05d7cef61ec2e677b6b6b50d86a3cbd"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -26,6 +26,12 @@ export interface PinBook {
 const MAX_PINS = 10_000;
 const ADDRESS = /^0x[0-9a-f]{40}$/;
 const CCD_ACCOUNT = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+/**
+ * What a pin is keyed by: an EVM signer address in lowercase, or, for a native Concordium payment, the sender account as it is
+ * (a base58 address is case sensitive, so it is never lowercased). The two cannot collide: base58 has no "0".
+ */
+const pinKey = (payer: string): string => (payer.startsWith('0x') ? payer.toLowerCase() : payer);
+const isPinKey = (key: string): boolean => ADDRESS.test(key) || CCD_ACCOUNT.test(key);
 const TOKEN = /^[0-9a-f]{16}$/;
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -92,7 +98,7 @@ export class FilePinBook implements PinBook {
         throw new Error('the pin file has an unexpected shape');
       for (const [payer, value] of Object.entries(parsed)) {
         const record = readRecord(value);
-        if (!ADDRESS.test(payer) || record === null) throw new Error('the pin file holds an invalid entry');
+        if (!isPinKey(payer) || record === null) throw new Error('the pin file holds an invalid entry');
         pins.set(payer, record);
       }
     }
@@ -100,15 +106,20 @@ export class FilePinBook implements PinBook {
   }
 
   get(payer: string): PinRecord | undefined {
-    return this.pins.get(payer.toLowerCase());
+    return this.pins.get(pinKey(payer));
   }
 
-  /** The signer with the latest update among those pinned to a token. Ties go to the signer whose address sorts first. */
+  /**
+   * The signer with the latest update among those pinned to a token. Ties go to the signer whose address sorts first. Only EVM
+   * signers count: continuity is for a new KEY of the same agent, and a native account is not a key to continue from (and a
+   * continued pin names its previous signer as an EVM address).
+   */
   byToken(token: string): { signer: string; record: PinRecord } | undefined {
     const signers = this.tokens.get(token);
     if (signers === undefined) return undefined;
     let best: { signer: string; record: PinRecord } | undefined;
     for (const signer of signers) {
+      if (!ADDRESS.test(signer)) continue;
       const record = this.pins.get(signer);
       if (record === undefined || record.token !== token) continue;
       if (
@@ -123,8 +134,9 @@ export class FilePinBook implements PinBook {
 
   /** Saves one pin. Saves run one at a time, so each file written holds every pin saved before it. */
   put(payer: string, record: PinRecord): Promise<void> {
-    const key = payer.toLowerCase();
-    if (!ADDRESS.test(key)) return Promise.reject(new Error('a pin is keyed by an EVM address'));
+    const key = pinKey(payer);
+    if (!isPinKey(key))
+      return Promise.reject(new Error('a pin is keyed by an EVM address or a Concordium account'));
     const run = this.queue.then(
       () => this.save(key, record),
       () => this.save(key, record),

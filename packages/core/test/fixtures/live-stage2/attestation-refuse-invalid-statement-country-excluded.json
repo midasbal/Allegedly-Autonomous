@@ -1,10 +1,10 @@
 {
   "recorded": "RECORDED from the live Concordium testnet and Base Sepolia run of Stage 2 pass 1. Do not edit by hand.",
   "name": "attestation-refuse-invalid-statement-country-excluded",
-  "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with countryIn DE, FR, which excludes the identity's value: attestation_invalid on statement:countryIn.",
+  "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with countryIn DE, FR, which excludes the identity's value: attestation_invalid on statement:countryIn. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
   "receipt": {
     "v": "2",
-    "id": "39b6b669ab4356ade0550e0a560ef512313f7fb703b7a2131e8b2d8e93b71304",
+    "id": "57b441f1bc47f984f356e735b0c0961d0541f1d43cfb7a2b022736980854f593",
     "body": {
       "type": "allegedly-autonomous/receipt",
       "kind": "resolution",
@@ -227,7 +227,7 @@
           "contextBlock": {
             "hash": "2e165c56d5d1d7988cea045cd2f0ecd40ef443e318799fa3560da8ba715ddac2",
             "slotTime": "2026-12-03T07:07:14.605Z",
-            "ageSeconds": 334
+            "ageSeconds": "334"
           },
           "checks": [
             {
@@ -280,7 +280,7 @@
         "modules": "refuse",
         "attestation": "require",
         "attestationRequirement": {
-          "maxAgeSeconds": 3600,
+          "maxAgeSeconds": "3600",
           "statements": [
             {
               "type": "countryIn",
@@ -292,7 +292,7 @@
           ]
         }
       },
-      "policyHash": "25f40a84a83da3444c8906abb3b8bb250573551542fab0d90ab6cec622c774c1",
+      "policyHash": "86c8e3b0f3949cd2476facdffc3ecfe02534f4ca56697a9be2131f1f588371a5",
       "pin": {
         "result": "none"
       },
@@ -300,12 +300,8 @@
         "decision": "refuse",
         "reason": "attestation_invalid",
         "detail": "statement:countryIn"
-      },
-      "recorder": {
-        "address": "0xfd9559F4d4c19Bf286Ba03A99cf1014CB0efb18B"
       }
     },
-    "recorderSignature": "0xe86538d27e001188bc8104d1480d52a7e1cbc234433d680f5de343effb7d3bfa0c5b3b74e9d520cc8a0d5407931042c1f033db3a73c55d925fb8dfc40538e7271b",
     "attachments": {
       "attestationPresentation": {
         "type": [
@@ -1602,5 +1598,6 @@
         "result": "skip"
       }
     ]
-  }
+  },
+  "migrated": true
 }

@@ -378,6 +378,12 @@ export interface BuildPresentationInput {
   ownerAccount: string;
   /** A finalized block's hash, which the proof covers. Its slot time is what freshness is judged on. */
   contextBlockHash: string;
+  /**
+   * ONLY for a test fixture: a resource id other than the token address, with the nonce still the one for the token address
+   * and the owner. A presentation like that is what the resource-id check exists to refuse, and it cannot be made any other
+   * way. The product never sets it.
+   */
+  resourceIdForTests?: string;
   statements: ProvableStatement[];
   globalContext: CryptographicParameters;
 }
@@ -412,7 +418,8 @@ export function buildPresentation(input: BuildPresentationInput): VerifiablePres
     VerificationRequestV1.createSimpleContext(
       hexToBytes(attestationNonce(input.tokenAddress, input.ownerAccount)),
       ATTESTATION_CONNECTION_ID,
-      input.tokenAddress,
+      // always the token address, except for a test fixture that must be wrong on this one field and right on the nonce
+      input.resourceIdForTests ?? input.tokenAddress,
       ATTESTATION_CONTEXT_STRING,
     ),
     [{ label: 'BlockHash', context: BlockHash.fromHexString(input.contextBlockHash) }],

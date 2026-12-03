@@ -1,10 +1,10 @@
 {
   "recorded": "RECORDED from the live Concordium testnet and Base Sepolia run of Stage 2 pass 1. Do not edit by hand.",
   "name": "attestation-refuse-invalid-freshness-max-age-60",
-  "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with a maximum age of 60 seconds, smaller than the presentation's age: attestation_invalid on freshness.",
+  "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with a maximum age of 60 seconds, smaller than the presentation's age: attestation_invalid on freshness. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
   "receipt": {
     "v": "2",
-    "id": "75f68569d9f07d129e897a263cd4da78b37df3dd1bbe7cc55ec2e583a90287b7",
+    "id": "0b5a11a9dfddc19b0ac785d272804827edbb0d181b6c0ec83d23296185455968",
     "body": {
       "type": "allegedly-autonomous/receipt",
       "kind": "resolution",
@@ -227,7 +227,7 @@
           "contextBlock": {
             "hash": "2e165c56d5d1d7988cea045cd2f0ecd40ef443e318799fa3560da8ba715ddac2",
             "slotTime": "2026-12-03T07:07:14.605Z",
-            "ageSeconds": 330
+            "ageSeconds": "330"
           },
           "checks": [
             {
@@ -288,11 +288,11 @@
         "modules": "refuse",
         "attestation": "require",
         "attestationRequirement": {
-          "maxAgeSeconds": 60,
+          "maxAgeSeconds": "60",
           "statements": [
             {
               "type": "minAge",
-              "years": 18
+              "years": "18"
             },
             {
               "type": "idNotExpired"
@@ -308,7 +308,7 @@
           ]
         }
       },
-      "policyHash": "c6c05a5145fe725d67b9efb3994b33c049c9b90f78f697b3e2c664a12996f5c2",
+      "policyHash": "b589e0ba99fabfe054af49d4cb4367cff997fbcdd3406d7670c37bafda34ae65",
       "pin": {
         "result": "none"
       },
@@ -316,12 +316,8 @@
         "decision": "refuse",
         "reason": "attestation_invalid",
         "detail": "freshness"
-      },
-      "recorder": {
-        "address": "0x57F5d3C1CC0dD0aB1d188CA511754B7686853Ddd"
       }
     },
-    "recorderSignature": "0xa51bc0f658882ca2e8041e2b7509b0c36fbcf8374f52c2ea04678cdba594f9d603030cbac5e75ce330c48bbf455d7b7ccb7f907445487a50d77196ef18f7ac0e1b",
     "attachments": {
       "attestationPresentation": {
         "type": [
@@ -1618,5 +1614,6 @@
         "result": "skip"
       }
     ]
-  }
+  },
+  "migrated": true
 }

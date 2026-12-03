@@ -5,7 +5,8 @@
 // is the answers of the node, so that each check can be failed on its own: the credential's months, the account it belongs
 // to, which blocks exist and whether they are finalized, and what is stored at aa/attestation.
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type {
   BlockInfo,
   ChainReader,
@@ -29,10 +30,27 @@ export interface AttestationFixture {
   presentationSha256: string;
 }
 
+const here = dirname(fileURLToPath(import.meta.url));
+
 export const loadAttestationFixture = (): AttestationFixture =>
   JSON.parse(
-    readFileSync(resolve(__dirname, '../fixtures/attestation/fixture.json'), 'utf8'),
+    readFileSync(resolve(here, '../fixtures/attestation/fixture.json'), 'utf8'),
   ) as AttestationFixture;
+
+/** A presentation with the right nonce for the fixture's agent and owner and another resource id (made offline, no transaction). */
+export interface WrongResourceFixture {
+  token: string;
+  tokenAddress: string;
+  owner: string;
+  nonce: string;
+  resourceId: string;
+  presentation: Record<string, unknown>;
+  presentationSha256: string;
+}
+export const loadWrongResourceFixture = (): WrongResourceFixture =>
+  JSON.parse(
+    readFileSync(resolve(here, '../fixtures/attestation/wrong-resource.json'), 'utf8'),
+  ) as WrongResourceFixture;
 
 export const hexOf = (text: string): string => Buffer.from(text, 'utf8').toString('hex');
 

@@ -52,7 +52,8 @@ export interface PaymentEvaluation {
 }
 
 export interface EvaluateOptions {
-  policy: Policy;
+  /** Only the allowed networks are read. A receipt's policy (whose attestation requirement is in its wire form) is accepted too. */
+  policy: Omit<Policy, 'attestationRequirement'>;
   /** The counterparty clock, in unix seconds. */
   nowUnix: number;
 }
@@ -92,7 +93,8 @@ export function parseRequirements(input: unknown): X402Requirements {
   if (extra !== undefined) {
     if (!isRecord(extra)) throw new Error('requirements.extra must be an object');
     const copy: NonNullable<X402Requirements['extra']> = {};
-    for (const key of ['name', 'version', 'assetTransferMethod'] as const) {
+    // feePayer: the native Concordium rail's requirement names the facilitator account that sponsors the transaction
+    for (const key of ['name', 'version', 'assetTransferMethod', 'feePayer'] as const) {
       const v = extra[key];
       if (v !== undefined) copy[key] = requireString(v, `extra.${key}`);
     }

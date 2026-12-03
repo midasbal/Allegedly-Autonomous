@@ -9,15 +9,18 @@ import {
   x402ResourceServer,
   type RoutesConfig,
 } from '@x402/core/server';
+import { ExactConcordiumScheme } from '@x402/concordium/exact/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { paymentMiddlewareFromHTTPServer } from '@x402/hono';
 import {
   MAX_PRESENTATION_BYTES,
   looksLikePresentation,
   presentationCanonicalBytes,
+  presentationSha256,
   type AccountabilityAdvert,
 } from '@allegedly-autonomous/core';
 import {
+  AttestationStoreFull,
   KeyedTokenBuckets,
   type AttestationStore,
   RECEIPT_HEADER,
@@ -30,7 +33,7 @@ import {
   type RequestScope,
   type StoredReceipt,
 } from '@allegedly-autonomous/gate';
-import { NETWORK } from './config.js';
+import { NETWORK, type SellerCcdConfig } from './config.js';
 import type { Logger } from './log.js';
 import { trackReadiness, type BackoffOptions } from './readiness.js';
 
@@ -39,6 +42,11 @@ export interface SellerOptions {
   store: ReceiptStore;
   /** Where the money goes. Any EVM address; the seller never needs its key. */
   payTo: string;
+  /**
+   * The native Concordium rail, beside the EVM one: the account that is paid, and what one call costs in each asset taken
+   * (`CCD`, or a protocol-level token such as EUDemo). Absent: EVM payments only.
+   */
+  ccd?: SellerCcdConfig;
   facilitatorUrl: string;
   /** A bearer token the facilitator wants, if it wants one. Sent to the facilitator only. */
   facilitatorToken?: string;
@@ -64,10 +72,16 @@ export interface SellerOptions {
    */
   advertise?: AccountabilityAdvert;
   /**
-   * Where owner attestation uploads are kept. When present, the seller takes `POST /attestations` (a JSON presentation, at
-   * most 32 KB) and returns its SHA-256; the gate looks presentations up here by the hash a payment names.
+   * Where owner attestation uploads are kept. When present, the seller takes `POST /attestations/<agent token>` (a JSON
+   * presentation, at most 32 KB) and returns its SHA-256; the gate looks presentations up here by the hash a payment names.
+   * It needs `attestationAnchor`.
    */
   attestations?: AttestationStore;
+  /**
+   * The hash the agent's owner anchored at aa/attestation on that token, read at a finalized block now, or null when there is
+   * none. An upload is kept only if its canonical hash is this one. A function that throws makes the upload answer 503.
+   */
+  attestationAnchor?: (token: string) => Promise<string | null>;
   /** Milliseconds since the epoch. Injected for tests. */
   now?: () => number;
   /** Looks up the caller's address when the app is run behind a Node server. Absent in tests. */
@@ -79,6 +93,7 @@ const MAX_BODY_BYTES = 1024;
 /** Where an agent uploads an owner attestation. Fixed, so the agent needs no more than the seller's origin. */
 export const UPLOAD_PATH = '/attestations';
 const RECEIPT_ID = /^[0-9a-f]{64}$/;
+const TOKEN_ID = /^[0-9a-f]{16}$/;
 const IPISH = /^[0-9a-fA-F:.]{2,45}$/;
 
 /** The paid routes. Prices are in dollars and are small on purpose: this is testnet money. */
@@ -153,6 +168,11 @@ function summary(stored: StoredReceipt) {
 /** Builds the seller: paid routes behind the gate, plus read-only receipt endpoints. */
 export function createSeller(options: SellerOptions): Hono {
   const { gate, store, log } = options;
+  // keeping uploads without checking them against the chain is not a mode this seller has
+  if (options.attestations !== undefined && options.attestationAnchor === undefined)
+    throw new Error(
+      'a seller that keeps attestation uploads needs attestationAnchor, to check them against the chain',
+    );
   const now = options.now ?? Date.now;
   const app = new Hono();
   const reads = new KeyedTokenBuckets({ capacity: 60, refillPerSecond: 1, maxKeys: 10_000 }, now);
@@ -192,7 +212,7 @@ export function createSeller(options: SellerOptions): Hono {
   app.use('*', secureHeaders());
   // the one POST this seller takes is an owner attestation upload, and only when the seller keeps attestations
   const isUpload = (c: Context): boolean =>
-    options.attestations !== undefined && c.req.method === 'POST' && c.req.path === UPLOAD_PATH;
+    options.attestations !== undefined && c.req.method === 'POST' && c.req.path.startsWith(`${UPLOAD_PATH}/`);
   app.use('*', async (c, next) => {
     if (c.req.method !== 'GET' && c.req.method !== 'HEAD' && c.req.method !== 'OPTIONS' && !isUpload(c)) {
       return c.json({ error: 'method_not_allowed' }, 405, { Allow: 'GET, HEAD, OPTIONS' });
@@ -274,12 +294,30 @@ export function createSeller(options: SellerOptions): Hono {
         : {}),
     }),
   ).register(NETWORK, new ExactEvmScheme());
+  // The native Concordium rail sits beside the EVM one in the same resource server: its scheme is registered for its own
+  // network, and a paid route lists both. The requirements the native entry carries (the facilitator's fee payer, in `extra`)
+  // are filled in from the facilitator's supported list, as for the EVM entry.
+  const ccd = options.ccd;
+  if (ccd !== undefined) server.register(ccd.network as `${string}:${string}`, new ExactConcordiumScheme());
   gate.attach(server);
   if (options.advertise !== undefined) server.registerExtension(accountabilityExtension());
   const routes: RoutesConfig = {};
   for (const [route, spec] of Object.entries(options.paidRoutes ?? PAID_ROUTES)) {
+    const evmEntry = { scheme: 'exact', price: spec.price, network: NETWORK, payTo: options.payTo } as const;
     routes[route] = {
-      accepts: { scheme: 'exact', price: spec.price, network: NETWORK, payTo: options.payTo },
+      accepts:
+        ccd === undefined
+          ? evmEntry
+          : [
+              evmEntry,
+              ...ccd.offers.map((offer) => ({
+                scheme: 'exact',
+                price: { amount: offer.amount, asset: offer.asset },
+                network: ccd.network as `${string}:${string}`,
+                payTo: ccd.payTo,
+                maxTimeoutSeconds: ccd.maxTimeoutSeconds,
+              })),
+            ],
       description: spec.description,
       mimeType: 'application/json',
       ...(options.advertise !== undefined
@@ -345,7 +383,15 @@ export function createSeller(options: SellerOptions): Hono {
   );
 
   // free handlers
-  app.get('/health', (c) => c.json({ ok: true, facilitatorReady: readiness.isReady(), warmup: warmState }));
+  app.get('/health', (c) =>
+    c.json({
+      ok: true,
+      facilitatorReady: readiness.isReady(),
+      warmup: warmState,
+      // a full attestation store refuses new uploads (it never drops one), so an operator needs to see it here
+      ...(options.attestations ? { attestations: options.attestations.stats() } : {}),
+    }),
+  );
 
   const readGuard = (c: Context): Response | null => {
     const taken = reads.take(clientOf(c));
@@ -399,17 +445,28 @@ export function createSeller(options: SellerOptions): Hono {
     return c.json(stored.receipt);
   });
 
-  // An owner attestation upload. The agent sends its presentation here BEFORE it pays and the payment names it by hash.
-  // What is kept is only what parses as a presentation, by the hash of its canonical bytes, and nothing about who sent it.
-  // Uploads have their own, smaller allowance per client than reads do.
+  // An owner attestation upload: POST /attestations/<agent token>. The agent sends its presentation here BEFORE it pays and the
+  // payment names it by hash. It is kept only if the SHA-256 of its canonical bytes is the hash the agent's OWNER anchored at
+  // aa/attestation on that token, read at a finalized block now, so a stranger cannot fill the store with presentations
+  // nobody anchored, and a presentation cannot be stored for the wrong agent. Anything else is refused and nothing is kept.
+  // Every request costs a chain read, so there are two allowances: one per client, and one for all clients together.
   const uploads = new KeyedTokenBuckets({ capacity: 6, refillPerSecond: 0.1, maxKeys: 10_000 }, now);
-  app.post(UPLOAD_PATH, async (c) => {
+  const uploadsAll = new KeyedTokenBuckets({ capacity: 60, refillPerSecond: 2, maxKeys: 1 }, now);
+  app.post(`${UPLOAD_PATH}/:token`, async (c) => {
     const keep = options.attestations!;
+    const lookup = options.attestationAnchor!;
     const taken = uploads.take(clientOf(c));
     if (!taken.ok)
       return c.json({ error: 'throttled', detail: 'client' }, 429, {
         'Retry-After': String(taken.retryAfterSeconds),
       });
+    const all = uploadsAll.take('all');
+    if (!all.ok)
+      return c.json({ error: 'throttled', detail: 'capacity' }, 429, {
+        'Retry-After': String(all.retryAfterSeconds),
+      });
+    const token = c.req.param('token');
+    if (!TOKEN_ID.test(token)) return c.json({ error: 'bad_token' }, 400);
     let presentation: unknown;
     try {
       presentation = JSON.parse(await c.req.text());
@@ -420,11 +477,29 @@ export function createSeller(options: SellerOptions): Hono {
     let sha: string;
     try {
       // the canonical form is what is hashed, and what must fit: a presentation that cannot be canonicalized is refused
-      if (presentationCanonicalBytes(presentation).length > MAX_PRESENTATION_BYTES)
-        return c.json({ error: 'body_too_large' }, 413);
-      sha = await keep.put(presentation);
+      const bytes = presentationCanonicalBytes(presentation);
+      if (bytes.length > MAX_PRESENTATION_BYTES) return c.json({ error: 'body_too_large' }, 413);
+      sha = presentationSha256(presentation);
     } catch {
       return c.json({ error: 'not_a_presentation' }, 400);
+    }
+    let anchored: string | null;
+    try {
+      anchored = await lookup(token);
+    } catch {
+      return c.json({ error: 'chain_unavailable' }, 503, { 'Retry-After': '5' });
+    }
+    if (anchored === null) return c.json({ error: 'no_anchor' }, 404);
+    if (anchored !== sha) return c.json({ error: 'anchor_mismatch' }, 403);
+    try {
+      await keep.put(presentation);
+    } catch (error) {
+      if (error instanceof AttestationStoreFull) {
+        // never evicted to make room: an operator has to look at this
+        log('warn', 'attestation_store_full', { ...error.stats });
+        return c.json({ error: 'store_full' }, 507);
+      }
+      throw error;
     }
     return c.json({ sha256: sha }, 201);
   });

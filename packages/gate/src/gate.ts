@@ -1,8 +1,10 @@
 import {
   DEFAULT_POLICY,
   TESTNET_REGISTRY,
+  evaluateCcdPayment,
   evaluatePayment,
   finalizeReceiptV2,
+  isCcdRequirements,
   parseAcceptNamespaces,
   parseAttestationRequirement,
   parseRequirements,
@@ -54,6 +56,11 @@ export interface GateEvent {
   payer?: string;
   blockHeight?: string;
   transaction?: string;
+  /**
+   * On an accepted native payment: the agent's registered wallet is its owner's own account, so the payment identifies the
+   * owner, not a separate agent wallet. A weak attribution, flagged for the operator.
+   */
+  weakAttribution?: boolean;
 }
 
 export interface GateLimits {
@@ -128,6 +135,8 @@ interface Pending {
 
 const MAX_PENDING = 10_000;
 const TX_HASH = /^0x[0-9a-fA-F]{64}$/;
+/** A Concordium transaction hash: 64 lowercase hex characters, with no prefix. */
+const CCD_TX_HASH = /^[0-9a-f]{64}$/;
 const NETWORK = /^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/;
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 
@@ -138,6 +147,16 @@ function paymentKey(payload: unknown): string | null {
   if (typeof payload !== 'object' || payload === null) return null;
   const inner = (payload as { payload?: unknown }).payload;
   if (typeof inner !== 'object' || inner === null) return null;
+  // a native payment: the sender account and its transaction nonce (an account's nonce is used once)
+  const signed = (inner as { signedTransaction?: unknown }).signedTransaction;
+  if (typeof signed === 'object' && signed !== null) {
+    const header = (signed as { header?: unknown }).header;
+    if (typeof header !== 'object' || header === null) return null;
+    const { sender, nonce } = header as { sender?: unknown; nonce?: unknown };
+    if (typeof sender !== 'string' || sender.length > 64) return null;
+    if (typeof nonce !== 'number' && typeof nonce !== 'string') return null;
+    return `ccd:${sender}:${String(nonce).slice(0, 24)}`;
+  }
   const authorization = (inner as { authorization?: unknown }).authorization;
   if (typeof authorization !== 'object' || authorization === null) return null;
   const { from, nonce } = authorization as { from?: unknown; nonce?: unknown };
@@ -168,7 +187,15 @@ function refusalReason(verdict: VerdictV2): string {
  */
 export function isPublishable(receipt: AnyReceipt, nowUnix: number): boolean {
   if (receipt.settlement !== undefined) return true;
-  const authorization = receipt.body.payment.authorization;
+  const payment = receipt.body.payment;
+  if (payment.payloadKind === 'ccd-exact-sponsored-v1') {
+    // a native payment's transaction needs the sponsor's signature before anyone can submit it, so it is a weaker secret than an
+    // EVM authorization, but the same rule is kept: public once settled, or once its own expiry has passed (with a minute)
+    if (payment.transaction === null) return true;
+    const expiry = Number(payment.transaction.expiry);
+    return Number.isSafeInteger(expiry) && expiry + 60 < nowUnix;
+  }
+  const authorization = payment.authorization;
   if (authorization === null) return true;
   const validBefore = Number(authorization.validBefore);
   return Number.isSafeInteger(validBefore) && validBefore + 60 < nowUnix;
@@ -285,9 +312,23 @@ export class AccountabilityGate {
     }
 
     // The signer is recovered first, with no chain read, so pins and throttles are keyed on who really signed.
+    // A native payment has no recovered key: its sender account is only CLAIMED until resolveV2 has checked the signature
+    // against the account's keys, so what a forger can choose (the sender it names) never keys a throttle: those are keyed
+    // by the client. The claimed sender selects a pin, which can only narrow a payment that is then refused for its signature.
     const nowUnix = Math.floor(this.now() / 1000);
-    const early = await evaluatePayment(ctx.paymentPayload, requirements, { policy: this.policy, nowUnix });
-    const signer = early.recovered?.address.toLowerCase();
+    const native = isCcdRequirements(requirements);
+    const early = native
+      ? undefined
+      : await evaluatePayment(ctx.paymentPayload, requirements, { policy: this.policy, nowUnix });
+    const claimedSender = native
+      ? evaluateCcdPayment(ctx.paymentPayload, requirements, {
+          allowedNetworks: this.policy.allowedNetworks,
+          nowUnix,
+        }).payment.transaction?.sender
+      : undefined;
+    const signer = native ? claimedSender : early?.recovered?.address.toLowerCase();
+    // what the throttles are keyed on: the recovered signer, or for a native payment the client that sent it
+    const throttleKey = native ? `ccd-client:${scope?.client ?? 'unknown'}` : signer;
     const pinned = this.pinFor(signer);
     const policy: Policy = pinned.pin === undefined ? this.policy : { ...this.policy, pin: pinned.pin };
 
@@ -299,7 +340,7 @@ export class AccountabilityGate {
         throttle = { detail: 'capacity', retryAfterSeconds: 1 };
         return { ok: false, detail: 'capacity' };
       }
-      const taken = this.payerBuckets.take(who.address.toLowerCase());
+      const taken = this.payerBuckets.take(native ? throttleKey! : who.address.toLowerCase());
       if (!taken.ok) {
         release();
         throttle = { detail: 'payer', retryAfterSeconds: taken.retryAfterSeconds };
@@ -343,7 +384,8 @@ export class AccountabilityGate {
     if (verdict.reason === 'rate_limited') {
       if (scope !== undefined && throttle !== undefined) scope.throttle = throttle;
       // A throttle writes a receipt only within a small per-payer budget, so a flood cannot fill the store.
-      const budget = signer === undefined ? { ok: false as const } : this.throttleReceipts.take(signer);
+      const budget =
+        throttleKey === undefined ? { ok: false as const } : this.throttleReceipts.take(throttleKey);
       this.emit({
         event: 'throttled',
         detail: verdict.detail,
@@ -392,6 +434,10 @@ export class AccountabilityGate {
       receiptId: receipt.id,
       ...(signer ? { payer: signer } : {}),
       ...(resolution.body.chain ? { blockHeight: resolution.body.chain.block.height } : {}),
+      // an accepted native payment from an agent whose wallet is its owner's own account is flagged for the operator
+      ...(native && verdict.decision === 'accept' && resolution.body.decoded?.agentWalletIsOwner === true
+        ? { weakAttribution: true }
+        : {}),
     });
 
     if (verdict.reason === 'rate_limited') {
@@ -686,9 +732,11 @@ function readSettlement(result: unknown): Settlement | null {
   if (typeof result !== 'object' || result === null) return null;
   const r = result as { success?: unknown; transaction?: unknown; network?: unknown };
   if (r.success !== true) return null;
-  if (typeof r.transaction !== 'string' || !TX_HASH.test(r.transaction)) return null;
   if (typeof r.network !== 'string' || !NETWORK.test(r.network)) return null;
-  return { network: r.network, transactionHash: r.transaction as `0x${string}` };
+  // an EVM hash has its 0x prefix, a Concordium hash is 64 hex characters without one
+  const hash = r.network.startsWith('ccd:') ? CCD_TX_HASH : TX_HASH;
+  if (typeof r.transaction !== 'string' || !hash.test(r.transaction)) return null;
+  return { network: r.network, transactionHash: r.transaction };
 }
 
 const elapsed = (started: number): number => Math.round((performance.now() - started) * 10) / 10;

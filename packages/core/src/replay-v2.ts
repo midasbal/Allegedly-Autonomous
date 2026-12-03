@@ -1,7 +1,17 @@
-import { ATTESTATION_KEY, anchorText, applyAttestation } from './attestation.js';
+import { ATTESTATION_KEY, anchorText, applyAttestation, fromWireRequirement } from './attestation.js';
 import { checkAttestation } from './attestation-sdk.js';
 import { badgeShort } from './token-address.js';
 import { canonicalHash, canonicalJson } from './canonical-json.js';
+import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
+import { CCD_ACCOUNT_NAMESPACE } from './namespaces.js';
+import {
+  ccdMandateTerms,
+  ccdPaymentVerdict,
+  ccdSignableJson,
+  evaluateCcdPayment,
+  verifyCcdSenderSignature,
+  type ReceiptCcdPaymentV2,
+} from './native-ccd.js';
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
 import { decideV2, referenceOwnerV2, type NamespaceView } from './decide-v2.js';
@@ -24,24 +34,61 @@ import {
   expectedParameterJson,
   parseAgentRecord,
   parseAgentRecordExt,
+  parseAgentWallet,
   parseKeyRecord,
   readAgentByExternalReferenceExt,
   readOwnerOfKey,
   parseMetadataRecord,
   type ReadIdV2,
 } from './registry.js';
-import type { ContractId, ReceiptPayment, RegistryAddresses, X402Requirements } from './types.js';
-import { REPLAYABLE_READ_IDS, type ReceiptBodyV2, type ReceiptReadV2, type ReceiptV2 } from './types-v2.js';
+import type { ContractId, ReceiptPayment, RegistryAddresses, Settlement, X402Requirements } from './types.js';
+import {
+  REPLAYABLE_READ_IDS,
+  type ReceiptBodyV2,
+  type ReceiptEvmPaymentV2,
+  type ReceiptReadV2,
+  type ReceiptV2,
+  type VerdictV2,
+} from './types-v2.js';
 
 type Add = (name: string, result: ReplayCheck['result'], detail: string) => void;
 const same = (a: unknown, b: unknown): boolean => canonicalJson(a) === canonicalJson(b);
 const PAYMENT_LEVEL_REASONS = new Set(['precheck_failed', 'unsupported_signature', 'signature_mismatch']);
+/** A native payment is judged before the chain on its shape and on naming an agent. Its signature is checked against the chain. */
+const NATIVE_PAYMENT_LEVEL_REASONS = new Set(['precheck_failed', 'token_claim_missing']);
 const isReplayable = (id: string): id is ReadIdV2 => (REPLAYABLE_READ_IDS as readonly string[]).includes(id);
 
-/** The v1-shaped payment that evaluatePayment produces, rebuilt from a v2 payment. */
-function toV1Payment(p: ReceiptBodyV2['payment']): ReceiptPayment {
+/** The v1-shaped payment that evaluatePayment produces, rebuilt from a v2 EVM payment. */
+function toV1Payment(p: ReceiptEvmPaymentV2): ReceiptPayment {
   const { payloadKind: _kind, payloadForm, ...rest } = p;
   return { ...rest, payloadKind: payloadForm };
+}
+
+/** The payment payload a native receipt's payment was read from, rebuilt from what the receipt records of it. */
+function reconstructCcdPayload(p: ReceiptCcdPaymentV2): unknown {
+  return {
+    x402Version: 2,
+    ...(p.accepted === null
+      ? {}
+      : { accepted: Object.fromEntries(Object.entries(p.accepted).filter(([, value]) => value !== null)) }),
+    payload: p.transaction === null ? {} : { signedTransaction: ccdSignableJson(p.transaction) },
+    ...(p.tokenClaim === null
+      ? {}
+      : { extensions: { [ACCOUNTABILITY_EXTENSION_KEY]: { agentToken: p.tokenClaim } } }),
+  };
+}
+
+function reconstructCcdRequirements(p: ReceiptCcdPaymentV2): X402Requirements {
+  const r = p.requirements;
+  return {
+    scheme: r.scheme,
+    network: r.network,
+    asset: r.asset,
+    amount: r.amount,
+    payTo: r.payTo,
+    ...(r.maxTimeoutSeconds === null ? {} : { maxTimeoutSeconds: Number(r.maxTimeoutSeconds) }),
+    extra: r.feePayer === null ? {} : { feePayer: r.feePayer },
+  };
 }
 
 function reconstructRequirements(p: ReceiptPayment): X402Requirements {
@@ -93,7 +140,7 @@ export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptio
   const checks: ReplayCheck[] = [];
   const add: Add = (name, result, detail) => void checks.push({ name, result, detail });
   const body = receipt.body;
-  const v1Payment = toV1Payment(body.payment);
+  const native = body.payment.payloadKind === 'ccd-exact-sponsored-v1' ? body.payment : null;
 
   // 1. integrity
   const id = receiptId(body);
@@ -109,42 +156,77 @@ export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptio
     hash === body.policyHash ? 'policy hash matches' : `computed ${hash}`,
   );
 
-  // 2. the payment: prechecks, signature rule, digest, key recovery
-  const evaluation = await evaluatePayment(
-    reconstructPayload(v1Payment),
-    reconstructRequirements(v1Payment),
-    {
-      policy: body.policy,
+  // 2. the payment: prechecks, then for an EVM payment the signature rule, digest and key recovery, and for a native payment
+  // the strict decoding of its transaction (its signature is checked against the chain, below)
+  let recoveredPublicKey: string | undefined;
+  let paymentLevel: boolean;
+  let paymentVerdictOk: boolean;
+  let reproducedVerdict: unknown;
+  if (native !== null) {
+    const evaluated = evaluateCcdPayment(reconstructCcdPayload(native), reconstructCcdRequirements(native), {
+      allowedNetworks: body.policy.allowedNetworks,
       nowUnix: Number(body.observedAtUnix),
-    },
-  );
-  const snapshotOk = same(evaluation.payment, v1Payment);
-  add(
-    'payment.snapshot',
-    snapshotOk ? 'pass' : 'fail',
-    snapshotOk
-      ? 'the recorded payment reproduces, including the EIP-712 digest'
-      : 'the recorded payment does not reproduce',
-  );
-  const payerOk = same(
-    evaluation.recovered === null ? null : { kind: 'evm-key', ...evaluation.recovered },
-    body.payer,
-  );
-  add(
-    'payment.signer',
-    payerOk ? 'pass' : 'fail',
-    payerOk ? 'the recovered key and address match' : 'the recovered key differs from the receipt',
-  );
-  const paymentLevel = PAYMENT_LEVEL_REASONS.has(body.verdict.reason);
-  const paymentVerdictOk = paymentLevel
-    ? same(evaluation.verdict, body.verdict)
-    : evaluation.verdict === null;
+    });
+    const snapshotOk = same(evaluated.payment, native);
+    add(
+      'payment.snapshot',
+      snapshotOk ? 'pass' : 'fail',
+      snapshotOk
+        ? 'the recorded native payment reproduces from the transaction it records'
+        : 'the recorded native payment does not reproduce',
+    );
+    // the payer is recorded only when the sender's signature verified; chain replay checks that. Here: it can only be the sender.
+    const payerOk =
+      body.payer === null ||
+      (body.payer.kind === 'ccd-account' &&
+        body.payer.signature === 'verified' &&
+        body.payer.address === native.transaction?.sender);
+    add(
+      'payment.signer',
+      payerOk ? 'pass' : 'fail',
+      payerOk ? 'the payer, if any, is the transaction sender' : 'the payer is not the transaction sender',
+    );
+    reproducedVerdict = ccdPaymentVerdict(evaluated);
+    paymentLevel = NATIVE_PAYMENT_LEVEL_REASONS.has(body.verdict.reason);
+    paymentVerdictOk = paymentLevel ? same(reproducedVerdict, body.verdict) : reproducedVerdict === null;
+  } else {
+    const v1Payment = toV1Payment(body.payment as ReceiptEvmPaymentV2);
+    const evaluation = await evaluatePayment(
+      reconstructPayload(v1Payment),
+      reconstructRequirements(v1Payment),
+      {
+        policy: body.policy,
+        nowUnix: Number(body.observedAtUnix),
+      },
+    );
+    recoveredPublicKey = evaluation.recovered?.publicKey;
+    const snapshotOk = same(evaluation.payment, v1Payment);
+    add(
+      'payment.snapshot',
+      snapshotOk ? 'pass' : 'fail',
+      snapshotOk
+        ? 'the recorded payment reproduces, including the EIP-712 digest'
+        : 'the recorded payment does not reproduce',
+    );
+    const payerOk = same(
+      evaluation.recovered === null ? null : { kind: 'evm-key', ...evaluation.recovered },
+      body.payer,
+    );
+    add(
+      'payment.signer',
+      payerOk ? 'pass' : 'fail',
+      payerOk ? 'the recovered key and address match' : 'the recovered key differs from the receipt',
+    );
+    reproducedVerdict = evaluation.verdict;
+    paymentLevel = PAYMENT_LEVEL_REASONS.has(body.verdict.reason);
+    paymentVerdictOk = paymentLevel ? same(evaluation.verdict, body.verdict) : evaluation.verdict === null;
+  }
   add(
     'payment.verdict',
     paymentVerdictOk ? 'pass' : 'fail',
     paymentVerdictOk
       ? 'the payment-level outcome reproduces'
-      : `re-evaluation gave ${JSON.stringify(evaluation.verdict)}`,
+      : `re-evaluation gave ${JSON.stringify(reproducedVerdict)}`,
   );
   const expectedAccepted = body.policy.acceptNamespaces;
   add(
@@ -182,11 +264,12 @@ export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptio
     );
     await replayChainV2(
       body,
-      evaluation.recovered?.publicKey,
+      recoveredPublicKey,
       options.reader,
       add,
       options.trustedModules,
       receipt.attachments,
+      native,
     );
   }
 
@@ -206,20 +289,67 @@ export async function replayValidatedV2(receipt: ReceiptV2, options: ReplayOptio
   // 5. the settlement addendum (outside the hashed body)
   if (receipt.settlement === undefined) {
     add('settlement', 'skip', 'no settlement addendum');
+  } else if (native !== null) {
+    await replayNativeSettlement(native, receipt.settlement, options.reader, add);
   } else if (options.settlementChecker === undefined) {
     add('settlement', 'skip', 'no EVM endpoint was supplied to confirm the settlement transaction');
-  } else if (body.payment.authorization === null) {
+  } else if ((body.payment as ReceiptEvmPaymentV2).authorization === null) {
     add('settlement', 'fail', 'the receipt holds no authorization to match against the settlement');
   } else {
+    const evmPayment = body.payment as ReceiptEvmPaymentV2;
     const result = await options.settlementChecker(receipt.settlement, {
-      asset: body.payment.requirements.asset,
-      from: body.payment.authorization.from,
-      nonce: body.payment.authorization.nonce,
+      asset: evmPayment.requirements.asset,
+      from: evmPayment.authorization!.from,
+      nonce: evmPayment.authorization!.nonce,
     });
     add('settlement', result.ok ? 'pass' : 'fail', result.detail);
   }
 
   return { receiptId: receipt.id, ok: checks.every((c) => c.result !== 'fail'), checks };
+}
+
+/**
+ * The settlement of a native payment: the transaction the settlement names is read from the node (it is after the pinned
+ * block, so by hash and not at a block), and it must be finalized and successful, and be the payment the receipt records: the
+ * sender, the recipient, the amount, the asset, and the sponsor. It is the one place a replay learns that the sponsor was paid.
+ */
+async function replayNativeSettlement(
+  native: ReceiptCcdPaymentV2,
+  settlement: Settlement,
+  reader: ChainReader,
+  add: Add,
+): Promise<void> {
+  const transaction = native.transaction;
+  if (transaction === null) return add('settlement', 'fail', 'the receipt holds no transaction to match');
+  if (settlement.network !== native.requirements.network)
+    return add('settlement', 'fail', 'the settlement names another network than the payment');
+  if (reader.transactionByHash === undefined)
+    return add(
+      'settlement',
+      'skip',
+      'this reader cannot read a transaction, so the settlement was not checked',
+    );
+  try {
+    const found = await reader.transactionByHash(settlement.transactionHash.replace(/^0x/, ''));
+    if (found === null) return add('settlement', 'fail', 'the node does not know the settlement transaction');
+    const problems: string[] = [];
+    if (!found.finalized) problems.push('it is not finalized');
+    if (!found.success) problems.push('it was rejected');
+    if (found.sender !== transaction.sender) problems.push('its sender is not the payer');
+    if (found.recipient !== transaction.toAddress) problems.push('its recipient is not the one paid');
+    if (found.amount !== transaction.amount) problems.push('its amount is not the one paid');
+    if (found.asset !== transaction.asset) problems.push('its asset is not the one paid');
+    if (found.sponsor !== transaction.sponsor) problems.push('its sponsor is not the recorded fee payer');
+    add(
+      'settlement',
+      problems.length === 0 ? 'pass' : 'fail',
+      problems.length === 0
+        ? `the transaction is finalized in block ${found.blockHash}: ${found.sender} paid ${found.amount} ${found.asset} to ${found.recipient}, sponsored by ${found.sponsor}, fee ${found.cost} microCCD`
+        : `the settlement transaction does not match the payment: ${problems.join('; ')}`,
+    );
+  } catch (error) {
+    add('settlement', 'fail', `could not read the settlement transaction: ${errorText(error)}`);
+  }
 }
 
 async function replayRecorderAccountabilityV2(
@@ -281,6 +411,7 @@ async function replayChainV2(
   add: Add,
   trustedOverride?: TrustedModules,
   attachments?: ReceiptV2['attachments'],
+  native: ReceiptCcdPaymentV2 | null = null,
 ): Promise<void> {
   const chain = body.chain!;
   const registry: RegistryAddresses = { keyRegistry: chain.keyRegistry, agentRegistry: chain.agentRegistry };
@@ -389,12 +520,17 @@ async function replayChainV2(
     const target = READ_TARGETS[readId];
     const name = label(read);
     // the token an agent read is about: the context token for agentOf, the selected agent for the mandate's getMetadata
+    // (for a native payment the agent the reads are about is the one the payment names)
     const token =
       readId === 'agentOf'
-        ? body.context?.token
-        : readId === 'getMetadata'
-          ? body.decoded?.selected?.tokenId
-          : undefined;
+        ? native !== null
+          ? (native.tokenClaim ?? undefined)
+          : body.context?.token
+        : readId === 'getAgentWallet'
+          ? (native?.tokenClaim ?? undefined)
+          : readId === 'getMetadata'
+            ? body.decoded?.selected?.tokenId
+            : undefined;
     const aboutKey = readId === 'ownerOfKey' || readId === 'agentByExternalReference';
     await attempt(`${name}.target`, async () => {
       const expected = registry[target.which];
@@ -481,6 +617,10 @@ async function replayChainV2(
         if (reader.cryptographicParameters === undefined)
           return { ok: false, detail: 'this reader cannot read cryptographic parameters' };
         response = await reader.cryptographicParameters(nodeRead.blockHash);
+      } else if (nodeRead.id === 'accountKeys') {
+        if (reader.accountKeys === undefined || nodeRead.account === undefined)
+          return { ok: false, detail: 'this reader cannot read account keys' };
+        response = await reader.accountKeys(nodeRead.account, nodeRead.blockHash);
       } else {
         try {
           const info = await reader.blockInfo(nodeRead.blockHash);
@@ -500,17 +640,64 @@ async function replayChainV2(
     });
   }
 
+  // THE NATIVE RAIL: the sender's signature, checked again against the keys the node holds at the pinned block
+  if (native !== null) {
+    const keysRead = body.nodeReads?.find((r) => r.id === 'accountKeys');
+    const transaction = native.transaction;
+    const refusedForSignature = body.verdict.reason === 'signature_mismatch';
+    await attempt('payment.signature', async () => {
+      if (keysRead === undefined) {
+        // the receipt was refused before the signature was looked at, so it has no payer and is not a signature refusal
+        const ok = body.payer === null && !refusedForSignature && body.verdict.decision === 'refuse';
+        return {
+          ok,
+          detail: ok
+            ? 'the receipt was refused before the sender signature was checked, and names no payer'
+            : 'the receipt has no account keys read but its verdict or payer depends on the signature',
+        };
+      }
+      if (transaction === null || reader.accountKeys === undefined || keysRead.account !== transaction.sender)
+        return {
+          ok: false,
+          detail: 'the signature cannot be re-checked: no transaction or no key read for the sender',
+        };
+      const keys = await reader.accountKeys(transaction.sender, keysRead.blockHash);
+      const verified = await verifyCcdSenderSignature(transaction, keys);
+      const ok = verified === (body.payer !== null) && verified === !refusedForSignature;
+      return {
+        ok,
+        detail: ok
+          ? verified
+            ? "the sender's signature verifies against the account's keys at the pinned block"
+            : "the sender's signature does not verify against the account's keys at the pinned block, as the receipt says"
+          : `the signature ${verified ? 'verifies' : 'does not verify'} but the receipt says otherwise`,
+      };
+    });
+    if (refusedForSignature) {
+      add('reads.coverage', 'skip', 'the signature was refused before any registry read');
+      add('verdict.reevaluated', 'skip', 'the refusal is the signature check above');
+      return;
+    }
+  }
+
   // every accepted namespace must have been read, both ways, or the verdict is not about the policy it names
   const find = (id: string, namespace: string): ReceiptReadV2 | undefined =>
     replayable.find((r) => r.id === id && r.namespace === namespace);
-  const missing = body.binding.accepted.filter(
-    (ns) => find('ownerOfKey', ns) === undefined || find('agentByExternalReference', ns) === undefined,
-  );
+  const missing =
+    native !== null
+      ? find('agentOf', CCD_ACCOUNT_NAMESPACE) === undefined
+        ? [CCD_ACCOUNT_NAMESPACE]
+        : []
+      : body.binding.accepted.filter(
+          (ns) => find('ownerOfKey', ns) === undefined || find('agentByExternalReference', ns) === undefined,
+        );
   add(
     'reads.coverage',
     missing.length === 0 ? 'pass' : 'fail',
     missing.length === 0
-      ? `ownerOfKey and agentByExternalReference were read for every accepted namespace (${body.binding.accepted.join(', ')})`
+      ? native !== null
+        ? `agentOf was read for the agent the payment names (${native.tokenClaim})`
+        : `ownerOfKey and agentByExternalReference were read for every accepted namespace (${body.binding.accepted.join(', ')})`
       : `no recorded reads for ${missing.join(', ')}`,
   );
   if (missing.length > 0) return;
@@ -526,16 +713,35 @@ async function replayChainV2(
         returnHex: read.returnHex,
       });
     const views: NamespaceView[] = [];
-    for (const namespace of body.binding.accepted) {
+    if (native !== null) {
+      // the same synthetic view the gate used: the account stands in for a key, owned by the owner of the agent the payment names
+      const agent = parseAgentRecordExt(await decode(find('agentOf', CCD_ACCOUNT_NAMESPACE)!));
       views.push({
-        namespace,
-        key: parseKeyRecord(await decode(find('ownerOfKey', namespace)!)),
-        agent: parseAgentRecordExt(await decode(find('agentByExternalReference', namespace)!)),
+        namespace: CCD_ACCOUNT_NAMESPACE,
+        key: agent === null ? null : { owner: agent.owner, status: 'Active' },
+        agent,
       });
+    } else {
+      for (const namespace of body.binding.accepted) {
+        views.push({
+          namespace,
+          key: parseKeyRecord(await decode(find('ownerOfKey', namespace)!)),
+          agent: parseAgentRecordExt(await decode(find('agentByExternalReference', namespace)!)),
+        });
+      }
     }
     const decision = decideV2({ views, policy: body.policy });
-    let verdict = decision.verdict;
+    let verdict: VerdictV2 = decision.verdict;
     let decoded = decision.decoded;
+    let walletNote = '';
+    if (native !== null && verdict.decision === 'accept' && decoded.selected !== null) {
+      const walletRead = replayable.find((r) => r.id === 'getAgentWallet');
+      if (walletRead === undefined)
+        return { ok: false, detail: 'an accepted native receipt has no getAgentWallet read' };
+      const wallet = parseAgentWallet(await decode(walletRead)).wallet;
+      if (wallet !== native.transaction?.sender) verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
+      walletNote = `; the agent's registered wallet is ${wallet ?? 'none'}`;
+    }
     // the owner mandate, re-evaluated from the recorded read at the pinned block by the same function the gate used
     const mandatePolicy = body.policy.mandate;
     let mandateNote = '';
@@ -554,8 +760,20 @@ async function replayChainV2(
           detail: `policy.mandate is ${mandatePolicy} but the receipt has no getMetadata read`,
         };
       const record = parseMetadataRecord(await decode(metadataRead));
-      const authorization = body.payment.authorization;
-      if (authorization === null) return { ok: false, detail: 'an accepted receipt holds no authorization' };
+      const evmAuthorization = native === null ? (body.payment as ReceiptEvmPaymentV2).authorization : null;
+      const terms =
+        native !== null
+          ? ccdMandateTerms(native)
+          : evmAuthorization === null
+            ? null
+            : {
+                network: body.payment.requirements.network,
+                asset: body.payment.requirements.asset,
+                payTo: evmAuthorization.to,
+                value: evmAuthorization.value,
+              };
+      if (terms === null)
+        return { ok: false, detail: 'an accepted receipt holds no payment to read the mandate against' };
       const applied = applyMandate({
         verdict,
         decoded,
@@ -563,12 +781,7 @@ async function replayChainV2(
         valueHex: record.valueHex,
         slotUnix: Math.floor(Date.parse(chain.block.slotTime) / 1000),
         agentOwner: decoded.selected.keyOwner,
-        payment: {
-          network: body.payment.requirements.network,
-          asset: body.payment.requirements.asset,
-          payTo: authorization.to,
-          value: authorization.value,
-        },
+        payment: terms,
       });
       verdict = applied.verdict;
       decoded = applied.decoded;
@@ -577,7 +790,15 @@ async function replayChainV2(
     // the owner attestation, re-evaluated by the same function the gate used, at the pinned block
     let attestationNote = '';
     const attestationMode = body.policy.attestation;
-    const attestationRequirement = body.policy.attestationRequirement;
+    const wireRequirement = body.policy.attestationRequirement;
+    const parsedRequirement =
+      wireRequirement === undefined ? undefined : fromWireRequirement(wireRequirement);
+    if (parsedRequirement !== undefined && !parsedRequirement.ok)
+      return {
+        ok: false,
+        detail: `the recorded attestation requirement is not usable: ${parsedRequirement.why}`,
+      };
+    const attestationRequirement = parsedRequirement?.ok ? parsedRequirement.requirement : undefined;
     if (
       verdict.decision === 'accept' &&
       decoded.selected !== null &&
@@ -626,7 +847,13 @@ async function replayChainV2(
             ok: false,
             detail: 'the attestation outcome does not reproduce from the presentation and the chain',
           };
-        if (!same(again.nodeReads, body.nodeReads ?? []))
+        // (a native payment's receipt also holds the read of the sender's keys, which is not part of the attestation check)
+        if (
+          !same(
+            again.nodeReads,
+            (body.nodeReads ?? []).filter((r) => r.id !== 'accountKeys'),
+          )
+        )
           return { ok: false, detail: 'the attestation reads do not reproduce' };
         attestation = again.decoded;
         attestationNote = `; the attestation is ${attestation.status} and reproduces from the presentation and the chain`;
@@ -641,9 +868,10 @@ async function replayChainV2(
       same(decoded, body.decoded) &&
       same(decoded.selected?.namespace ?? null, body.binding.matched);
     let detail = ok
-      ? `the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes${mandateNote}${attestationNote}`
+      ? `the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes${walletNote}${mandateNote}${attestationNote}`
       : 'the recorded verdict does not follow from the recorded bytes';
-    const prior = replayable.find((r) => r.id === 'agentOf');
+    // (a native receipt's agentOf read is its primary read, not a context read)
+    const prior = native !== null ? undefined : replayable.find((r) => r.id === 'agentOf');
     if (ok && prior !== undefined) {
       const classification = classifyContext({
         record: parseAgentRecord(await decode(prior)),

@@ -3,6 +3,7 @@ import {
   ATTESTATION_KEY,
   formatAnchor,
   presentationSha256,
+  toWireRequirement,
   type AttestationRequirement,
 } from '../src/attestation.js';
 import { ACCOUNTABILITY_EXTENSION_KEY } from '../src/extension-key.js';
@@ -13,6 +14,7 @@ import { resolveV2 } from '../src/resolver-v2.js';
 import type { ReceiptBodyV2, ReceiptV2 } from '../src/types-v2.js';
 import {
   loadAttestationFixture,
+  loadWrongResourceFixture,
   withWorld,
   worldOf,
   type AttestationWorld,
@@ -105,7 +107,18 @@ describe('policy.attestation record', () => {
     expect(body.nodeReads).toBeUndefined();
     expect(reader.calls).toContain('getMetadata:aa/attestation');
     expect(reader.calls).not.toContain('accountByCredId');
-    expect(body.policy).toMatchObject({ attestation: 'record', attestationRequirement: fx.requirement });
+    expect(body.policy).toMatchObject({
+      attestation: 'record',
+      attestationRequirement: toWireRequirement(fx.requirement),
+    });
+    expect(body.policy.attestationRequirement).toEqual({
+      maxAgeSeconds: '7200',
+      statements: [
+        { type: 'minAge', years: '18' },
+        { type: 'idNotExpired' },
+        { type: 'countryIn', countries: ['DE', 'DK', 'FR'] },
+      ],
+    });
   });
 
   it('a failed attestation is accepted and recorded as failed', async () => {
@@ -192,6 +205,21 @@ describe('policy.attestation require', () => {
     expect(body.decoded?.attestation?.status).toBe('invalid');
   });
 
+  it('refuses a real presentation with the right nonce and a wrong resource id: attestation_invalid on nonce, through the resolver', async () => {
+    const wrong = loadWrongResourceFixture();
+    const world = worldOf(fx, { anchor: formatAnchor(wrong.presentationSha256) });
+    const { verdict, body } = await resolveV2({
+      paymentPayload: payloadWith({ sha256: wrong.presentationSha256 }),
+      requirements: c.requirements,
+      policy: { ...c.policy, attestation: 'require', attestationRequirement: fx.requirement },
+      reader: withWorld(new RecordedChainReader(c.calls), world),
+      presentations: (sha) => Promise.resolve(sha === wrong.presentationSha256 ? wrong.presentation : null),
+      nowUnix: c.nowUnix,
+    });
+    expect(verdict).toEqual({ decision: 'refuse', reason: 'attestation_invalid', detail: 'nonce' });
+    expect(body.decoded?.attestation?.checks.find((x) => x.name === 'nonce')?.detail).toBe('resource');
+  });
+
   it('is read only after everything else accepted: a refusal before it means no attestation is read', async () => {
     const { verdict, body, reader } = await run({ mode: 'require', pin: { expectedOwner: 'x'.repeat(50) } });
     expect(verdict).toMatchObject({ reason: 'pin_mismatch' });
@@ -225,6 +253,58 @@ describe('the receipt of an attestation', () => {
     const noRequirement = JSON.parse(JSON.stringify(r.body)) as ReceiptBodyV2;
     delete (noRequirement.policy as { attestationRequirement?: unknown }).attestationRequirement;
     expect(validateReceiptV2(await seal(noRequirement)).length).toBeGreaterThan(0);
+  });
+});
+
+/** Every JSON number found in a value, with its path. */
+const numbersIn = (value: unknown, path = '$'): string[] =>
+  typeof value === 'number'
+    ? [path]
+    : Array.isArray(value)
+      ? value.flatMap((v, i) => numbersIn(v, `${path}[${i}]`))
+      : typeof value === 'object' && value !== null
+        ? Object.entries(value).flatMap(([k, v]) => numbersIn(v, `${path}.${k}`))
+        : [];
+
+describe('a receipt holds no JSON number', () => {
+  it('in any status of an attestation: the requirement and the age are decimal strings, as every number in a receipt is', async () => {
+    for (const s of [
+      { mode: 'record' as const },
+      { mode: 'require' as const, ref: undefined },
+      { mode: 'require' as const, world: { anchor: formatAnchor('0'.repeat(64)) } },
+      { mode: 'require' as const, requirement: { maxAgeSeconds: 60, statements: fx.requirement.statements } },
+    ]) {
+      const r = await run(s);
+      expect(numbersIn(r.body)).toEqual([]);
+    }
+  });
+
+  it('the validator and the schema refuse an integer where a decimal string belongs', async () => {
+    const r = await run({ mode: 'require' });
+    const mutate = async (change: (b: ReceiptBodyV2) => void): Promise<ReceiptV2> => {
+      const body = JSON.parse(JSON.stringify(r.body)) as ReceiptBodyV2;
+      change(body);
+      return seal(body);
+    };
+    const cases: [string, (b: ReceiptBodyV2) => void][] = [
+      [
+        'ageSeconds',
+        (b) => void ((b.decoded!.attestation!.contextBlock as { ageSeconds: unknown }).ageSeconds = 1800),
+      ],
+      [
+        'maxAgeSeconds',
+        (b) => void ((b.policy.attestationRequirement as { maxAgeSeconds: unknown }).maxAgeSeconds = 3600),
+      ],
+      [
+        'years',
+        (b) => void ((b.policy.attestationRequirement!.statements[0] as { years: unknown }).years = 18),
+      ],
+    ];
+    for (const [name, change] of cases) {
+      const receipt = await mutate(change);
+      expect(validateReceiptV2(receipt).length, name).toBeGreaterThan(0);
+      expect(schemaErrorsV2(receipt).length, name).toBeGreaterThan(0);
+    }
   });
 });
 

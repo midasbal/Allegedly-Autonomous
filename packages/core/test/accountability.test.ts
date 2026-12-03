@@ -7,6 +7,7 @@ import {
   parseAdvert,
   preflight,
   type AccountabilityAdvert,
+  type AdvertRail,
 } from '../src/accountability.js';
 import { buildMandate } from '../src/mandate.js';
 import { DEFAULT_POLICY } from '../src/policy.js';
@@ -64,7 +65,8 @@ describe('the advertisement', () => {
   });
 
   it('carries nothing of the payment: no payee address, amount, scheme or payment network is in it', () => {
-    const text = JSON.stringify(advertAsExtension(advertFor({ ...DEFAULT_POLICY, mandate: 'enforce' })));
+    // the data of the advertisement (its schema names the optional `assets` of a native rail, which is a field name, not data)
+    const text = JSON.stringify(advertAsExtension(advertFor({ ...DEFAULT_POLICY, mandate: 'enforce' })).info);
     for (const word of ['payTo', 'amount', 'scheme', 'maxTimeoutSeconds', 'asset', '0x'])
       expect(text, word).not.toContain(word);
     // the payment network appears only as a namespace to read keys under, never as a field that names it
@@ -76,6 +78,53 @@ describe('the advertisement', () => {
       'payee',
       'specVersion',
     ]);
+  });
+
+  describe('rails: the EVM rail and the native one are both listed', () => {
+    const rails: AdvertRail[] = [
+      { kind: 'evm-exact-eip3009', network: 'eip155:84532' },
+      {
+        kind: 'ccd-exact-sponsored-v1',
+        network: 'ccd:4221332d34e1694168c2a0c0b3fd0f27',
+        assets: ['CCD', 'EUDemo'],
+      },
+    ];
+    const withRails = (): AccountabilityAdvert =>
+      buildAdvert({
+        policy: DEFAULT_POLICY,
+        paymentNetwork: 'eip155:84532',
+        genesisHash: TESTNET_GENESIS_HASH,
+        registry: TESTNET_REGISTRY,
+        rails: rails.map((r) => ({ ...r, ...(r.assets ? { assets: [...r.assets] } : {}) })),
+      });
+
+    it('lists both rails, round trips through the parser and the schema, and names no payee or amount', () => {
+      const advert = withRails();
+      expect(advert.rails).toHaveLength(2);
+      expect(parseAdvert(advertAsExtension(advert))).toEqual({ ok: true, advert });
+      const text = JSON.stringify(advert);
+      for (const word of ['payTo', 'amount', 'scheme', 'maxTimeoutSeconds', '0x'])
+        expect(text, word).not.toContain(word);
+    });
+
+    it('an advert with no rails has no rails field, so it is what it was before the native rail', () => {
+      expect('rails' in advertFor(DEFAULT_POLICY)).toBe(false);
+    });
+
+    it.each([
+      ['a rail of an unknown kind', (a: any) => void (a.rails[0].kind = 'sepa')],
+      ['a native rail with no assets', (a: any) => void delete a.rails[1].assets],
+      ['an EVM rail with assets', (a: any) => void (a.rails[0].assets = ['USDC'])],
+      ['a native rail on an eip155 network', (a: any) => void (a.rails[1].network = 'eip155:1')],
+      ['an unknown field in a rail', (a: any) => void (a.rails[0].payTo = 'x')],
+      ['a repeated network', (a: any) => void (a.rails[1].network = a.rails[0].network)],
+      ['an empty list', (a: any) => void (a.rails = [])],
+      ['an asset that is not an id', (a: any) => void (a.rails[1].assets = ['has space'])],
+    ])('refuses %s', (_name, change) => {
+      const advert = JSON.parse(JSON.stringify(withRails()));
+      change(advert);
+      expect(parseAdvert(advert).ok).toBe(false);
+    });
   });
 
   it('is the x402 convention of an info and its schema, and round trips through the parser', () => {
@@ -175,7 +224,11 @@ async function gateVerdict(
     reader,
     nowUnix: c.nowUnix,
   });
-  return { verdict, publicKey: body.payer?.publicKey ?? null, chained: body.chain !== null };
+  return {
+    verdict,
+    publicKey: body.payer?.kind === 'evm-key' ? body.payer.publicKey : null,
+    chained: body.chain !== null,
+  };
 }
 
 describe('the preflight against recorded states', () => {

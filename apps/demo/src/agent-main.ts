@@ -9,7 +9,11 @@ When the seller advertises its accountability requirements (the x402 extension "
 resolves its own key against them at a finalized block and does not sign if the seller's gate would refuse it.
 AA_AGENT_PREFLIGHT=skip turns that off (default auto).
 If AA_ATTESTATION_FILE names the owner's attestation (a presentation made by \`allegedly attest build\`), the agent uploads it
-to the seller's POST /attestations when the seller asks for one, and the payment names it by its SHA-256.
+to the seller's POST /attestations/<token> when the seller asks for one (AA_AGENT_TOKEN names the agent's token), and the
+payment names it by its SHA-256.
+AA_AGENT_RAIL=ccd pays on Concordium instead, from the agent wallet account (AA_CCD_KEY_FILE, AA_CCD_ADDRESS), as a transaction
+the seller's facilitator sponsors; the payment names the agent (AA_AGENT_TOKEN) and the gate accepts it only if that account is
+the agent's registered wallet. AA_CCD_ASSET picks the asset (CCD, or a token such as EUDemo).
 Exit code 0 means the call succeeded, 1 means it did not, 2 means bad usage.`;
 
 let parsed;
@@ -29,8 +33,24 @@ if (values.help) {
 }
 const url = positionals[0];
 const keyFile = process.env['AA_PAYER_KEY_FILE'];
-if (!url || !keyFile) {
-  console.error(`a URL and AA_PAYER_KEY_FILE are required\n\n${USAGE}`);
+// AA_AGENT_RAIL=ccd pays natively on Concordium from the agent wallet account: AA_CCD_KEY_FILE and AA_CCD_ADDRESS name it,
+// AA_AGENT_TOKEN names the agent (the payment must), AA_CCD_ASSET the asset (CCD by default), AA_CCD_MAX_AMOUNT the cap.
+const rail = process.env['AA_AGENT_RAIL'] ?? 'evm';
+if (rail !== 'evm' && rail !== 'ccd') {
+  console.error('AA_AGENT_RAIL must be evm or ccd');
+  process.exit(2);
+}
+const ccdKeyFile = process.env['AA_CCD_KEY_FILE'];
+const ccdAddress = process.env['AA_CCD_ADDRESS'];
+if (!url || (rail === 'evm' && !keyFile) || (rail === 'ccd' && (!ccdKeyFile || !ccdAddress))) {
+  console.error(
+    `a URL and AA_PAYER_KEY_FILE (EVM rail) or AA_CCD_KEY_FILE and AA_CCD_ADDRESS (native rail) are required\n\n${USAGE}`,
+  );
+  process.exit(2);
+}
+const ccdMax = process.env['AA_CCD_MAX_AMOUNT'];
+if (ccdMax !== undefined && !/^[1-9][0-9]{0,29}$/.test(ccdMax)) {
+  console.error('AA_CCD_MAX_AMOUNT must be a positive whole number');
   process.exit(2);
 }
 
@@ -43,10 +63,22 @@ if (preflightSetting !== 'auto' && preflightSetting !== 'skip') {
 try {
   const outcome = await runAgent({
     url,
-    keyFile,
+    rail,
+    ...(keyFile ? { keyFile } : {}),
+    ...(rail === 'ccd'
+      ? {
+          ccd: {
+            keyFile: ccdKeyFile!,
+            address: ccdAddress!,
+            ...(process.env['AA_CCD_ASSET'] ? { asset: process.env['AA_CCD_ASSET'] } : {}),
+            ...(ccdMax ? { maxAmount: BigInt(ccdMax) } : {}),
+          },
+        }
+      : {}),
     preflight: preflightSetting,
     // the owner's attestation (see `allegedly attest build`): uploaded to the seller if it asks for one, named by hash in the payment
     ...(process.env['AA_ATTESTATION_FILE'] ? { attestationFile: process.env['AA_ATTESTATION_FILE'] } : {}),
+    ...(process.env['AA_AGENT_TOKEN'] ? { agentToken: process.env['AA_AGENT_TOKEN'] } : {}),
   });
   if (values.json) {
     console.log(JSON.stringify(outcome, null, 2));

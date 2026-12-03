@@ -1,10 +1,10 @@
 {
   "recorded": "RECORDED from the live Concordium testnet and Base Sepolia run of Stage 2 pass 1. Do not edit by hand.",
   "name": "attestation-refuse-required-owner-without-attributes",
-  "note": "Stage 2 pass 3, live. Policy attestation require. The demo agent (token 6b06..., owner 4AT18..., an account with no attested attributes) paid without an attestation: attestation_required. Unsettled.",
+  "note": "Stage 2 pass 3, live. Policy attestation require. The demo agent (token 6b06..., owner 4AT18..., an account with no attested attributes) paid without an attestation: attestation_required. Unsettled. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
   "receipt": {
     "v": "2",
-    "id": "23f9271655a5cbdf12a5d3873e9810e5650f4e2a104cf60accf2e48a567d9581",
+    "id": "4724ee8cdbe73585b61cd766791f9a0b86d9b66db4321a3e23d3e298ea44966f",
     "body": {
       "type": "allegedly-autonomous/receipt",
       "kind": "resolution",
@@ -223,11 +223,11 @@
         ],
         "attestation": "require",
         "attestationRequirement": {
-          "maxAgeSeconds": 3600,
+          "maxAgeSeconds": "3600",
           "statements": [
             {
               "type": "minAge",
-              "years": 18
+              "years": "18"
             },
             {
               "type": "idNotExpired"
@@ -243,19 +243,15 @@
           ]
         }
       },
-      "policyHash": "f73792bbf602190f9fdb16e6a40f6f0a3f6ea707fd7bb338967750200d4d2d71",
+      "policyHash": "0a5bd5902ef8236f7e3e9d7588e0487539ae56da227a16a0d53322bcbe41f912",
       "pin": {
         "result": "none"
       },
       "verdict": {
         "decision": "refuse",
         "reason": "attestation_required"
-      },
-      "recorder": {
-        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
       }
-    },
-    "recorderSignature": "0xddf32b864dc5b4787a5d158bc8598712a461a47f6413653466e8e04e70d8c19e6b58a080200f2c81a143aa010a8e29f25546cbb9e53fd1303bcbf1d7a10b0c081c"
+    }
   },
   "calls": [
     {
@@ -1540,5 +1536,6 @@
         "result": "skip"
       }
     ]
-  }
+  },
+  "migrated": true
 }

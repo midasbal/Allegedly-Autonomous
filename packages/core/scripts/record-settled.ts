@@ -31,7 +31,7 @@ for (const name of names) {
   const settlement = (receipt as Receipt).settlement;
   let txRecord: unknown;
   if (settlement !== undefined) {
-    const tx = await client.getTransactionReceipt({ hash: settlement.transactionHash });
+    const tx = await client.getTransactionReceipt({ hash: settlement.transactionHash as `0x${string}` });
     txRecord = {
       recorded: 'RECORDED from Base Sepolia. Do not edit by hand.',
       network: settlement.network,

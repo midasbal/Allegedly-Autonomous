@@ -38,7 +38,7 @@ const doc = JSON.parse(readFileSync(resolve(SPEC_DIR, 'vectors/receipt-v2.vector
 const envelope = (v: '1' | '2', id: string, body: unknown) => ({ v, id, body });
 /** The recorded chain responses behind a vector: a namespace fixture, or one of the live Stage 2 receipt fixtures. */
 const callsOf = (fixture: string) =>
-  fixture.startsWith('live-stage2/')
+  fixture.startsWith('live-stage2/') || fixture.startsWith('live-stage3/')
     ? (
         JSON.parse(readFileSync(resolve(FIXTURES_DIR, `${fixture}.json`), 'utf8')) as {
           calls: RecordedCall[];
@@ -77,6 +77,11 @@ describe('receipt v2 spec vectors', () => {
       'mandate-refuse-required-absent',
       'pin-continued-after-rotation',
       'refuse-key-revoked-old-key-after-rotation',
+      // recorded from the live Stage 3 runs of the native Concordium rail (those refused before any chain read pin no block and
+      // are live fixtures, not vectors)
+      'native-accept-ccd-sponsored-settled',
+      'native-refuse-signature-mismatch-nonce-changed',
+      'native-refuse-wallet-mismatch',
     ]);
     expect(doc.dispatch.cases.map((c) => c.name)).toEqual(['a-v1-body', 'a-v2-body']);
     expect(doc.recorderMessagePrefix).toBe(RECORDER_MESSAGE_PREFIX_V2);
@@ -107,9 +112,11 @@ describe('receipt v2 spec vectors', () => {
 
     it('the verdict is the one the decision function gives for the recorded matches', () => {
       const decoded = vector.body['decoded'];
+      const native = vector.body['payment'].payloadKind === 'ccd-exact-sponsored-v1';
       if (decoded === null) {
-        // a module refusal reads nothing from the registries, so there is nothing to decide over
-        expect(vector.body['verdict'].reason).toBe('module_untrusted');
+        // a module refusal, or a native payment whose signature did not verify, reads nothing from the registries, so there is
+        // nothing to decide over
+        expect(vector.body['verdict'].reason).toBe(native ? 'signature_mismatch' : 'module_untrusted');
         expect(vector.body['reads']).toEqual([]);
         return;
       }
@@ -133,6 +140,13 @@ describe('receipt v2 spec vectors', () => {
       }));
       const pin = vector.body['policy'].pin;
       const decision = decideV2({ views, policy: pin === undefined ? {} : { pin } });
+      // a native payment is accepted only if the sender is the registered wallet of the agent it names
+      if (
+        native &&
+        decision.verdict.decision === 'accept' &&
+        decoded.agentWallet !== vector.body['payment'].transaction.sender
+      )
+        decision.verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
       const mandate = decoded.mandate;
       const attestation = decoded.attestation;
       if (decision.verdict.decision !== 'accept') {
@@ -157,8 +171,9 @@ describe('receipt v2 spec vectors', () => {
             payment: {
               network: vector.body['payment'].requirements.network,
               asset: vector.body['payment'].requirements.asset,
-              payTo: auth.to,
-              value: auth.value,
+              // a native payment moves what the requirements name and the transaction carries
+              payTo: native ? vector.body['payment'].requirements.payTo : auth.to,
+              value: native ? vector.body['payment'].transaction.amount : auth.value,
             },
           });
           expect(applied.decoded.mandate).toEqual(mandate);
@@ -209,7 +224,13 @@ describe('receipt v2 spec vectors', () => {
       for (const [label, mutate] of breakers) {
         const body = structuredClone(vector.body);
         try {
-          mutate(body);
+          // a native vector's payer already is a Concordium account: another kind for it is an EVM key
+          if (
+            label === 'a payer of another kind' &&
+            vector.body['payment'].payloadKind === 'ccd-exact-sponsored-v1'
+          )
+            body['payer'].kind = 'evm-key';
+          else mutate(body);
         } catch {
           continue;
         }
@@ -277,7 +298,7 @@ describe('receipt v2 spec vectors', () => {
       reader: new RecordedChainReader(loadNamespaceCase(vector.fixture).calls),
       recorderAccountability: false,
     });
-    expect(report.checks.find((c) => c.name === 'read.getAgentWallet')?.result).toBe('skip');
+    expect(report.checks.find((c) => c.name === 'read.operatorOf')?.result).toBe('skip');
     expect(report.ok).toBe(true);
   });
 

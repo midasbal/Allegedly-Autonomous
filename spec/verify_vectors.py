@@ -1,8 +1,8 @@
 """Independent check of spec/vectors/receipt-v1.vectors.json and spec/vectors/receipt-v2.vectors.json using only the
 Python standard library.
 
-For string, boolean, null, object and array values, and for integers of at most 2^53 - 1 in magnitude (the only kinds a
-receipt body contains; the integers are the few owner attestation fields), RFC 8785
+For string, boolean, null, object and array values (the only kinds a receipt body contains: every number in a receipt is a
+decimal string), RFC 8785
 canonical JSON is written here by a small recursive function: property names are sorted by UTF-16 code unit
 (Python's own sort is by code point, which differs for a name with a character above U+FFFF, so the names are sorted by
 their UTF-16 bytes), strings are written by json.dumps with ensure_ascii disabled (the same escapes RFC 8785 asks for),
@@ -34,11 +34,7 @@ def canonical(value):
         return "[" + ",".join(canonical(v) for v in value) + "]"
     if value is None or isinstance(value, (str, bool)):
         return json.dumps(value, ensure_ascii=False)
-    if isinstance(value, int) and abs(value) <= 2**53 - 1:
-        # RFC 8785 section 3.2.2.3 writes an integer of at most 2^53 - 1 in magnitude as its plain decimal digits. The owner
-        # attestation fields (ageSeconds, maxAgeSeconds, years) are such integers. A float is still refused here.
-        return str(value)
-    raise ValueError("not a string, boolean, null, integer, object or array: no canonical form here")
+    raise ValueError("not a string, boolean, null, object or array: no canonical form here")
 
 
 def decide_v2(matches):
@@ -183,10 +179,14 @@ def check_mandate(body):
         None if status in ("absent", "malformed") else (status != "stale")
     )
     checks["mandate.read"] = any(r["id"] == "getMetadata" for r in body["reads"])
-    auth = body["payment"]["authorization"]
     requirements = body["payment"]["requirements"]
+    if body["payment"]["payloadKind"] == "ccd-exact-sponsored-v1":
+        # a native payment moves what its requirements name, in the amount of the transaction the sender signed
+        pay_to, value = requirements["payTo"], body["payment"]["transaction"]["amount"]
+    else:
+        pay_to, value = body["payment"]["authorization"]["to"], body["payment"]["authorization"]["value"]
     decision, reason, field = mandate_verdict(
-        policy, status, parsed, requirements["network"], requirements["asset"], auth["to"], auth["value"]
+        policy, status, parsed, requirements["network"], requirements["asset"], pay_to, value
     )
     verdict = body["verdict"]
     if verdict["reason"] in ("attestation_required", "attestation_invalid"):
@@ -326,7 +326,9 @@ def check_attestation(vector):
     reason = body["verdict"]["reason"]
     checks = {}
     if mode is None:
-        checks["attestation.absent-means-off"] = att is None and "nodeReads" not in body and reason not in (
+        # (the read of a native payer's account keys is not an attestation read)
+        attestation_reads = [r for r in body.get("nodeReads", []) if r["id"] != "accountKeys"]
+        checks["attestation.absent-means-off"] = att is None and not attestation_reads and reason not in (
             "attestation_required",
             "attestation_invalid",
         )
@@ -377,19 +379,23 @@ def check_attestation(vector):
     ctx = att["contextBlock"]
     if ctx is not None and ctx["slotTime"] is not None and recorded.get("freshness", {}).get("result") != "skip":
         age_ms = utc_ms(pinned["slotTime"]) - utc_ms(ctx["slotTime"])
-        checks["attestation.age"] = ctx["ageSeconds"] == age_ms // 1000
+        # a receipt holds no JSON number: the age and the requirement's numbers are decimal strings
+        checks["attestation.age"] = ctx["ageSeconds"] == str(age_ms // 1000)
         checks["attestation.freshness-check"] = recorded["freshness"]["result"] == (
-            "pass" if age_ms <= requirement["maxAgeSeconds"] * 1000 else "fail"
+            "pass" if age_ms <= int(requirement["maxAgeSeconds"]) * 1000 else "fail"
         )
     pinned_ymd = datetime.fromtimestamp(utc_ms(pinned["slotTime"]) // 1000, tz=__import__("datetime").timezone.utc).strftime("%Y%m%d")
-    for req in requirement["statements"]:
+    for wire in requirement["statements"]:
+        req = dict(wire)
+        if "years" in req:
+            req["years"] = int(req["years"])
         name = "statement:" + req["type"]
         if name in recorded and recorded[name]["result"] != "skip":
             ok, detail = attestation_statement_check(req, att["statements"], pinned_ymd)
             checks["attestation." + name] = recorded[name]["result"] == ("pass" if ok else "fail") and (
                 ok or recorded[name].get("detail") == detail
             )
-    node_ids = [r["id"] for r in body.get("nodeReads", [])]
+    node_ids = [r["id"] for r in body.get("nodeReads", []) if r["id"] != "accountKeys"]
     checks["attestation.node-reads"] = node_ids in ([], ["accountByCredId", "cryptographicParameters"], ["accountByCredId", "cryptographicParameters", "blockInfo"])
     if att["status"] == "absent":
         checks["attestation.absent-has-no-reads"] = node_ids == []
@@ -463,13 +469,70 @@ def check_v2_extras(vector):
     return checks
 
 
+def check_native(body):
+    """The rules of a native Concordium payment (payloadKind ccd-exact-sponsored-v1), written from the specification: the payer
+    is the transaction sender and exists only when its signature was verified, the keys it was verified against were read at the
+    pinned block, the sponsor is the advertised fee payer and not the sender, the transaction pays what the requirements ask, and
+    the sender is the registered wallet of the agent for an accept (and not for a wallet_mismatch)."""
+    payment = body["payment"]
+    if payment["payloadKind"] != "ccd-exact-sponsored-v1":
+        return {}
+    checks = {}
+    tx = payment["transaction"]
+    req = payment["requirements"]
+    verdict = body["verdict"]
+    chain = body["chain"]
+    checks["native.binding"] = (
+        body["binding"]["keyType"] == "ccd-account" and body["policy"]["acceptNamespaces"] == ["ccd-account"]
+    )
+    if tx is None:
+        return checks
+    checks["native.transaction"] = (
+        tx["version"] == "1"
+        and tx["sender"] != tx["sponsor"]
+        and tx["sponsor"] == req["feePayer"]
+        and tx["toAddress"] == req["payTo"]
+        and tx["amount"] == req["amount"]
+        and tx["asset"] == req["asset"]
+        and len(tx["senderSignatures"]) == int(tx["numSignatures"])
+    )
+    reached_signature = chain is not None
+    node_reads = [r for r in body.get("nodeReads", []) if r["id"] == "accountKeys"]
+    if reached_signature:
+        checks["native.keys-read"] = (
+            len(node_reads) == 1
+            and node_reads[0]["account"] == tx["sender"]
+            and node_reads[0]["blockHash"] == chain["block"]["hash"]
+        )
+    if verdict["reason"] == "signature_mismatch":
+        # the signature did not verify, so there is no payer and nothing about the agent was read
+        checks["native.signature-refusal"] = body["payer"] is None and body["reads"] == [] and body["decoded"] is None
+    elif reached_signature and verdict["reason"] not in ("module_untrusted", "chain_read_failed", "rate_limited"):
+        checks["native.payer"] = body["payer"] == {"kind": "ccd-account", "address": tx["sender"], "signature": "verified"}
+        decoded = body["decoded"]
+        if verdict["decision"] == "accept":
+            checks["native.wallet-accept"] = decoded["agentWallet"] == tx["sender"] and any(
+                r["id"] == "getAgentWallet" for r in body["reads"]
+            )
+        if verdict["reason"] == "wallet_mismatch":
+            checks["native.wallet-refusal"] = decoded["agentWallet"] != tx["sender"] and any(
+                r["id"] == "getAgentWallet" for r in body["reads"]
+            )
+    return checks
+
+
 def check_v2_body(vector):
     body = vector["body"]
     checks = check_v2_extras(vector)
+    checks.update(check_native(body))
     decoded = body.get("decoded")
     if decoded is None:
         return checks
     reason, matched = decide_v2(decoded["matches"])
+    if body["payment"]["payloadKind"] == "ccd-exact-sponsored-v1" and reason == "accountable":
+        # an agent that is accountable is accepted for a native payment only if the sender is its registered wallet
+        if decoded["agentWallet"] != body["payment"]["transaction"]["sender"]:
+            reason = "wallet_mismatch"
     verdict = body["verdict"]
     decision = {
         "decision.reason": verdict["reason"] == reason,

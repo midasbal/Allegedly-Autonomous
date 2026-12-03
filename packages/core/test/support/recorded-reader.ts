@@ -3,6 +3,8 @@
 // Concordium testnet; RecordedChainReader only plays them back.
 import { ChainReadError } from '../../src/chain/pacer.js';
 import type {
+  AccountKeysRecord,
+  TransactionRecord,
   BlockInfo,
   ChainReader,
   CredentialAccountRecord,
@@ -24,7 +26,9 @@ export interface RecordedCall {
     | 'invoke'
     | 'decodeReturn'
     | 'accountByCredId'
-    | 'cryptographicParameters';
+    | 'cryptographicParameters'
+    | 'accountKeys'
+    | 'transactionByHash';
   args: unknown;
   result: unknown;
 }
@@ -80,6 +84,10 @@ export class RecordingChainReader implements ChainReader {
     this.record('cryptographicParameters', { blockHash }, () =>
       this.inner.cryptographicParameters!(blockHash),
     );
+  accountKeys = (address: string, blockHash: string) =>
+    this.record('accountKeys', { address, blockHash }, () => this.inner.accountKeys!(address, blockHash));
+  transactionByHash = (hash: string) =>
+    this.record('transactionByHash', { hash }, () => this.inner.transactionByHash!(hash));
 }
 
 /** Plays back recorded calls. A call that was not recorded fails closed, like an unreachable node. */
@@ -108,4 +116,8 @@ export class RecordedChainReader implements ChainReader {
     this.get<CredentialAccountRecord | null>('accountByCredId', { credId, blockHash });
   cryptographicParameters = (blockHash: string) =>
     this.get<CryptographicParametersRecord>('cryptographicParameters', { blockHash });
+  // the two reads of the native rail
+  accountKeys = (address: string, blockHash: string) =>
+    this.get<AccountKeysRecord | null>('accountKeys', { address, blockHash });
+  transactionByHash = (hash: string) => this.get<TransactionRecord | null>('transactionByHash', { hash });
 }

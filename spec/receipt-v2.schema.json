@@ -37,9 +37,120 @@
     "compressedKey": { "type": "string", "pattern": "^0[23][0-9a-f]{64}$" },
     "caip2": { "type": "string", "pattern": "^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$" },
     "namespace": {
-      "description": "The legacy bare namespace of the first bindings, or the CAIP-2 namespace of an EVM chain.",
+      "description": "The legacy bare namespace of the first bindings, or the CAIP-2 namespace of an EVM chain; or, in the receipt of a native Concordium payment only, the pseudo-namespace ccd-account, which stands for the paying account itself (no key is bound).",
       "type": "string",
-      "pattern": "^eip155(:(0|[1-9][0-9]{0,19}))?$"
+      "pattern": "^(eip155(:(0|[1-9][0-9]{0,19}))?|ccd-account)$"
+    },
+    "hex64Or0x": {
+      "description": "A transaction hash: 0x-prefixed for an EVM network, 64 lowercase hex characters (no prefix) for a Concordium network.",
+      "type": "string",
+      "pattern": "^(0x[0-9a-fA-F]{64}|[0-9a-f]{64})$"
+    },
+    "ccdPayment": {
+      "description": "The payment of a native Concordium rail receipt (payloadKind ccd-exact-sponsored-v1): an x402 exact payment made as a SPONSORED V1 transaction (a CCD transfer, or a protocol-level token transfer) that the sender signed and the facilitator sponsors. Every number is a decimal string.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requirements", "payloadKind", "payloadForm", "accepted", "tokenClaim", "transaction"],
+      "properties": {
+        "payloadKind": { "const": "ccd-exact-sponsored-v1" },
+        "payloadForm": { "enum": ["ccd-exact-sponsored-v1", "malformed"] },
+        "requirements": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scheme", "network", "asset", "amount", "payTo", "feePayer", "maxTimeoutSeconds"],
+          "properties": {
+            "scheme": { "type": "string" },
+            "network": { "type": "string" },
+            "asset": { "type": "string" },
+            "amount": { "type": "string" },
+            "payTo": { "type": "string" },
+            "feePayer": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/ccdAccount" }] },
+            "maxTimeoutSeconds": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/uint" }] }
+          }
+        },
+        "accepted": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["network", "asset", "payTo", "amount"],
+              "properties": {
+                "network": { "type": ["string", "null"] },
+                "asset": { "type": ["string", "null"] },
+                "payTo": { "type": ["string", "null"] },
+                "amount": { "type": ["string", "null"] }
+              }
+            }
+          ]
+        },
+        "tokenClaim": {
+          "description": "The agent token the payment names, at extensions[allegedly-autonomous].agentToken, or null.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/tokenId" }]
+        },
+        "transaction": {
+          "description": "The signed transaction, decoded strictly. Null exactly when payloadForm is malformed.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "version",
+                "sender",
+                "nonce",
+                "expiry",
+                "energy",
+                "numSignatures",
+                "sponsor",
+                "sponsorNumSignatures",
+                "kind",
+                "asset",
+                "toAddress",
+                "amount",
+                "decimals",
+                "operationsHex",
+                "senderSignatures"
+              ],
+              "properties": {
+                "version": { "const": "1" },
+                "sender": { "$ref": "#/$defs/ccdAccount" },
+                "nonce": { "$ref": "#/$defs/uint" },
+                "expiry": { "$ref": "#/$defs/uint" },
+                "energy": { "$ref": "#/$defs/uint" },
+                "numSignatures": { "$ref": "#/$defs/uint" },
+                "sponsor": { "$ref": "#/$defs/ccdAccount" },
+                "sponsorNumSignatures": { "$ref": "#/$defs/uint" },
+                "kind": { "enum": ["ccd", "plt"] },
+                "asset": { "type": "string", "pattern": "^[A-Za-z0-9._-]{1,128}$" },
+                "toAddress": { "$ref": "#/$defs/ccdAccount" },
+                "amount": { "$ref": "#/$defs/uint" },
+                "decimals": {
+                  "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^[0-9]{1,2}$" }]
+                },
+                "operationsHex": {
+                  "oneOf": [{ "type": "null" }, { "type": "string", "pattern": "^([0-9a-f]{2}){1,1024}$" }]
+                },
+                "senderSignatures": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 16,
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["credential", "key", "signature"],
+                    "properties": {
+                      "credential": { "type": "string", "pattern": "^[0-9]{1,3}$" },
+                      "key": { "type": "string", "pattern": "^[0-9]{1,3}$" },
+                      "signature": { "type": "string", "pattern": "^[0-9a-f]{128}$" }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
     },
     "status": { "enum": ["Active", "Revoked"] },
     "contractAddress": {
@@ -54,7 +165,7 @@
       "required": ["network", "transactionHash"],
       "properties": {
         "network": { "$ref": "#/$defs/caip2" },
-        "transactionHash": { "$ref": "#/$defs/hex32Prefixed" }
+        "transactionHash": { "$ref": "#/$defs/hex64Or0x" }
       }
     },
     "policy": {
@@ -91,7 +202,10 @@
           "additionalProperties": false,
           "required": ["maxAgeSeconds", "statements"],
           "properties": {
-            "maxAgeSeconds": { "type": "integer", "minimum": 1, "maximum": 2592000 },
+            "maxAgeSeconds": {
+              "$ref": "#/$defs/uint",
+              "description": "A decimal string, 1 to 2592000: a receipt holds no JSON number."
+            },
             "statements": {
               "type": "array",
               "minItems": 1,
@@ -104,7 +218,7 @@
                     "required": ["type", "years"],
                     "properties": {
                       "type": { "const": "minAge" },
-                      "years": { "type": "integer", "minimum": 1, "maximum": 150 }
+                      "years": { "$ref": "#/$defs/uint", "description": "A decimal string, 1 to 150." }
                     }
                   },
                   {
@@ -155,19 +269,29 @@
       }
     },
     "nodeRead": {
-      "description": "One read of the node that is not a contract call, made for an attestation: the credential the presentation names (accountByCredId) and the global context its proof is verified against (cryptographicParameters), both at the pinned block, and the context block it names (blockInfo, at that block). The response is not in the receipt, its hash is: a replay makes the same read and compares. A read that found nothing records the hash of null.",
+      "description": "One read of the node that is not a contract call, made for an attestation: the credential the presentation names (accountByCredId) and the global context its proof is verified against (cryptographicParameters), both at the pinned block, and the context block it names (blockInfo, at that block); or, for a native payment, the keys of the sender account at the pinned block (accountKeys), which its signature is checked against. The response is not in the receipt, its hash is: a replay makes the same read and compares. A read that found nothing records the hash of null.",
       "type": "object",
       "additionalProperties": false,
       "required": ["id", "blockHash", "responseSha256"],
       "properties": {
-        "id": { "enum": ["accountByCredId", "cryptographicParameters", "blockInfo"] },
+        "id": { "enum": ["accountByCredId", "cryptographicParameters", "blockInfo", "accountKeys"] },
         "blockHash": { "$ref": "#/$defs/hex64" },
         "credId": { "type": "string", "pattern": "^[0-9a-f]{96}$" },
+        "account": { "$ref": "#/$defs/ccdAccount" },
         "responseSha256": { "$ref": "#/$defs/hex64" }
       },
-      "if": { "properties": { "id": { "const": "accountByCredId" } }, "required": ["id"] },
-      "then": { "required": ["credId"], "properties": { "credId": true } },
-      "else": { "not": { "type": "object", "properties": { "credId": true }, "required": ["credId"] } }
+      "allOf": [
+        {
+          "if": { "properties": { "id": { "const": "accountByCredId" } }, "required": ["id"] },
+          "then": { "required": ["credId"], "properties": { "credId": true } },
+          "else": { "not": { "type": "object", "properties": { "credId": true }, "required": ["credId"] } }
+        },
+        {
+          "if": { "properties": { "id": { "const": "accountKeys" } }, "required": ["id"] },
+          "then": { "required": ["account"], "properties": { "account": true } },
+          "else": { "not": { "type": "object", "properties": { "account": true }, "required": ["account"] } }
+        }
+      ]
     },
     "attestationCheck": {
       "type": "object",
@@ -278,103 +402,126 @@
         "notice": { "const": "Resolution receipt. Not proof of payment." },
         "observedAtUnix": { "$ref": "#/$defs/uint" },
         "payment": {
-          "description": "A union on payloadKind. Only evm-exact-eip3009 (an x402 EVM exact payment) is implemented.",
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "requirements",
-            "payloadKind",
-            "payloadForm",
-            "accepted",
-            "authorization",
-            "signature",
-            "eip712"
-          ],
-          "properties": {
-            "payloadKind": { "const": "evm-exact-eip3009" },
-            "payloadForm": {
-              "enum": ["eip3009", "permit2", "malformed"],
-              "description": "What the received payload turned out to be (version 1 called this payloadKind). A receipt records what was received even when it was refused before any chain read, so authorization fields are plain strings."
-            },
-            "requirements": {
+          "description": "A union on payloadKind: evm-exact-eip3009 (an x402 EVM exact payment) or ccd-exact-sponsored-v1 (a native Concordium sponsored exact payment).",
+          "oneOf": [
+            { "$ref": "#/$defs/ccdPayment" },
+            {
               "type": "object",
               "additionalProperties": false,
-              "required": ["scheme", "network", "asset", "amount", "payTo", "assetTransferMethod", "domain"],
+              "required": [
+                "requirements",
+                "payloadKind",
+                "payloadForm",
+                "accepted",
+                "authorization",
+                "signature",
+                "eip712"
+              ],
               "properties": {
-                "scheme": { "type": "string" },
-                "network": { "type": "string" },
-                "asset": { "type": "string" },
-                "amount": { "type": "string" },
-                "payTo": { "type": "string" },
-                "assetTransferMethod": { "type": "string" },
-                "domain": {
+                "payloadKind": { "const": "evm-exact-eip3009" },
+                "payloadForm": {
+                  "enum": ["eip3009", "permit2", "malformed"],
+                  "description": "What the received payload turned out to be (version 1 called this payloadKind). A receipt records what was received even when it was refused before any chain read, so authorization fields are plain strings."
+                },
+                "requirements": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "scheme",
+                    "network",
+                    "asset",
+                    "amount",
+                    "payTo",
+                    "assetTransferMethod",
+                    "domain"
+                  ],
+                  "properties": {
+                    "scheme": { "type": "string" },
+                    "network": { "type": "string" },
+                    "asset": { "type": "string" },
+                    "amount": { "type": "string" },
+                    "payTo": { "type": "string" },
+                    "assetTransferMethod": { "type": "string" },
+                    "domain": {
+                      "oneOf": [
+                        { "type": "null" },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["name", "version"],
+                          "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "authorization": {
                   "oneOf": [
                     { "type": "null" },
                     {
                       "type": "object",
                       "additionalProperties": false,
-                      "required": ["name", "version"],
-                      "properties": { "name": { "type": "string" }, "version": { "type": "string" } }
+                      "required": ["from", "to", "value", "validAfter", "validBefore", "nonce"],
+                      "properties": {
+                        "from": { "type": "string" },
+                        "to": { "type": "string" },
+                        "value": { "type": "string" },
+                        "validAfter": { "type": "string" },
+                        "validBefore": { "type": "string" },
+                        "nonce": { "type": "string" }
+                      }
+                    }
+                  ]
+                },
+                "accepted": {
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["network", "asset", "payTo", "amount"],
+                      "properties": {
+                        "network": { "type": ["string", "null"] },
+                        "asset": { "type": ["string", "null"] },
+                        "payTo": { "type": ["string", "null"] },
+                        "amount": { "type": ["string", "null"] }
+                      }
+                    }
+                  ]
+                },
+                "signature": { "oneOf": [{ "type": "null" }, { "type": "string" }] },
+                "eip712": {
+                  "oneOf": [
+                    { "type": "null" },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": ["chainId", "digest"],
+                      "properties": {
+                        "chainId": { "$ref": "#/$defs/uint" },
+                        "digest": { "$ref": "#/$defs/hex32Prefixed" }
+                      }
                     }
                   ]
                 }
               }
-            },
-            "authorization": {
-              "oneOf": [
-                { "type": "null" },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["from", "to", "value", "validAfter", "validBefore", "nonce"],
-                  "properties": {
-                    "from": { "type": "string" },
-                    "to": { "type": "string" },
-                    "value": { "type": "string" },
-                    "validAfter": { "type": "string" },
-                    "validBefore": { "type": "string" },
-                    "nonce": { "type": "string" }
-                  }
-                }
-              ]
-            },
-            "accepted": {
-              "oneOf": [
-                { "type": "null" },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["network", "asset", "payTo", "amount"],
-                  "properties": {
-                    "network": { "type": ["string", "null"] },
-                    "asset": { "type": ["string", "null"] },
-                    "payTo": { "type": ["string", "null"] },
-                    "amount": { "type": ["string", "null"] }
-                  }
-                }
-              ]
-            },
-            "signature": { "oneOf": [{ "type": "null" }, { "type": "string" }] },
-            "eip712": {
-              "oneOf": [
-                { "type": "null" },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": ["chainId", "digest"],
-                  "properties": {
-                    "chainId": { "$ref": "#/$defs/uint" },
-                    "digest": { "$ref": "#/$defs/hex32Prefixed" }
-                  }
-                }
-              ]
             }
-          }
+          ]
         },
         "payer": {
-          "description": "Who signed the payment. Only the evm-key kind exists: the key recovered from the payment signature.",
+          "description": "Who signed the payment. evm-key: the key recovered from the payment signature. ccd-account: the sender account of a native payment, whose signature on the transaction was verified against the account's keys at the pinned block (null if it was not verified, or not reached).",
           "oneOf": [
             { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["kind", "address", "signature"],
+              "properties": {
+                "kind": { "const": "ccd-account" },
+                "address": { "$ref": "#/$defs/ccdAccount" },
+                "signature": { "const": "verified" }
+              }
+            },
             {
               "type": "object",
               "additionalProperties": false,
@@ -457,7 +604,7 @@
           "additionalProperties": false,
           "required": ["keyType", "accepted", "matched"],
           "properties": {
-            "keyType": { "const": "secp256k1-compressed" },
+            "keyType": { "enum": ["secp256k1-compressed", "ccd-account"] },
             "accepted": {
               "description": "The accepted namespaces in policy order. Equal to policy.acceptNamespaces.",
               "type": "array",
@@ -474,11 +621,11 @@
         },
         "reads": { "type": "array", "items": { "$ref": "#/$defs/read" }, "maxItems": 32 },
         "nodeReads": {
-          "description": "The node reads of an attestation check, in the order they were made. Absent unless one was made.",
+          "description": "The node reads of a resolution that are not contract calls, in the order they were made: for a native payment, the keys of the sender account first, then those of an attestation check. Absent unless one was made.",
           "type": "array",
           "items": { "$ref": "#/$defs/nodeRead" },
           "minItems": 1,
-          "maxItems": 3
+          "maxItems": 4
         },
         "decoded": {
           "oneOf": [
@@ -572,10 +719,8 @@
                               "oneOf": [{ "type": "null" }, { "type": "string", "maxLength": 40 }]
                             },
                             "ageSeconds": {
-                              "oneOf": [
-                                { "type": "null" },
-                                { "type": "integer", "minimum": 0, "maximum": 4000000000 }
-                              ]
+                              "description": "The whole seconds between the context block and the pinned block, as a decimal string.",
+                              "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/uint" }]
                             }
                           }
                         }
@@ -721,7 +866,9 @@
                 "mandate_violation",
                 "mandate_required",
                 "attestation_required",
-                "attestation_invalid"
+                "attestation_invalid",
+                "token_claim_missing",
+                "wallet_mismatch"
               ]
             },
             "detail": {
@@ -826,7 +973,11 @@
                       "expired",
                       "nonce_shape",
                       "address_shape",
-                      "missing_eip712_domain"
+                      "missing_eip712_domain",
+                      "expiry_too_far",
+                      "sponsor_not_fee_payer",
+                      "sender_is_sponsor",
+                      "unsupported_transaction"
                     ]
                   }
                 }
@@ -886,6 +1037,15 @@
             {
               "if": {
                 "properties": { "reason": { "const": "attestation_required" } },
+                "required": ["reason"]
+              },
+              "then": {
+                "not": { "type": "object", "properties": { "detail": true }, "required": ["detail"] }
+              }
+            },
+            {
+              "if": {
+                "properties": { "reason": { "enum": ["token_claim_missing", "wallet_mismatch"] } },
                 "required": ["reason"]
               },
               "then": {

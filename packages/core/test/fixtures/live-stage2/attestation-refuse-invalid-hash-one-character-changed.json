@@ -1,10 +1,10 @@
 {
   "recorded": "RECORDED from the live Concordium testnet and Base Sepolia run of Stage 2 pass 1. Do not edit by hand.",
   "name": "attestation-refuse-invalid-hash-one-character-changed",
-  "note": "Stage 2 pass 3, live. Policy attestation require. The presentation was uploaded with one character of its proof's created time changed: its hash is not the anchored one, attestation_invalid on hash, and no chain read is made for it. Unsettled.",
+  "note": "Stage 2 pass 3, live. Policy attestation require. The presentation was uploaded with one character of its proof's created time changed: its hash is not the anchored one, attestation_invalid on hash, and no chain read is made for it. Unsettled. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
   "receipt": {
     "v": "2",
-    "id": "53dc17f4088637024ddbda3d86bd9fa6da976babc9fb173fce69294d775e00e7",
+    "id": "8337dd51d49f393f5e331aabdeb3259cd07cb3e3f093a3af6bf007f3141b6bd7",
     "body": {
       "type": "allegedly-autonomous/receipt",
       "kind": "resolution",
@@ -277,11 +277,11 @@
         ],
         "attestation": "require",
         "attestationRequirement": {
-          "maxAgeSeconds": 3600,
+          "maxAgeSeconds": "3600",
           "statements": [
             {
               "type": "minAge",
-              "years": 18
+              "years": "18"
             },
             {
               "type": "idNotExpired"
@@ -297,7 +297,7 @@
           ]
         }
       },
-      "policyHash": "346ee2ad5bd45654c53a62468a6d0ca1e994892b37d07d549318e2dccafd3d2b",
+      "policyHash": "53428514be57fb5690bfdc1075efcce10cae4ddf2bc723689b95dcb554850113",
       "pin": {
         "result": "pass"
       },
@@ -305,12 +305,8 @@
         "decision": "refuse",
         "reason": "attestation_invalid",
         "detail": "hash"
-      },
-      "recorder": {
-        "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
       }
     },
-    "recorderSignature": "0x4e05839da28d296bc1c761ee99b2955d3b16b8c87116e325ce11be96135bcb9b74c703f6159f56f58de7daf75cf16a2dd3b017437e5fec57cf5cee00b89d36311b",
     "attachments": {
       "attestationPresentation": {
         "type": [
@@ -1791,5 +1787,6 @@
         "result": "skip"
       }
     ]
-  }
+  },
+  "migrated": true
 }

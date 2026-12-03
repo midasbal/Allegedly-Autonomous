@@ -20,6 +20,7 @@
     "@grpc/grpc-js": "1.14.7",
     "@hono/node-server": "2.1.8",
     "@scure/bip39": "2.4.0",
+    "@x402/concordium": "2.32.0",
     "@x402/core": "2.32.0",
     "@x402/evm": "2.32.0",
     "@x402/fetch": "2.32.0",

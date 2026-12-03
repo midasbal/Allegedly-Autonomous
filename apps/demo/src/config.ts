@@ -5,8 +5,39 @@ import {
   type AttestationRequirement,
 } from '@allegedly-autonomous/core';
 
-/** The only network the demo takes payments on. It is testnet only. */
+/** The EVM network the demo takes payments on. It is testnet only. */
 export const NETWORK = 'eip155:84532';
+/** The native Concordium rail's network: Concordium testnet (the first 32 hex characters of its genesis hash). */
+export const CCD_NETWORK = 'ccd:4221332d34e1694168c2a0c0b3fd0f27';
+
+/** One thing the seller takes on the native rail, for one call: an asset (`CCD`, or a protocol-level token id) and an amount. */
+export interface CcdOffer {
+  asset: string;
+  /** Atomic units: microCCD, or the token's own smallest unit. */
+  amount: string;
+}
+
+export interface SellerCcdConfig {
+  network: string;
+  /** The Concordium account that receives the payments, base58. */
+  payTo: string;
+  offers: CcdOffer[];
+  /** How long a payer's transaction may be valid for, in seconds. */
+  maxTimeoutSeconds: number;
+}
+
+export interface FacilitatorCcdConfig {
+  network: string;
+  sponsorAddress: string;
+  /** A file holding the sponsor's signing key as 64 hex characters. */
+  sponsorKeyFile: string;
+  node: { host: string; port: number; useTls: boolean };
+  /** The only recipients served on the native rail. */
+  payToAllow: string[];
+  /** The most one native payment may carry, in the atomic units of its asset. */
+  maxAmount: bigint;
+  budget: { maxTotalMicroCcd: bigint; maxSettlements: number; reservePerSettlementMicroCcd: bigint };
+}
 
 export interface SellerConfig {
   host: string;
@@ -41,9 +72,54 @@ export interface SellerConfig {
    * default for the demo seller. Off, the seller works with every agent exactly as before.
    */
   advertise: boolean;
+  /** The native Concordium rail, beside the EVM one. Absent: the seller takes EVM payments only. */
+  ccd?: SellerCcdConfig;
 }
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+const CCD_ADDRESS = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
+const ASSET_ID = /^[A-Za-z0-9._-]{1,128}$/;
+const POSITIVE = /^[1-9][0-9]{0,29}$/;
+
+/** "CCD:1000,EUDemo:10000": the assets the seller takes on the native rail, each with its price for one call. */
+function parseOffers(text: string): CcdOffer[] {
+  const offers = text
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .map((entry) => {
+      const [asset, amount, ...more] = entry.split(':');
+      if (
+        more.length > 0 ||
+        asset === undefined ||
+        amount === undefined ||
+        !ASSET_ID.test(asset) ||
+        !POSITIVE.test(amount)
+      )
+        throw new Error(
+          'AA_SELLER_CCD_OFFERS must be a comma-separated list of ASSET:AMOUNT, such as CCD:1000',
+        );
+      return { asset, amount };
+    });
+  if (offers.length < 1 || offers.length > 4 || new Set(offers.map((o) => o.asset)).size !== offers.length)
+    throw new Error('AA_SELLER_CCD_OFFERS must hold 1 to 4 offers, each of a different asset');
+  return offers;
+}
+
+function readSellerCcd(env: Record<string, string | undefined>): SellerCcdConfig | undefined {
+  const payTo = env['AA_SELLER_CCD_PAY_TO'];
+  if (payTo === undefined || payTo === '') return undefined;
+  if (!CCD_ADDRESS.test(payTo)) throw new Error('AA_SELLER_CCD_PAY_TO must be a Concordium account address');
+  const timeout = Number(env['AA_SELLER_CCD_TIMEOUT'] ?? '60');
+  if (!Number.isInteger(timeout) || timeout < 10 || timeout > 600)
+    throw new Error('AA_SELLER_CCD_TIMEOUT must be 10 to 600 seconds');
+  return {
+    network: env['AA_CCD_NETWORK'] ?? CCD_NETWORK,
+    payTo,
+    offers: parseOffers(env['AA_SELLER_CCD_OFFERS'] ?? 'CCD:1000'),
+    maxTimeoutSeconds: timeout,
+  };
+}
 
 /** The self-hosted facilitator is the demo default. The public one is the alternative. */
 const FACILITATOR_URLS = { self: 'http://127.0.0.1:4022', public: 'https://x402.org/facilitator' } as const;
@@ -71,6 +147,54 @@ export interface FacilitatorConfig {
   payToAllow?: string[];
   /** The largest amount one payment may carry, in atomic units. Default 100000 (0.1 USDC). */
   maxAmount: bigint;
+  /** The native Concordium rail, with the sponsor account as signer. Absent: this facilitator serves the EVM rail only. */
+  ccd?: FacilitatorCcdConfig;
+}
+
+function readFacilitatorCcd(env: Record<string, string | undefined>): FacilitatorCcdConfig | undefined {
+  const keyFile = env['AA_CCD_SPONSOR_KEY_FILE'];
+  if (keyFile === undefined || keyFile === '') return undefined;
+  const sponsorAddress = env['AA_CCD_SPONSOR_ADDRESS'] ?? '';
+  if (!CCD_ADDRESS.test(sponsorAddress))
+    throw new Error('set AA_CCD_SPONSOR_ADDRESS to the sponsor account address');
+  // the recipient allow-list is on and has no "any": the sponsor pays fees for payments to these accounts only
+  const allow = (env['AA_CCD_PAY_TO_ALLOW'] || env['AA_SELLER_CCD_PAY_TO'] || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+  if (allow.length === 0)
+    throw new Error(
+      'set AA_SELLER_CCD_PAY_TO or AA_CCD_PAY_TO_ALLOW: the sponsor serves listed recipients only',
+    );
+  if (allow.some((a) => !CCD_ADDRESS.test(a)))
+    throw new Error('AA_CCD_PAY_TO_ALLOW must list Concordium account addresses');
+  const node = (env['AA_CCD_NODE'] ?? 'grpc.testnet.concordium.com:20000').split(':');
+  const port = Number(node[1]);
+  if (node.length !== 2 || node[0] === '' || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new Error('AA_CCD_NODE must be host:port');
+  const bigint = (name: string, fallback: string): bigint => {
+    const text = env[name] ?? fallback;
+    if (!POSITIVE.test(text)) throw new Error(`${name} must be a positive whole number`);
+    return BigInt(text);
+  };
+  const settlements = Number(env['AA_CCD_SPONSOR_MAX_SETTLEMENTS'] ?? '5');
+  if (!Number.isInteger(settlements) || settlements < 0 || settlements > 100000)
+    throw new Error('AA_CCD_SPONSOR_MAX_SETTLEMENTS must be a whole number');
+  return {
+    network: env['AA_CCD_NETWORK'] ?? CCD_NETWORK,
+    sponsorAddress,
+    sponsorKeyFile: keyFile,
+    node: { host: node[0]!, port, useTls: env['AA_CCD_NODE_TLS'] !== 'off' },
+    payToAllow: allow,
+    maxAmount: bigint('AA_CCD_MAX_AMOUNT', '100000'),
+    budget: {
+      // Measured on testnet: one sponsored transfer cost 635 energy, 5,689,316 microCCD (5.69 CCD), all of it the sponsor's.
+      // The defaults are a run of three settlements with a worst case of 9 CCD each.
+      maxTotalMicroCcd: bigint('AA_CCD_SPONSOR_MAX_FEE_MICROCCD', '30000000'),
+      maxSettlements: settlements,
+      reservePerSettlementMicroCcd: bigint('AA_CCD_SPONSOR_RESERVE_MICROCCD', '9000000'),
+    },
+  };
 }
 
 /** Reads the facilitator service settings from the environment. Values are paths, addresses and URLs, never keys. */
@@ -109,6 +233,7 @@ export function readFacilitatorConfig(env: Record<string, string | undefined>): 
     ...(env['AA_FACILITATOR_AUTH_FILE'] ? { authFile: env['AA_FACILITATOR_AUTH_FILE'] } : {}),
     ...(allow.length > 0 ? { payToAllow: allow } : {}),
     maxAmount: BigInt(max),
+    ...(readFacilitatorCcd(env) ? { ccd: readFacilitatorCcd(env)! } : {}),
   };
 }
 
@@ -195,5 +320,6 @@ export function readSellerConfig(env: Record<string, string | undefined>): Selle
     attestation,
     ...(attestationRequirement ? { attestationRequirement } : {}),
     advertise: advertise === 'on',
+    ...(readSellerCcd(env) ? { ccd: readSellerCcd(env)! } : {}),
   };
 }

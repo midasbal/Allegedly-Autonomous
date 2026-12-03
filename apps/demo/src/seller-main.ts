@@ -14,6 +14,7 @@ import {
   defaultAcceptNamespaces,
   hexToBytes,
   readAgentByExternalReferenceExt,
+  readAttestationAnchor,
   readOwnerOfKey,
   readerFromEnv,
   warmRegistryReads,
@@ -75,15 +76,32 @@ const reader = readerFromEnv(process.env);
 const moduleConfig = await moduleSettings(process.env);
 const store = await FileReceiptStore.open({ dir: join(config.dataDir, 'receipts') });
 // uploaded owner attestations, by hash; only a seller that asks for them keeps any
+// Bounded: when it is full it refuses new uploads and never drops one (AA_ATTESTATION_MAX_ENTRIES, AA_ATTESTATION_MAX_BYTES)
+const limitOf = (name: string): number | undefined => {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return undefined;
+  if (!/^[1-9][0-9]{0,12}$/.test(raw)) throw new Error(`${name} must be a positive whole number`);
+  return Number(raw);
+};
+const maxEntries = limitOf('AA_ATTESTATION_MAX_ENTRIES');
+const maxBytes = limitOf('AA_ATTESTATION_MAX_BYTES');
 const attestations =
   config.attestation === 'off'
     ? undefined
-    : await FileAttestationStore.open(join(config.dataDir, 'attestations'));
+    : await FileAttestationStore.open(join(config.dataDir, 'attestations'), {
+        ...(maxEntries !== undefined ? { maxEntries } : {}),
+        ...(maxBytes !== undefined ? { maxBytes } : {}),
+      });
+// an upload is kept only if it is the presentation the agent's owner anchored on that agent's token
+const attestationAnchor = async (token: string): Promise<string | null> =>
+  (await readAttestationAnchor(reader, TESTNET_REGISTRY, token)).sha256;
 const pins = config.tofu === 'off' ? undefined : await FilePinBook.open(join(config.dataDir, 'pins.json'));
 
 // One policy object, used by the gate and by the advertisement, so what the seller says is what the gate does
 const gatePolicy = {
   ...DEFAULT_POLICY,
+  // the native rail's network is allowed only when the seller takes it
+  allowedNetworks: [...DEFAULT_POLICY.allowedNetworks, ...(config.ccd ? [config.ccd.network] : [])],
   modules: moduleConfig.modules,
   mandate: config.mandate,
   ...(config.attestation !== 'off' && config.attestationRequirement
@@ -96,6 +114,19 @@ const advertise = config.advertise
       paymentNetwork: NETWORK,
       genesisHash: NETWORK_CONFIGS.testnet.genesisHash,
       registry: TESTNET_REGISTRY,
+      // with the native rail on, the advertisement lists both rails (the EVM one alone is what it was before)
+      ...(config.ccd
+        ? {
+            rails: [
+              { kind: 'evm-exact-eip3009' as const, network: NETWORK },
+              {
+                kind: 'ccd-exact-sponsored-v1' as const,
+                network: config.ccd.network,
+                assets: config.ccd.offers.map((o) => o.asset),
+              },
+            ],
+          }
+        : {}),
     })
   : undefined;
 
@@ -119,10 +150,11 @@ const gate = new AccountabilityGate({
 
 const app = createSeller({
   ...(advertise ? { advertise } : {}),
-  ...(attestations ? { attestations } : {}),
+  ...(attestations ? { attestations, attestationAnchor } : {}),
   gate,
   store,
   payTo: config.payTo,
+  ...(config.ccd ? { ccd: config.ccd } : {}),
   facilitatorUrl: config.facilitatorUrl,
   ...(facilitatorToken ? { facilitatorToken } : {}),
   corsOrigins: config.corsOrigins,
@@ -151,6 +183,13 @@ const server = serve(
       network: NETWORK,
       recorder: recorder.address,
       payTo: config.payTo,
+      ...(config.ccd
+        ? {
+            ccdNetwork: config.ccd.network,
+            ccdPayTo: config.ccd.payTo,
+            ccdOffers: config.ccd.offers.map((o) => `${o.asset}:${o.amount}`).join(','),
+          }
+        : {}),
       tofu: config.tofu,
       mandate: config.mandate,
       attestation: config.attestation,

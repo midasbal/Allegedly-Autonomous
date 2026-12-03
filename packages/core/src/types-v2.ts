@@ -1,6 +1,7 @@
 // Receipt v2 types (draft). Field names mirror spec/receipt-v2.schema.json. Receipt v1 is frozen in types.ts.
-import type { AttestationDecoded, AttestationFailure } from './attestation.js';
+import type { AttestationDecoded, AttestationFailure, WireAttestationRequirement } from './attestation.js';
 import type { MandateDecoded, MandateField, MandatePolicy } from './mandate.js';
+import type { ReceiptCcdPaymentV2 } from './native-ccd.js';
 import type {
   ContextClassification,
   ContractId,
@@ -33,6 +34,7 @@ export const REPLAYABLE_READ_IDS = [
   'agentByExternalReference',
   'agentOf',
   'getMetadata',
+  'getAgentWallet',
 ] as const;
 
 /** One contract read. Reads of ownerOfKey and agentByExternalReference say which namespace they asked about. */
@@ -55,7 +57,12 @@ export interface ReceiptReadV2 {
 }
 
 /** The node reads an owner attestation is judged on. They are not contract reads, so they are recorded apart from `reads`. */
-export const NODE_READ_IDS = ['accountByCredId', 'cryptographicParameters', 'blockInfo'] as const;
+export const NODE_READ_IDS = [
+  'accountByCredId',
+  'cryptographicParameters',
+  'blockInfo',
+  'accountKeys',
+] as const;
 export type NodeReadId = (typeof NODE_READ_IDS)[number];
 
 /**
@@ -70,22 +77,32 @@ export interface ReceiptNodeReadV2 {
   blockHash: string;
   /** Only for accountByCredId: the credential registration id. */
   credId?: string;
+  /** Only for accountKeys: the account whose keys were read, which is the payment's sender. */
+  account?: string;
   /** SHA-256 of the RFC 8785 canonical form of the response, or of null when the node had none. */
   responseSha256: string;
 }
 
-/** The only payment kind implemented in this pass: an x402 EVM exact payment. */
-export type PaymentKindV2 = 'evm-exact-eip3009';
+/** The payment kinds: an x402 EVM exact payment, and a native Concordium sponsored exact payment. */
+export type PaymentKindV2 = 'evm-exact-eip3009' | 'ccd-exact-sponsored-v1';
 
-export interface ReceiptPaymentV2 extends Omit<ReceiptPayment, 'payloadKind'> {
-  payloadKind: PaymentKindV2;
+export interface ReceiptEvmPaymentV2 extends Omit<ReceiptPayment, 'payloadKind'> {
+  payloadKind: 'evm-exact-eip3009';
   /** What the payload turned out to be: an EIP-3009 authorization, a Permit2 payload, or malformed. */
   payloadForm: ReceiptPayment['payloadKind'];
 }
 
-export type PayerV2 = { kind: 'evm-key'; publicKey: string; address: string };
+/** A payment as a receipt records it: told apart by `payloadKind`. */
+export type ReceiptPaymentV2 = ReceiptEvmPaymentV2 | ReceiptCcdPaymentV2;
 
-export interface PolicyV2 extends Policy {
+export type PayerV2 =
+  | { kind: 'evm-key'; publicKey: string; address: string }
+  /** A Concordium account, identified by its signature on the transaction, which was verified against the account's keys. */
+  | { kind: 'ccd-account'; address: string; signature: 'verified' };
+
+export interface PolicyV2 extends Omit<Policy, 'attestationRequirement'> {
+  /** What an attestation must show, as a receipt writes it: its two numbers are decimal strings. Present with `attestation`. */
+  attestationRequirement?: WireAttestationRequirement;
   /** The namespaces accepted for this payment, most specific first. The effective list, never a default marker. */
   acceptNamespaces: string[];
   /**
@@ -163,7 +180,11 @@ export type VerdictV2 =
   | { decision: 'refuse'; reason: 'mandate_violation'; detail: { field: MandateField } }
   | { decision: 'refuse'; reason: 'mandate_required' }
   | { decision: 'refuse'; reason: 'attestation_required' }
-  | { decision: 'refuse'; reason: 'attestation_invalid'; detail: AttestationFailure };
+  | { decision: 'refuse'; reason: 'attestation_invalid'; detail: AttestationFailure }
+  /** A native payment that names no agent token: the payer cannot be tied to an agent. */
+  | { decision: 'refuse'; reason: 'token_claim_missing' }
+  /** A native payment whose sender is not the wallet the claimed agent registered. */
+  | { decision: 'refuse'; reason: 'wallet_mismatch' };
 
 export interface DecodedMatch {
   namespace: string;
@@ -199,7 +220,8 @@ export interface DecodedV2 {
 }
 
 export interface BindingV2 {
-  keyType: 'secp256k1-compressed';
+  /** `ccd-account` for a native payment: no key is bound, the account's own signature is what identifies the payer. */
+  keyType: 'secp256k1-compressed' | 'ccd-account';
   /** The accepted namespaces, in policy order. */
   accepted: string[];
   /** The namespace that was selected, or null. */

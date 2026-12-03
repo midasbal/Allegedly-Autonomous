@@ -53,6 +53,50 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const COUNTRY = /^[A-Z]{2}$/;
 
+/** A statement requirement as a receipt holds it: every number is a decimal string, as every number in a receipt is. */
+export type WireStatementRequirement =
+  { type: 'minAge'; years: string } | { type: 'idNotExpired' } | { type: 'countryIn'; countries: string[] };
+
+/**
+ * The requirement as a receipt records it (policy.attestationRequirement). The configuration file and the advertisement
+ * hold integers, which are not hashed into anything. A receipt body is hashed, and it holds no JSON number at all, so
+ * the same requirement is written there with its two numbers as decimal strings.
+ */
+export interface WireAttestationRequirement {
+  maxAgeSeconds: string;
+  statements: WireStatementRequirement[];
+}
+
+export function toWireRequirement(r: AttestationRequirement): WireAttestationRequirement {
+  return {
+    maxAgeSeconds: String(r.maxAgeSeconds),
+    statements: r.statements.map((s) =>
+      s.type === 'minAge' ? { type: 'minAge', years: String(s.years) } : s,
+    ),
+  };
+}
+
+const DECIMAL = /^(0|[1-9][0-9]{0,9})$/;
+
+/** Reads the receipt form back into numbers, strictly: a number that is not a decimal string refuses. */
+export function fromWireRequirement(value: unknown): RequirementParse {
+  if (!isObject(value)) return { ok: false, why: 'the requirement is not an object' };
+  const max = value['maxAgeSeconds'];
+  const list = value['statements'];
+  if (typeof max !== 'string' || !DECIMAL.test(max))
+    return { ok: false, why: 'maxAgeSeconds is not a decimal string' };
+  if (!Array.isArray(list)) return { ok: false, why: 'statements is not a list' };
+  const numeric: unknown[] = [];
+  for (const s of list) {
+    if (isObject(s) && s['type'] === 'minAge') {
+      if (typeof s['years'] !== 'string' || !DECIMAL.test(s['years']))
+        return { ok: false, why: 'years is not a decimal string' };
+      numeric.push({ ...s, years: Number(s['years']) });
+    } else numeric.push(s);
+  }
+  return parseAttestationRequirement({ ...value, maxAgeSeconds: Number(max), statements: numeric });
+}
+
 /** Reads a requirement strictly: only the known fields, each checked, one statement of each type. It never throws. */
 export function parseAttestationRequirement(value: unknown): RequirementParse {
   const bad = (why: string): RequirementParse => ({ ok: false, why });
@@ -282,7 +326,8 @@ export interface AttestationDecoded {
   statements: PresentedStatement[];
   credential: { credId: string; account: string | null; status: CredentialStatusName | null } | null;
   /** The context block as the node reported it. Null unless it was looked up. */
-  contextBlock: { hash: string; slotTime: string | null; ageSeconds: number | null } | null;
+  /** `ageSeconds` is a decimal string: a receipt holds no JSON number. */
+  contextBlock: { hash: string; slotTime: string | null; ageSeconds: string | null } | null;
   checks: AttestationCheck[];
 }
 
@@ -457,7 +502,7 @@ export function evaluateAttestation(input: AttestationInput): AttestationDecoded
   const ctx = input.contextBlock;
   const pinnedMs = Date.parse(input.pinnedSlotTime);
   let contextOk = false;
-  let ageSeconds: number | null = null;
+  let ageSeconds: string | null = null;
   if (ctx === null || proof.contextBlockHash === null || ctx.hash !== proof.contextBlockHash) {
     add('context', 'fail', ctx === null ? 'not_looked_up' : 'hash_mismatch');
   } else if (!ctx.found || ctx.slotTime === null) {
@@ -469,7 +514,7 @@ export function evaluateAttestation(input: AttestationInput): AttestationDecoded
     if (ctxMs > pinnedMs) add('context', 'fail', 'after_pinned');
     else {
       contextOk = true;
-      ageSeconds = Math.floor((pinnedMs - ctxMs) / 1000);
+      ageSeconds = String(Math.floor((pinnedMs - ctxMs) / 1000));
       add('context', 'pass');
     }
   }

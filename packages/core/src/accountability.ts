@@ -1,15 +1,21 @@
-import { parseAttestationRequirement, type AttestationRequirement } from './attestation.js';
+import {
+  fromWireRequirement,
+  parseAttestationRequirement,
+  type AttestationRequirement,
+} from './attestation.js';
 import { ChainReadError } from './chain/pacer.js';
 import { ACCOUNTABILITY_EXTENSION_KEY } from './extension-key.js';
 import type { BlockInfo, ChainReader } from './chain/reader.js';
 import { decideV2, type NamespaceView } from './decide-v2.js';
 import { MANDATE_KEY, applyMandate, type MandatePayment } from './mandate.js';
-import { isNamespace } from './namespaces.js';
+import { CCD_ACCOUNT_NAMESPACE, isNamespace } from './namespaces.js';
 import { isTrustedModule, networkByGenesis, type RegistryRole, type TrustedModules } from './networks.js';
 import { effectivePolicy } from './resolver-v2.js';
 import {
   TESTNET_REGISTRY,
   readAgentByExternalReferenceExt,
+  readAgentOfExt,
+  readAgentWallet,
   readMetadata,
   readOwnerOfKey,
 } from './registry.js';
@@ -49,6 +55,22 @@ export interface AccountabilityAdvert {
    * when the policy is "off", so an advertisement for a seller that does not ask is exactly what it was before attestations.
    */
   attestation?: { policy: 'record' | 'require' } & AttestationRequirement;
+  /**
+   * The payment rails the seller takes, when it takes more than the EVM one. Absent means the EVM rail alone, as before the
+   * native rail. A native rail names the assets it takes (`CCD`, or a protocol-level token id), and a payer on it names its
+   * agent at extensions["allegedly-autonomous"].agentToken, because it has no key to look an agent up by.
+   */
+  rails?: AdvertRail[];
+}
+
+export type AdvertRailKind = 'evm-exact-eip3009' | 'ccd-exact-sponsored-v1';
+
+export interface AdvertRail {
+  kind: AdvertRailKind;
+  /** The CAIP-2 network of the rail. */
+  network: string;
+  /** Only for the native rail: the assets accepted. */
+  assets?: string[];
 }
 
 /** The advertisement a seller with this gate policy makes, for a payment on `paymentNetwork` (an eip155 chain id). */
@@ -57,6 +79,8 @@ export function buildAdvert(input: {
   paymentNetwork: string;
   genesisHash: string;
   registry: RegistryAddresses;
+  /** The rails the seller takes, in the order it lists them. Leave it out for the EVM rail alone. */
+  rails?: AdvertRail[];
 }): AccountabilityAdvert {
   const effective = effectivePolicy(input.policy, input.paymentNetwork);
   return {
@@ -74,14 +98,16 @@ export function buildAdvert(input: {
     mandate: effective.mandate ?? 'off',
     modules: effective.modules ?? 'refuse',
     payee: null,
+    // The advertisement keeps JSON integers (maxAgeSeconds, years): it is not hashed into a receipt, and an integer is what
+    // an agent's JSON Schema and a person writing a requirement file expect. Only the receipt writes them as strings.
     ...(effective.attestation !== undefined && effective.attestationRequirement !== undefined
-      ? {
-          attestation: {
-            policy: effective.attestation,
-            maxAgeSeconds: effective.attestationRequirement.maxAgeSeconds,
-            statements: effective.attestationRequirement.statements,
-          },
-        }
+      ? (() => {
+          const numeric = fromWireRequirement(effective.attestationRequirement);
+          return numeric.ok ? { attestation: { policy: effective.attestation, ...numeric.requirement } } : {};
+        })()
+      : {}),
+    ...(input.rails !== undefined && input.rails.length > 0
+      ? { rails: input.rails.map((r) => ({ ...r, ...(r.assets ? { assets: [...r.assets] } : {}) })) }
       : {}),
   };
 }
@@ -109,6 +135,27 @@ export const ADVERT_SCHEMA = {
     mandate: { enum: ['off', 'enforce', 'require'] },
     modules: { enum: ['refuse', 'record'] },
     payee: { type: 'null' },
+    rails: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 4,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['kind', 'network'],
+        properties: {
+          kind: { enum: ['evm-exact-eip3009', 'ccd-exact-sponsored-v1'] },
+          network: { type: 'string', pattern: '^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$' },
+          assets: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 8,
+            uniqueItems: true,
+            items: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,128}$' },
+          },
+        },
+      },
+    },
     attestation: {
       type: 'object',
       additionalProperties: false,
@@ -208,6 +255,7 @@ export function parseAdvert(value: unknown): AdvertParse {
     'modules',
     'payee',
     'attestation',
+    'rails',
   ];
   const unknown = Object.keys(info).find((k) => !allowed.includes(k));
   if (unknown !== undefined)
@@ -253,6 +301,42 @@ export function parseAdvert(value: unknown): AdvertParse {
     if (!parsed.ok) return { ok: false, why: `attestation: ${parsed.why}` };
     attestation = { policy: mode, ...parsed.requirement };
   }
+  let rails: AdvertRail[] | undefined;
+  if ('rails' in info) {
+    const list = info['rails'];
+    if (!Array.isArray(list) || list.length < 1 || list.length > 4)
+      return { ok: false, why: 'rails is not a list of 1 to 4 rails' };
+    rails = [];
+    for (const entry of list) {
+      if (!isObject(entry) || Object.keys(entry).some((k) => !['kind', 'network', 'assets'].includes(k)))
+        return { ok: false, why: 'a rail is not an object with a kind, a network and optional assets' };
+      const kind = entry['kind'];
+      const network = entry['network'];
+      if (kind !== 'evm-exact-eip3009' && kind !== 'ccd-exact-sponsored-v1')
+        return { ok: false, why: 'a rail has a kind this agent does not know' };
+      if (typeof network !== 'string' || !/^[a-z0-9-]{3,8}:[-_a-zA-Z0-9]{1,64}$/.test(network))
+        return { ok: false, why: 'a rail names no valid network' };
+      let assets: string[] | undefined;
+      if ('assets' in entry) {
+        const a = entry['assets'];
+        if (
+          !Array.isArray(a) ||
+          a.length < 1 ||
+          a.length > 8 ||
+          !a.every((x) => typeof x === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(x)) ||
+          new Set(a).size !== a.length
+        )
+          return { ok: false, why: 'a rail has assets that are not a list of 1 to 8 distinct asset ids' };
+        assets = a as string[];
+      }
+      if (kind === 'ccd-exact-sponsored-v1' && (assets === undefined || !network.startsWith('ccd:')))
+        return { ok: false, why: 'a native rail names a ccd: network and its assets' };
+      if (kind === 'evm-exact-eip3009' && (assets !== undefined || !network.startsWith('eip155:')))
+        return { ok: false, why: 'an EVM rail names an eip155: network and no assets' };
+      if (rails.some((r) => r.network === network)) return { ok: false, why: 'rails repeats a network' };
+      rails.push({ kind, network, ...(assets ? { assets } : {}) });
+    }
+  }
   return {
     ok: true,
     advert: {
@@ -263,6 +347,7 @@ export function parseAdvert(value: unknown): AdvertParse {
       modules,
       payee: null,
       ...(attestation !== undefined ? { attestation } : {}),
+      ...(rails !== undefined ? { rails } : {}),
     },
   };
 }
@@ -382,6 +467,102 @@ export async function preflight(input: PreflightInput): Promise<PreflightResult>
   const metadata = await readMetadata(input.reader, registry, selected.tokenId, MANDATE_KEY, block.hash);
   const applied = applyMandate({
     verdict: decision.verdict,
+    decoded: decision.decoded,
+    policy: input.advert.mandate,
+    valueHex: metadata.record.valueHex,
+    slotUnix: Math.floor(Date.parse(block.slotTime) / 1000),
+    agentOwner: selected.keyOwner,
+    payment: input.payment,
+  });
+  return {
+    ran: true,
+    verdict: applied.verdict,
+    block: blockRef,
+    selected,
+    mandate: applied.decoded.mandate ?? null,
+  };
+}
+
+export interface PreflightNativeInput {
+  reader: ChainReader;
+  advert: AccountabilityAdvert;
+  /** The paying account: the sender of the transaction the agent is about to sign. */
+  sender: string;
+  /** The agent token the payment will name. */
+  token: string;
+  /** The payment the agent is about to sign: network, asset, recipient and atomic amount. */
+  payment: MandatePayment;
+  registry?: RegistryAddresses;
+  trustedModules?: TrustedModules;
+  block?: BlockInfo;
+}
+
+/**
+ * The native rail's preflight: before signing a sponsored transaction, would the gate accept it? The agent token it will name
+ * must be an Active agent, the paying account must be that agent's registered wallet, and the owner's mandate must allow the
+ * payment. It decides with the same functions as the gate (`decideV2`, `applyMandate`) over the same synthetic view (the account
+ * stands for the key, owned by the agent's owner), so the same chain state gives the same verdict. It cannot know the sender's
+ * signature (nothing is signed yet), the seller's pin, or the seller's throttling.
+ */
+export async function preflightNative(input: PreflightNativeInput): Promise<PreflightResult> {
+  const registry = input.registry ?? TESTNET_REGISTRY;
+  const genesisHash = await input.reader.genesisHash();
+  const adv = input.advert.concordium;
+  if (adv.genesisHash !== genesisHash)
+    return {
+      ran: false,
+      why: 'the seller advertises another Concordium network than the one this agent reads',
+    };
+  if (
+    !sameContract(adv.keyRegistry, registry.keyRegistry) ||
+    !sameContract(adv.agentRegistry, registry.agentRegistry)
+  )
+    return { ran: false, why: 'the seller advertises other registries than the ones this agent trusts' };
+  const block = input.block ?? (await input.reader.finalizedBlock());
+  if (!block.finalized)
+    throw new ChainReadError('block_unavailable', 'the reader returned a block that is not finalized');
+  const blockRef = { height: block.height, hash: block.hash };
+  const trusted = input.trustedModules ??
+    networkByGenesis(genesisHash)?.trustedModules ?? { keyRegistry: [], agentRegistry: [] };
+  const moduleRefs = await Promise.all(
+    ROLES.map((role) => input.reader.moduleRefAt(registry[role], block.hash)),
+  );
+  const untrusted = ROLES.flatMap((role, i) =>
+    isTrustedModule(trusted, role, moduleRefs[i] as string)
+      ? []
+      : [{ registry: role, moduleRef: moduleRefs[i] as string }],
+  );
+  if (untrusted.length > 0 && input.advert.modules !== 'record')
+    return {
+      ran: true,
+      verdict: { decision: 'refuse', reason: 'module_untrusted', detail: untrusted[0]! },
+      block: blockRef,
+      selected: null,
+      mandate: null,
+    };
+
+  const agent = await readAgentOfExt(input.reader, registry, input.token, block.hash);
+  const decision = decideV2({
+    views: [
+      {
+        namespace: CCD_ACCOUNT_NAMESPACE,
+        key: agent.record === null ? null : { owner: agent.record.owner, status: 'Active' },
+        agent: agent.record,
+      },
+    ],
+    policy: {},
+  });
+  let verdict: VerdictV2 = decision.verdict;
+  const selected = decision.decoded.selected;
+  if (verdict.decision === 'accept' && selected !== null) {
+    const wallet = await readAgentWallet(input.reader, registry, selected.tokenId, block.hash);
+    if (wallet.record.wallet !== input.sender) verdict = { decision: 'refuse', reason: 'wallet_mismatch' };
+  }
+  if (verdict.decision !== 'accept' || selected === null || input.advert.mandate === 'off')
+    return { ran: true, verdict, block: blockRef, selected, mandate: null };
+  const metadata = await readMetadata(input.reader, registry, selected.tokenId, MANDATE_KEY, block.hash);
+  const applied = applyMandate({
+    verdict,
     decoded: decision.decoded,
     policy: input.advert.mandate,
     valueHex: metadata.record.valueHex,

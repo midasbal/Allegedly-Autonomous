@@ -22,6 +22,24 @@ export async function readKeyFile(path: string, label: string): Promise<Hex> {
   return text as Hex;
 }
 
+/**
+ * Reads one Concordium account signing key: 64 hex characters (an Ed25519 seed), no prefix. Errors say what is wrong with the
+ * file, never what is in it.
+ */
+export async function readCcdKeyFile(path: string, label: string): Promise<string> {
+  let text: string;
+  try {
+    const info = await stat(path);
+    if (!info.isFile() || info.size > MAX_KEY_FILE_BYTES) throw new Error('unusable');
+    text = (await readFile(path, 'utf8')).trim();
+  } catch {
+    throw new Error(`the ${label} key file cannot be read`);
+  }
+  if (!/^[0-9a-f]{64}$/.test(text))
+    throw new Error(`the ${label} key file must hold one key of 64 hex characters`);
+  return text;
+}
+
 /** Reads a small secret text file (a bearer token). The same rule applies: errors never include the content. */
 export async function readTokenFile(path: string, label: string): Promise<string> {
   let text: string;

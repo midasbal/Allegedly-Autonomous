@@ -9,6 +9,8 @@ import {
 } from '@x402/fetch';
 import type { ClientExtensionHooks } from '@x402/core/client';
 import { registerExactEvmScheme } from '@x402/evm/exact/client';
+import { ExactConcordiumScheme as ExactConcordiumClientScheme } from '@x402/concordium/exact/client';
+import { AccountAddress, buildBasicAccountSigner } from '@concordium/web-sdk';
 import {
   ACCOUNTABILITY_EXTENSION_KEY,
   MAX_PRESENTATION_BYTES,
@@ -17,6 +19,7 @@ import {
   hexToBytes,
   parseAdvert,
   preflight,
+  preflightNative,
   presentationSha256,
   readerFromEnv,
   type ChainReader,
@@ -24,15 +27,35 @@ import {
   type VerdictV2,
 } from '@allegedly-autonomous/core';
 import { RECEIPT_HEADER } from '@allegedly-autonomous/gate';
-import { NETWORK } from './config.js';
-import { readKeyFile } from './key-file.js';
+import { CCD_NETWORK, NETWORK } from './config.js';
+import { readCcdKeyFile, readKeyFile } from './key-file.js';
 import { UPLOAD_PATH } from './seller.js';
+
+/** What the agent pays with on the native Concordium rail: its registered agent wallet account and the asset it pays in. */
+export interface AgentCcdOptions {
+  /** The path of the wallet account's signing key (64 hex characters). */
+  keyFile: string;
+  /** The paying account: the agent's registered wallet. The seller refuses a payment from any other account. */
+  address: string;
+  /** The one asset the agent pays in: `CCD` (the default), or a protocol-level token id such as EUDemo. */
+  asset?: string;
+  /** The most the agent pays for one call, in the atomic units of that asset. Default 100000. */
+  maxAmount?: bigint;
+}
 
 export interface AgentOptions {
   /** The paid URL to call. */
   url: string;
-  /** The path of the payer key file (0x-prefixed 32-byte hex). */
-  keyFile: string;
+  /**
+   * The rail the agent pays on. "evm" (the default): from its EVM key on Base Sepolia, as before. "ccd": from its agent wallet
+   * account on Concordium, as a transaction the seller's facilitator sponsors; it needs `ccd` and `agentToken`, and then holds
+   * no EVM key at all.
+   */
+  rail?: 'evm' | 'ccd';
+  /** The native rail's account and asset. Needed with rail "ccd". */
+  ccd?: AgentCcdOptions;
+  /** The path of the payer key file (0x-prefixed 32-byte hex). Needed with rail "evm". */
+  keyFile?: string;
   /** The most the agent will pay for one call, in atomic token units. Default 10000 (0.01 USDC). */
   maxAmount?: bigint;
   fetch?: typeof globalThis.fetch;
@@ -51,6 +74,11 @@ export interface AgentOptions {
    * the agent uploads it to the seller's POST /attestations and the payment names it by hash.
    */
   attestationFile?: string;
+  /**
+   * The agent's token id (16 hex characters). The upload names it, and the seller keeps the presentation only if the owner of
+   * THAT agent anchored it. Needed with `attestationFile`.
+   */
+  agentToken?: string;
 }
 
 /** What the preflight did. A preflight never changes what is signed: it only decides whether anything is. */
@@ -131,24 +159,64 @@ async function readBody(response: Response): Promise<unknown> {
  * Sepolia and calls again. It pays only on the demo network, only up to `maxAmount`, and never prints the key.
  */
 export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
-  const account = privateKeyToAccount(await readKeyFile(options.keyFile, 'payer'));
+  const rail = options.rail ?? 'evm';
   const max = options.maxAmount ?? 10_000n;
   const client = new x402Client();
-  registerExactEvmScheme(client, {
-    signer: account,
-    policies: [
-      (_version, requirements) =>
-        // The cap is in atomic units, so it only means 0.01 USDC for USDC: the asset is pinned too.
-        requirements.filter(
-          (r) =>
-            r.network === NETWORK &&
-            r.scheme === 'exact' &&
-            r.asset.toLowerCase() === USDC_BASE_SEPOLIA &&
-            /^[0-9]{1,30}$/.test(r.amount) &&
-            BigInt(r.amount) <= max,
-        ),
-    ],
-  });
+  // the EVM rail's key, or on the native rail none: an agent that pays natively holds no EVM key
+  let account: ReturnType<typeof privateKeyToAccount> | undefined;
+  if (rail === 'evm') {
+    if (options.keyFile === undefined) throw new Error('the EVM rail needs keyFile');
+    account = privateKeyToAccount(await readKeyFile(options.keyFile, 'payer'));
+    registerExactEvmScheme(client, {
+      signer: account,
+      policies: [
+        (_version, requirements) =>
+          // The cap is in atomic units, so it only means 0.01 USDC for USDC: the asset is pinned too.
+          requirements.filter(
+            (r) =>
+              r.network === NETWORK &&
+              r.scheme === 'exact' &&
+              r.asset.toLowerCase() === USDC_BASE_SEPOLIA &&
+              /^[0-9]{1,30}$/.test(r.amount) &&
+              BigInt(r.amount) <= max,
+          ),
+      ],
+    });
+  }
+  if (rail === 'ccd') {
+    if (options.ccd === undefined)
+      throw new Error('the native rail needs ccd (the account, its key file and the asset)');
+    if (options.agentToken === undefined || !/^[0-9a-f]{16}$/.test(options.agentToken))
+      throw new Error('the native rail needs the agent token (16 hex characters): the payment names it');
+    const ccd = options.ccd;
+    const asset = ccd.asset ?? 'CCD';
+    const cap = ccd.maxAmount ?? 100_000n;
+    client.register(
+      CCD_NETWORK,
+      new ExactConcordiumClientScheme({
+        accountAddress: AccountAddress.fromBase58(ccd.address),
+        signer: buildBasicAccountSigner(await readCcdKeyFile(ccd.keyFile, 'wallet')),
+      }),
+    );
+    // x402's own spend controls only know a few default assets, so the one asset this agent chose is allowed by name, with its cap
+    // in atomic units. Nothing else is: the controls stay on.
+    client.setSpendControls({
+      allowedAssets: [{ network: CCD_NETWORK, asset, maxAmountPerPayment: cap.toString() }],
+    });
+    // the same pinning as the EVM rail: one network, one scheme, one asset the agent chose, a cap, and a fee payer that is an
+    // account (it is the facilitator's own account: the agent never sends anything to it, it only names it as sponsor)
+    client.registerPolicy((_version, requirements) =>
+      requirements.filter(
+        (r) =>
+          r.network === CCD_NETWORK &&
+          r.scheme === 'exact' &&
+          r.asset === asset &&
+          /^[0-9]{1,30}$/.test(r.amount) &&
+          BigInt(r.amount) <= cap &&
+          typeof r.extra?.['feePayer'] === 'string',
+      ),
+    );
+  }
   // The preflight: an x402 client extension. x402 runs its hook only when the seller declared the key, and before it creates
   // (and so before it signs) any payload. The hook can only abort: it never edits the requirements or the payload.
   const mode = options.preflight ?? 'auto';
@@ -157,7 +225,8 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
   let preflightHooks: ClientExtensionHooks | undefined;
   if (mode === 'auto') {
     let reader = options.reader;
-    const publicKey = bytesToHex(compressPublicKey(hexToBytes(account.publicKey)));
+    const publicKey =
+      account === undefined ? '' : bytesToHex(compressPublicKey(hexToBytes(account.publicKey)));
     preflightHooks = {
       onBeforePaymentCreation: async (declaration, context) => {
         report.advertised = true;
@@ -169,18 +238,30 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
         const chosen = context.selectedRequirements;
         try {
           reader ??= readerFromEnv(process.env);
-          const result = await preflight({
-            reader,
-            advert: parsed.advert,
-            publicKey,
-            payment: {
-              network: chosen.network,
-              asset: chosen.asset,
-              payTo: chosen.payTo,
-              value: chosen.amount,
-            },
-            ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
-          });
+          const payment = {
+            network: chosen.network,
+            asset: chosen.asset,
+            payTo: chosen.payTo,
+            value: chosen.amount,
+          };
+          // on the native rail the agent resolves its token and wallet, not a key: the same functions the gate uses
+          const result =
+            rail === 'ccd'
+              ? await preflightNative({
+                  reader,
+                  advert: parsed.advert,
+                  sender: options.ccd!.address,
+                  token: options.agentToken!,
+                  payment,
+                  ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
+                })
+              : await preflight({
+                  reader,
+                  advert: parsed.advert,
+                  publicKey,
+                  payment,
+                  ...(options.trustedModules ? { trustedModules: options.trustedModules } : {}),
+                });
           if (!result.ran) {
             report.why = result.why;
             return undefined;
@@ -209,22 +290,43 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
     const text = await readFile(options.attestationFile, 'utf8');
     if (text.length > MAX_PRESENTATION_BYTES * 2) throw new Error('the attestation file is too large');
     presentation = JSON.parse(text) as unknown;
+    if (options.agentToken === undefined || !/^[0-9a-f]{16}$/.test(options.agentToken))
+      throw new Error(
+        'an attestation needs the agent token (agentToken, 16 hex characters): the upload names it',
+      );
   }
   const attestation: NonNullable<AgentOutcome['attestation']> = {
     sha256: presentation === undefined ? null : presentationSha256(presentation),
     sent: false,
   };
+  // On the native rail the payment names its agent: there is no key to look it up by. The claim is added to every native payment
+  // (whether or not the seller advertised anything) and is only believed if the sender is the agent's registered wallet.
+  const withClaim = (payload: PaymentPayload): PaymentPayload =>
+    rail !== 'ccd'
+      ? payload
+      : {
+          ...payload,
+          extensions: {
+            ...payload.extensions,
+            [ACCOUNTABILITY_EXTENSION_KEY]: {
+              ...(payload.extensions?.[ACCOUNTABILITY_EXTENSION_KEY] as object | undefined),
+              agentToken: options.agentToken,
+            },
+          },
+        };
   const enrichPaymentPayload =
-    presentation === undefined
+    presentation === undefined && rail !== 'ccd'
       ? undefined
       : async (payload: PaymentPayload, required: PaymentRequired): Promise<PaymentPayload> => {
+          payload = withClaim(payload);
+          if (presentation === undefined) return payload;
           const declared = parseAdvert(required.extensions?.[ACCOUNTABILITY_EXTENSION_KEY]);
           if (!declared.ok || declared.advert.attestation === undefined) {
             attestation.why = 'the seller did not ask for an attestation';
             return payload;
           }
           try {
-            const url = new URL(UPLOAD_PATH, options.url);
+            const url = new URL(`${UPLOAD_PATH}/${options.agentToken}`, options.url);
             const sent = await (options.fetch ?? globalThis.fetch)(url, {
               method: 'POST',
               headers: { 'content-type': 'application/json' },
@@ -245,7 +347,11 @@ export async function runAgent(options: AgentOptions): Promise<AgentOutcome> {
             ...payload,
             extensions: {
               ...payload.extensions,
-              [ACCOUNTABILITY_EXTENSION_KEY]: { attestation: { sha256: attestation.sha256 } },
+              [ACCOUNTABILITY_EXTENSION_KEY]: {
+                // (what is already there, such as the native rail's agent token, stays)
+                ...(payload.extensions?.[ACCOUNTABILITY_EXTENSION_KEY] as object | undefined),
+                attestation: { sha256: attestation.sha256 },
+              },
             },
           };
         };
