@@ -195,6 +195,39 @@ export type VerdictV2 =
    */
   | { decision: 'refuse'; reason: 'token_invalid'; detail: TokenInvalidDetail };
 
+/**
+ * Every reason a v2 verdict can carry. It is a value, and the line below it makes the compiler fail if a reason is added to (or removed
+ * from) the VerdictV2 union without being added to (or removed from) this list: the list and the union cannot drift.
+ */
+export const VERDICT_REASONS_V2 = [
+  'accountable',
+  'precheck_failed',
+  'unsupported_signature',
+  'signature_mismatch',
+  'key_not_bound',
+  'key_revoked',
+  'key_bound_no_active_agent',
+  'owner_mismatch',
+  'pin_mismatch',
+  'chain_read_failed',
+  'rate_limited',
+  'binding_conflict',
+  'module_untrusted',
+  'mandate_violation',
+  'mandate_required',
+  'attestation_required',
+  'attestation_invalid',
+  'token_claim_missing',
+  'wallet_mismatch',
+  'token_invalid',
+] as const;
+export const VERDICT_REASONS_ARE_EXHAUSTIVE: [
+  Exclude<VerdictV2['reason'], (typeof VERDICT_REASONS_V2)[number]>,
+  Exclude<(typeof VERDICT_REASONS_V2)[number], VerdictV2['reason']>,
+] extends [never, never]
+  ? true
+  : never = true;
+
 export type TokenInvalidDetail = 'decimals_mismatch' | 'unknown_token';
 export const TOKEN_INVALID_DETAILS: readonly TokenInvalidDetail[] = ['decimals_mismatch', 'unknown_token'];
 

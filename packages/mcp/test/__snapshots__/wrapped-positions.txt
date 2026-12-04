@@ -1,0 +1,68 @@
+Positions returned wrapped, over every real receipt (count of receipts, then position):
+  10  body.decoded.agentUri
+   2  body.payment.accepted.payTo
+   2  body.payment.authorization.to
+  45  body.payment.requirements.domain.name
+  45  body.payment.requirements.domain.version
+   2  body.payment.requirements.payTo
+
+Per receipt:
+vector refuse-binding-conflict-from-recorded-reads: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-matched-caip2-recorded: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-matched-caip2-both-namespaces-read: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-migration-key-in-both-agent-in-one: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-with-unknown-read-id-replays-as-skip: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector refuse-module-untrusted: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-module-untrusted-flagged-by-record-policy: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-after-failover-from-closed-port: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector accept-with-crosscheck-agreed: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-accept-valid-required: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-record-failing-accepted-and-flagged: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-refuse-invalid-freshness-max-age-60: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-refuse-invalid-hash-one-character-changed: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-refuse-invalid-statement-country-excluded: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-refuse-required-no-presentation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector attestation-refuse-required-owner-without-attributes: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector card-recorded-after-owner-set-it: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector card-recorded-with-extension-and-preflight: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector mandate-absent-accept-after-clear: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector mandate-accept-within-limits: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector mandate-refuse-above-max: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector mandate-refuse-expired: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector mandate-refuse-payee-outside-list: body.payment.accepted.payTo, body.payment.authorization.to, body.payment.requirements.domain.name, body.payment.requirements.domain.version, body.payment.requirements.payTo
+vector mandate-refuse-required-absent: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector pin-continued-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector refuse-key-revoked-old-key-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector evm-accept-payee-required-recorder-accountable: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+vector native-accept-ccd-payee-required-recorder-accountable: (nothing wrapped)
+vector native-accept-ccd-sponsored-settled: body.decoded.agentUri
+vector native-accept-eudemo-agent-wallet-settled: (nothing wrapped)
+vector native-refuse-eudemo-from-owner-wallet-mismatch: (nothing wrapped)
+vector native-refuse-signature-mismatch-nonce-changed: (nothing wrapped)
+vector native-refuse-wallet-mismatch: (nothing wrapped)
+fixture live-stage2/attestation-accept-valid-required: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/attestation-record-failing-accepted-and-flagged: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/attestation-refuse-invalid-freshness-max-age-60: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/attestation-refuse-invalid-hash-one-character-changed: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/attestation-refuse-invalid-statement-country-excluded: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/attestation-refuse-required-no-presentation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/attestation-refuse-required-owner-without-attributes: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/card-recorded-after-owner-set-it: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/card-recorded-with-extension-and-preflight: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/mandate-absent-accept-after-clear: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/mandate-accept-within-limits: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/mandate-refuse-above-max: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/mandate-refuse-expired: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/mandate-refuse-payee-outside-list: body.payment.accepted.payTo, body.payment.authorization.to, body.payment.requirements.domain.name, body.payment.requirements.domain.version, body.payment.requirements.payTo
+fixture live-stage2/mandate-refuse-required-absent: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/pin-continued-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage2/refuse-key-revoked-old-key-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage3/evm-accept-payee-required-recorder-accountable: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-stage3/native-accept-ccd-payee-required-recorder-accountable: (nothing wrapped)
+fixture live-stage3/native-accept-ccd-sponsored-settled: body.decoded.agentUri
+fixture live-stage3/native-accept-eudemo-agent-wallet-settled: (nothing wrapped)
+fixture live-stage3/native-refuse-amount-changed-after-signing: (nothing wrapped)
+fixture live-stage3/native-refuse-eudemo-from-owner-wallet-mismatch: (nothing wrapped)
+fixture live-stage3/native-refuse-signature-mismatch-nonce-changed: (nothing wrapped)
+fixture live-stage3/native-refuse-token-claim-missing: (nothing wrapped)
+fixture live-stage3/native-refuse-wallet-mismatch: (nothing wrapped)

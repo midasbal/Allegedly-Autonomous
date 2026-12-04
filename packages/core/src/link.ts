@@ -29,7 +29,7 @@ import { bytesToHex, hexToBytes } from './bytes.js';
 import { sha256Hex } from './canonical-json.js';
 import { readKeyStatus } from './key-status.js';
 import { defaultAcceptNamespaces, namespaceForChain } from './namespaces.js';
-import type { NetworkConfig } from './networks.js';
+import { DEFAULT_EVM_CHAIN, type NetworkConfig } from './networks.js';
 import { addressOfCompressedKey } from './payee.js';
 import { compressPublicKey } from './payment.js';
 import { readAgentOfWithKey, type ExternalKeyRecord } from './registry.js';
@@ -109,9 +109,6 @@ export interface LinkInput {
   /** Replaces the table of trusted ERC-8004 registries (a test, or an operator who has checked another registry). */
   registries?: Readonly<Record<string, string>>;
 }
-
-/** The EVM chain a network's keys are most likely bound under, which decides its default accept namespaces (as the gate's). */
-const DEFAULT_EVM_CHAIN: Readonly<Record<string, string>> = { testnet: '84532', mainnet: '1' };
 
 const tokenNumber = (token: string): string => {
   const bytes = hexToBytes(`0x${token}`);
@@ -284,9 +281,7 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
       // The namespaces the GATE would read for this key: the default accept namespaces of the network (the chain the key is most
       // likely bound under, then the legacy eip155), with the namespace the agent's registration names read first. A binding that
       // conflicts under another accepted namespace is refused here as the gate refuses it (binding_conflict).
-      const gateNamespaces = defaultAcceptNamespaces(
-        namespaceForChain(DEFAULT_EVM_CHAIN[network.name] ?? '84532'),
-      );
+      const gateNamespaces = defaultAcceptNamespaces(namespaceForChain(DEFAULT_EVM_CHAIN[network.name]));
       const namespaces = [external.namespace, ...gateNamespaces.filter((n) => n !== external.namespace)];
       const status = await readKeyStatus({
         reader,

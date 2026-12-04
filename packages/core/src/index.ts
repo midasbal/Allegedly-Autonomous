@@ -54,6 +54,8 @@ export {
 } from './chain/failover-reader.js';
 export { endpointsFromEnv, readerFromEnv } from './chain/reader-env.js';
 export {
+  CONFIGURED_NETWORK_NAMES,
+  DEFAULT_EVM_CHAIN,
   MAINNET_GENESIS_HASH,
   MAINNET_REGISTRY,
   NETWORK_CONFIGS,
@@ -122,7 +124,10 @@ export {
 } from './namespaces.js';
 export { decideV2, referenceOwnerV2, type DecisionV2, type NamespaceView } from './decide-v2.js';
 export {
+  MANDATE_FIELDS,
   MANDATE_KEY,
+  MANDATE_POLICIES,
+  MANDATE_STATUSES,
   MANDATE_MAX_VALUE_BYTES,
   applyMandate,
   assessMandate,
@@ -141,6 +146,7 @@ export {
 export {
   ATTESTATION_CONNECTION_ID,
   ATTESTATION_CONTEXT_STRING,
+  ATTESTATION_CHECK_DETAILS,
   ATTESTATION_FAILURES,
   ATTESTATION_KEY,
   ATTESTATION_MODES,
@@ -224,7 +230,18 @@ export {
 
 export { validateReceipt, validateReceiptV2 } from './receipt-validate.js';
 export { replay, type ReplayCheck, type ReplayOptions, type ReplayReport } from './replay.js';
-export { REGISTERED_READ_IDS, REPLAYABLE_READ_IDS } from './types-v2.js';
+export { NODE_READ_IDS, REGISTERED_READ_IDS, REPLAYABLE_READ_IDS, VERDICT_REASONS_V2 } from './types-v2.js';
+// the closed sets of the verdicts and reports, as values: the arrays the types are derived from
+export {
+  CHAIN_READ_FAILURE_DETAILS,
+  CONTEXT_CLASSIFICATIONS,
+  DECISIONS,
+  PIN_FIELDS,
+  PRECHECK_DETAILS,
+  RATE_LIMIT_DETAILS,
+  REGISTRY_STATUSES,
+  UNSUPPORTED_SIGNATURE_DETAILS,
+} from './types.js';
 
 export {
   AUTHORIZATION_USED_TOPIC,
@@ -238,6 +255,7 @@ export {
 
 export {
   BADGE_EXTENSION_URI,
+  CARD_FETCH_ERRORS,
   CARD_LIMITS,
   CARD_NOTICE,
   badgeCaip19,
@@ -299,6 +317,8 @@ export {
 } from './owner-tx.js';
 export { decideNative, type NativeDecisionInput } from './decide-v2.js';
 export {
+  PAYEE_RAILS,
+  PAYEE_REASONS,
   addressOfCompressedKey,
   resolvePayee,
   type PayeeRead,
@@ -310,6 +330,7 @@ export { TOKEN_INVALID_DETAILS, selectedOwner } from './types-v2.js';
 
 export {
   BASE_COST_ENERGY,
+  isConcordiumAccount,
   CCD_ACCOUNT_NAMESPACE,
   CCD_PAYLOAD_KIND,
   MAX_CCD_EXPIRY_SECONDS,

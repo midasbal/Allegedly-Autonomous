@@ -402,17 +402,19 @@ export function decideBadge(input: {
 // ---------------------------------------------------------------------------------------------------------------------
 // The evidence record
 
-export type CardFetchError =
-  | 'bad_url'
-  | 'not_https'
-  | 'blocked_address'
-  | 'dns_failed'
-  | 'too_many_redirects'
-  | 'too_large'
-  | 'timeout'
-  | 'http_status'
-  | 'compressed'
-  | 'network';
+export const CARD_FETCH_ERRORS = [
+  'bad_url',
+  'not_https',
+  'blocked_address',
+  'dns_failed',
+  'too_many_redirects',
+  'too_large',
+  'timeout',
+  'http_status',
+  'compressed',
+  'network',
+] as const;
+export type CardFetchError = (typeof CARD_FETCH_ERRORS)[number];
 
 /** What a fetch of the card gave. The bytes are the raw body as served, with no decoding of any kind. */
 export type FetchedCard =

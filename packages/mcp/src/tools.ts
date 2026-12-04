@@ -5,6 +5,7 @@
 import { parseBindingProofFile } from '@allegedly-autonomous/binding';
 import {
   ACCOUNTABILITY_EXTENSION_KEY,
+  DEFAULT_EVM_CHAIN,
   DEFAULT_POLICY,
   NETWORK_CONFIGS,
   assertAnyReceiptShape,
@@ -82,9 +83,6 @@ export interface ToolOutput {
 }
 
 const namesNetwork = (network: ConfiguredNetworkName) => NETWORK_CONFIGS[network];
-
-/** The default chain of a network: the one a key is most likely bound under (Base Sepolia, Ethereum). */
-export const DEFAULT_CHAIN: Record<ConfiguredNetworkName, string> = { testnet: '84532', mainnet: '1' };
 
 const verdictWords = (verdict: { decision: unknown; reason: unknown }): string =>
   `${inSet(DECISIONS, verdict.decision)}: ${inSet(VERDICT_REASONS, verdict.reason)}`;
@@ -242,7 +240,7 @@ export async function keyStatus(input: KeyStatusToolInput, deps: ToolDeps): Prom
   const config = namesNetwork(input.network);
   let namespaces = parsing(() =>
     input.namespaces === undefined
-      ? defaultAcceptNamespaces(namespaceForChain(DEFAULT_CHAIN[input.network]))
+      ? defaultAcceptNamespaces(namespaceForChain(DEFAULT_EVM_CHAIN[input.network]))
       : parseAcceptNamespaces(input.namespaces),
   );
   // the namespace a proof was signed for is read first, so a proof of a binding is looked up where it was made

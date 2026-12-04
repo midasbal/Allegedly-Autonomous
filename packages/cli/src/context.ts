@@ -1,4 +1,5 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
+import { guardedText } from './printable.js';
 import { createInterface } from 'node:readline/promises';
 import {
   readerFromEnv as coreReaderFromEnv,
@@ -45,8 +46,23 @@ export function readerFromEnv(
   return coreReaderFromEnv(env, network);
 }
 
-export function nodeContext(): CliContext {
+/**
+ * The context a command gets: the same as `ctx`, except that stdout and stderr are the ONE output path of the CLI. Whatever a command
+ * writes, to either stream, is guarded first (guardedText: control, escape, bidirectional, zero-width, variation-selector and tag
+ * characters are replaced in text and written as JSON escapes in JSON), because the text of a command's output can quote a card, a
+ * registry, a seller or an input. `run` hands every command this context, and nodeContext() is built on it, so there is no entry
+ * point that writes raw. (Guarding twice does nothing more.)
+ */
+export function guardContext(ctx: CliContext): CliContext {
   return {
+    ...ctx,
+    stdout: (text) => ctx.stdout(guardedText(text)),
+    stderr: (text) => ctx.stderr(guardedText(text)),
+  };
+}
+
+export function nodeContext(): CliContext {
+  return guardContext({
     env: process.env,
     stdout: (text) => void process.stdout.write(text),
     stderr: (text) => void process.stderr.write(text),
@@ -62,12 +78,13 @@ export function nodeContext(): CliContext {
       if (!process.stdin.isTTY) throw new Error('there is no terminal to ask on');
       const rl = createInterface({ input: process.stdin, output: process.stderr });
       try {
-        return (await rl.question(prompt)).trim().toLowerCase() === 'yes';
+        // the prompt is output too: it is the same guard
+        return (await rl.question(guardedText(prompt))).trim().toLowerCase() === 'yes';
       } finally {
         rl.close();
       }
     },
     now: () => new Date(),
     makeReader: readerFromEnv,
-  };
+  });
 }

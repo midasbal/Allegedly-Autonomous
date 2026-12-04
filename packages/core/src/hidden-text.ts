@@ -1,8 +1,9 @@
 // Code points that can hide text or reorder it when it is shown to a person or read by a model: control characters, the soft hyphen,
 // combining and joining fillers, the Arabic letter mark, the Mongolian free variation selectors and vowel separator, Hangul and
-// Khmer fillers, zero-width and bidirectional controls, line and paragraph separators, the invisible operators, variation selectors,
-// the byte order mark, the half-width Hangul filler, the interlinear annotation marks, the musical invisible formatting characters
-// and the Unicode tag block (which can carry a whole hidden sentence of ASCII). Text from the outside has these replaced before it is
+// Khmer fillers, zero-width and bidirectional controls, line and paragraph separators, the invisible operators and the deprecated
+// format characters U+206A to U+206F, variation selectors, the byte order mark, the half-width Hangul filler, the interlinear
+// annotation marks, the shorthand format controls U+1BCA0 to U+1BCA3, the musical invisible formatting characters and the Unicode
+// tag block (which can carry a whole hidden sentence of ASCII). Text from the outside has these replaced before it is
 // returned by a tool or printed on a terminal. The list is numbers on purpose: no invisible character is in this file.
 export const HIDDEN_RANGES: readonly (readonly [number, number])[] = [
   [0x0000, 0x001f],
@@ -15,12 +16,13 @@ export const HIDDEN_RANGES: readonly (readonly [number, number])[] = [
   [0x180b, 0x180e],
   [0x200b, 0x200f],
   [0x2028, 0x202e],
-  [0x2060, 0x2069],
+  [0x2060, 0x206f],
   [0x3164, 0x3164],
   [0xfe00, 0xfe0f],
   [0xfeff, 0xfeff],
   [0xffa0, 0xffa0],
   [0xfff9, 0xfffb],
+  [0x1bca0, 0x1bca3],
   [0x1d173, 0x1d17a],
   [0xe0000, 0xe007f],
   [0xe0100, 0xe01ef],

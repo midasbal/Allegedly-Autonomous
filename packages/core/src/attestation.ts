@@ -413,6 +413,50 @@ export interface AttestationInput {
 const skipNotProven = 'proof_not_verified';
 
 /**
+ * Every detail an attestation check can carry (AttestationCheck.detail): fixed short codes, never text. The list is read off the
+ * checks below and is the one source for anything that must know them (the MCP server returns exactly these as plain values, and a
+ * test fails if a real receipt holds a code that is not here).
+ */
+export const ATTESTATION_CHECK_DETAILS = [
+  // hash
+  'too_large',
+  'not_canonical',
+  'anchor_absent',
+  'anchor_malformed',
+  'mismatch',
+  'hash_failed',
+  // proof (the reasons the proof was not verified, and the skip that follows)
+  'unparseable',
+  'reads_unavailable',
+  'network',
+  'credential_count',
+  'credential_not_found',
+  'verification_failed',
+  'proof_not_verified',
+  // status (the credential's status, lower case, when it is not Active)
+  'unknown',
+  'notactivated',
+  'expired',
+  // owner
+  'no_account',
+  'other_account',
+  // nonce
+  'nonce',
+  'resource',
+  // context and freshness
+  'not_looked_up',
+  'hash_mismatch',
+  'unknown_block',
+  'not_finalized',
+  'after_pinned',
+  'context_failed',
+  'too_old',
+  // statements
+  'missing',
+  'bound',
+] as const;
+
+/**
  * Judges one attestation. Every fact it uses comes from its input, and every date it uses is the pinned block's, so the same
  * input gives the same answer on every machine at every time. A missing presentation is "absent"; anything else is "valid"
  * only if every check passed.

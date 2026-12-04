@@ -18,10 +18,13 @@ export const MANDATE_KEY = 'aa/mandate';
 /** The most bytes the value may hold: the registry's 486-byte limit is for key plus value together. */
 export const MANDATE_MAX_VALUE_BYTES = MAX_METADATA_BYTES - MANDATE_KEY.length;
 
-export type MandateStatus = 'absent' | 'stale' | 'malformed' | 'expired' | 'valid';
-export type MandatePolicy = 'off' | 'enforce' | 'require';
+export const MANDATE_STATUSES = ['absent', 'stale', 'malformed', 'expired', 'valid'] as const;
+export type MandateStatus = (typeof MANDATE_STATUSES)[number];
+export const MANDATE_POLICIES = ['off', 'enforce', 'require'] as const;
+export type MandatePolicy = (typeof MANDATE_POLICIES)[number];
 /** What a mandate_violation names. */
-export type MandateField = 'malformed' | 'expired' | 'network' | 'asset' | 'max' | 'payee';
+export const MANDATE_FIELDS = ['malformed', 'expired', 'network', 'asset', 'max', 'payee'] as const;
+export type MandateField = (typeof MANDATE_FIELDS)[number];
 
 /** A mandate as parsed. Numbers stay decimal strings, and addresses are lowercase, so that a receipt holds one form. */
 export interface ParsedMandate {

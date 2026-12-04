@@ -148,6 +148,12 @@ function account(v: unknown): string | null {
   }
 }
 
+/**
+ * Whether the text is a Concordium account address in its canonical form: Base58Check with the account version byte, 32 bytes of
+ * address and the 4-byte checksum, decoded by the SDK. A string of the right alphabet and length whose checksum is wrong is not one.
+ */
+export const isConcordiumAccount = (text: unknown): boolean => account(text) !== null;
+
 /** The one operation of a token update, which must be a plain transfer with no memo: its recipient, amount and decimals. */
 function decodeTokenTransfer(
   operationsHex: string,

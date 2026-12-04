@@ -12,7 +12,7 @@ import {
 import { createCardFetcher } from '@allegedly-autonomous/core/node';
 import { EXIT, UsageError, type Command } from '../command.js';
 import { parseOptions } from './bind.js';
-import { printable, safeJson, safeLines } from '../printable.js';
+import { printable } from '../printable.js';
 
 const DEFAULT_EVM_RPC = 'https://sepolia.base.org';
 
@@ -122,10 +122,8 @@ export const linkCommand: Command = {
       );
       return EXIT.refused;
     }
-    // every character that reaches the terminal passes the guard, whatever built the line (printable() is only the first layer)
-    ctx.stdout(
-      values.json ? `${safeJson(JSON.stringify(report, null, 2))}\n` : safeLines(formatLinkReport(report)),
-    );
+    // ctx.stdout is the CLI's one output path: it guards what is written (printable() per value is only the first layer)
+    ctx.stdout(values.json ? `${JSON.stringify(report, null, 2)}\n` : formatLinkReport(report));
     return report.ok ? EXIT.ok : EXIT.refused;
   },
 };

@@ -59,6 +59,11 @@ export interface NetworkConfig {
   endpoints: EndpointConfig[];
   /** A plaintext endpoint that answered gRPC and gRPC-web on 2026-12-02, offered as an opt-in failover. */
   plaintextFailover: EndpointConfig[];
+  /**
+   * The protocol-level token ids that were read from this network and are allowed here (besides CCD itself). A token id outside this
+   * list, in a receipt or a report, is text from the outside: the MCP server returns only these (and CCD) as plain values.
+   */
+  protocolTokens: readonly string[];
 }
 
 /**
@@ -73,6 +78,8 @@ export const NETWORK_CONFIGS: Record<ConfiguredNetworkName, NetworkConfig> = {
     trustedModules: trustedFor({ key: '12801', agent: '12802' }, 'grpc.testnet.concordium.com:20000'),
     endpoints: [{ host: 'grpc.testnet.concordium.com', port: 20000, transport: 'tls' }],
     plaintextFailover: [{ host: 'node.testnet.concordium.com', port: 20000, transport: 'plaintext' }],
+    // EUDemo: the protocol-level demo token of the testnet (6 decimals, faucet with an allow list), read on 2026-12-03 (Stage 3)
+    protocolTokens: ['EUDemo'],
   },
   mainnet: {
     name: 'mainnet',
@@ -81,7 +88,22 @@ export const NETWORK_CONFIGS: Record<ConfiguredNetworkName, NetworkConfig> = {
     trustedModules: trustedFor({ key: '10081', agent: '10082' }, 'grpc.mainnet.concordium.software:20000'),
     endpoints: [{ host: 'grpc.mainnet.concordium.software', port: 20000, transport: 'tls' }],
     plaintextFailover: [],
+    // none has been read from the mainnet and configured here: a token id on mainnet is text from the outside until one is
+    protocolTokens: [],
   },
+};
+
+/** The names of the networks this build can read. */
+export const CONFIGURED_NETWORK_NAMES = Object.keys(NETWORK_CONFIGS) as ConfiguredNetworkName[];
+
+/**
+ * The EVM chain a network's keys are most likely bound under (Base Sepolia for the testnet, Ethereum for the mainnet). It decides the
+ * default accept namespaces (that chain, then the legacy eip155) for a key read. One table, used by the link check, the CLI and the
+ * MCP server.
+ */
+export const DEFAULT_EVM_CHAIN: Readonly<Record<ConfiguredNetworkName, string>> = {
+  testnet: '84532',
+  mainnet: '1',
 };
 
 /** The configured network with this genesis hash, or undefined for a chain this build has no trusted modules for. */

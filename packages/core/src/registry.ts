@@ -1,7 +1,7 @@
 import { ChainReadError } from './chain/pacer.js';
 import type { ChainReader } from './chain/reader.js';
 import { hexToBytes } from './bytes.js';
-import type { ContractId, ReceiptRead, RegistryAddresses } from './types.js';
+import type { ContractId, REGISTRY_STATUSES, ReceiptRead, RegistryAddresses } from './types.js';
 
 /** The Concordium testnet deployment of the CIS-8 key registry and the CIS-8004 agent registry. */
 export const TESTNET_REGISTRY: RegistryAddresses = {
@@ -13,7 +13,7 @@ export const TESTNET_REGISTRY: RegistryAddresses = {
 export const BINDING_NAMESPACE = 'eip155' as const;
 export const BINDING_KEY_TYPE = 'secp256k1-compressed' as const;
 
-export type RegistryStatus = 'Active' | 'Revoked';
+export type RegistryStatus = (typeof REGISTRY_STATUSES)[number];
 
 export interface KeyRecord {
   owner: string;

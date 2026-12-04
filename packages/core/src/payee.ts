@@ -29,28 +29,47 @@ import { selectedOwner } from './types-v2.js';
 // owner's address, which does the paying agent no harm and gives the copier nothing; the check is about whom the money reaches,
 // not about who is on the other end of the connection.
 
-export type PayeeReason =
-  | 'accountable'
-  | 'payee_not_advertised'
-  | 'payee_rail_not_advertised'
-  | 'payee_namespace_mismatch'
-  | 'payee_key_mismatch'
-  | 'payee_token_mismatch'
-  | 'payee_other_network'
-  | 'module_untrusted'
+/** The two rails a payee can be paid on: an x402 EVM payment, or a native Concordium sponsored transaction. */
+export const PAYEE_RAILS = ['evm', 'native'] as const;
+export type PayeeRail = (typeof PAYEE_RAILS)[number];
+
+export const PAYEE_REASONS = [
+  'accountable',
+  'payee_not_advertised',
+  'payee_rail_not_advertised',
+  'payee_namespace_mismatch',
+  'payee_key_mismatch',
+  'payee_token_mismatch',
+  'payee_other_network',
+  'module_untrusted',
   // the reasons of the gate's own decision, for a payee that is not an accountable agent
-  | 'key_not_bound'
-  | 'key_bound_no_active_agent'
-  | 'key_revoked'
-  | 'owner_mismatch'
-  | 'binding_conflict'
-  | 'wallet_mismatch';
+  'key_not_bound',
+  'key_bound_no_active_agent',
+  'key_revoked',
+  'owner_mismatch',
+  'binding_conflict',
+  'wallet_mismatch',
+] as const;
+export type PayeeReason = (typeof PAYEE_REASONS)[number];
+
+const PAYEE_REASON_SET: ReadonlySet<string> = new Set(PAYEE_REASONS);
+/**
+ * The reason of a refusal by the gate's own decision, as a payee reason. A decision made here has an empty policy, so it can refuse
+ * only for the reasons of PAYEE_REASONS (the other verdict reasons come from a mandate, an attestation, a payment, a chain read
+ * or a pin, none of which is in play). If a decision ever names another, that is a defect in this file: it fails loudly, and does not
+ * pass on as text a reason that no summary or specification knows.
+ */
+export function payeeReasonOf(reason: string): PayeeReason {
+  if (PAYEE_REASON_SET.has(reason)) return reason as PayeeReason;
+  throw new Error(`payee resolution: the gate refused for a reason a payee cannot have (${reason})`);
+}
 
 export interface PayeeResolution {
-  rail: 'evm' | 'native';
+  rail: PayeeRail;
   /** True only when the payee is an Active agent of an owner, bound to payTo as described above. */
   accountable: boolean;
-  reason: PayeeReason | string;
+  /** One of PAYEE_REASONS: the compiler refuses a reason outside the set. */
+  reason: PayeeReason;
   payTo: string;
   /** The owner of the payee's agent, when it is accountable. */
   owner: string | null;
@@ -96,7 +115,7 @@ export function addressOfCompressedKey(compressedHex: string): string | null {
 
 const refused = (
   base: Omit<PayeeResolution, 'accountable' | 'reason' | 'owner' | 'token' | 'namespace' | 'block' | 'reads'>,
-  reason: string,
+  reason: PayeeReason,
   extra: Partial<PayeeResolution> = {},
 ): PayeeResolution => ({
   ...base,
@@ -170,7 +189,7 @@ export async function resolvePayee(input: ResolvePayeeInput): Promise<PayeeResol
     // the same explicit native decision the gate makes, with the address to be paid as the account that must be the wallet
     const decision = decideNative({ agent: agent.record, wallet, sender: input.payTo, policy: {} });
     if (decision.verdict.decision !== 'accept')
-      return refused(base, decision.verdict.reason, { block: blockRef, reads });
+      return refused(base, payeeReasonOf(decision.verdict.reason), { block: blockRef, reads });
     return {
       ...base,
       accountable: true,
@@ -195,7 +214,11 @@ export async function resolvePayee(input: ResolvePayeeInput): Promise<PayeeResol
     policy: {},
   });
   if (decision.verdict.decision !== 'accept')
-    return refused(base, decision.verdict.reason, { block: blockRef, reads, namespace: key.namespace });
+    return refused(base, payeeReasonOf(decision.verdict.reason), {
+      block: blockRef,
+      reads,
+      namespace: key.namespace,
+    });
   const selected = decision.decoded.selected!;
   // the agent the seller names has to be the agent that stands behind the key
   if (selected.tokenId !== payee.evm!.agentToken)

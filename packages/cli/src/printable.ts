@@ -29,3 +29,21 @@ export function safeLines(text: string): string {
 
 /** JSON text with every hidden character written as a JSON escape: the same data, nothing raw that a terminal would act on. */
 export const safeJson = (json: string): string => escapeHiddenForJson(json);
+
+/**
+ * What every write to stdout or stderr passes through, whichever command made it: text that is JSON (an object or an array that
+ * parses) goes through safeJson, which keeps the data; anything else goes through safeLines. A command does not choose, and does not
+ * need to know: there is no way to write to a terminal around this (see guardContext in context.ts).
+ */
+export function guardedText(text: string): string {
+  const trimmed = text.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    try {
+      JSON.parse(trimmed);
+      return safeJson(text);
+    } catch {
+      // not JSON after all: it is text
+    }
+  }
+  return safeLines(text);
+}

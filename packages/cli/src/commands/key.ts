@@ -3,6 +3,7 @@
 // and refuses a registry whose module it does not trust.
 import {
   ChainReadError,
+  DEFAULT_EVM_CHAIN,
   NETWORK_CONFIGS,
   readKeyStatus,
   type ConfiguredNetworkName,
@@ -12,7 +13,7 @@ import { parseBindingProofFile } from '@allegedly-autonomous/binding';
 import { publicKeyToAddress } from 'viem/accounts';
 import { EXIT, LIMITS, UsageError, readJson, type Command } from '../command.js';
 import { loadAgentAccount, namespacesToCheck, parseOptions, publicKeyOption, usageFrom } from './bind.js';
-import { printable, safeJson, safeLines } from '../printable.js';
+import { printable } from '../printable.js';
 
 const USAGE = `allegedly key status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--network testnet|mainnet] [--namespaces <list> | --chain-id <n>] [--block <hash>] [--prior-token <hex>] [--json]
 
@@ -88,7 +89,7 @@ export const keyCommand: Command = {
     // the chain id defaults to the network's: Base Sepolia on testnet, Ethereum on mainnet
     const withDefault =
       values.namespaces === undefined && values['chain-id'] === undefined && networkName === 'mainnet'
-        ? { ...values, 'chain-id': '1' }
+        ? { ...values, 'chain-id': DEFAULT_EVM_CHAIN[network.name] }
         : values;
     const namespaces = namespacesToCheck(withDefault, ctx.env, proofNamespace);
 
@@ -118,23 +119,21 @@ export const keyCommand: Command = {
     const accepted = status.verdict.decision === 'accept';
     if (values.json) {
       ctx.stdout(
-        `${safeJson(
-          JSON.stringify(
-            {
-              network: network.name,
-              evmAddress: address,
-              publicKeyCompressed: key.compressed,
-              block: { height: status.block.height, hash: status.block.hash },
-              modules: status.modules,
-              namespaces,
-              views: status.views,
-              selected: status.decoded?.selected ?? null,
-              verdict: status.verdict,
-              context: status.context,
-            },
-            null,
-            2,
-          ),
+        `${JSON.stringify(
+          {
+            network: network.name,
+            evmAddress: address,
+            publicKeyCompressed: key.compressed,
+            block: { height: status.block.height, hash: status.block.hash },
+            modules: status.modules,
+            namespaces,
+            views: status.views,
+            selected: status.decoded?.selected ?? null,
+            verdict: status.verdict,
+            context: status.context,
+          },
+          null,
+          2,
         )}\n`,
       );
       return accepted ? EXIT.ok : EXIT.refused;
@@ -168,8 +167,8 @@ export const keyCommand: Command = {
       lines.push(
         `context      token ${status.context.token} was ${status.context.classification}${status.context.reason ? ` (reason: ${printable(status.context.reason, 120)})` : ''}`,
       );
-    // every character that reaches the terminal passes the guard, whatever built the line (printable() is only the first layer)
-    ctx.stdout(safeLines(`${lines.join('\n')}\n`));
+    // ctx.stdout is the CLI's one output path: it guards what is written (printable() per value is only the first layer)
+    ctx.stdout(`${lines.join('\n')}\n`);
     return accepted ? EXIT.ok : EXIT.refused;
   },
 };

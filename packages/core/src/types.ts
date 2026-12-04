@@ -47,7 +47,8 @@ export interface Eip3009Authorization {
 // ---------------------------------------------------------------------------------------------
 // Policy
 
-export type PinField = 'owner' | 'token';
+export const PIN_FIELDS = ['owner', 'token'] as const;
+export type PinField = (typeof PIN_FIELDS)[number];
 
 export interface Pin {
   /** A Concordium account address (base58). */
@@ -98,38 +99,47 @@ export interface Policy {
 // ---------------------------------------------------------------------------------------------
 // Verdicts
 
-export type PrecheckDetail =
-  | 'malformed_payload'
-  | 'scheme_unsupported'
-  | 'network_not_allowed'
-  | 'network_mismatch'
-  | 'asset_mismatch'
-  | 'pay_to_mismatch'
-  | 'amount_mismatch'
-  | 'not_yet_valid'
-  | 'expired'
-  | 'nonce_shape'
-  | 'address_shape'
-  | 'missing_eip712_domain'
-  // the native Concordium rail
-  | 'expiry_too_far'
-  | 'sponsor_not_fee_payer'
-  | 'sender_is_sponsor'
-  | 'unsupported_transaction'
-  | 'energy_too_high';
+// The closed sets below are values first and types second: the array is the single source, the type is derived from it, and the MCP
+// server's allow-lists import the arrays (so a code added here cannot be missing there).
 
-export type UnsupportedSignatureDetail = 'permit2' | 'erc6492' | 'non_ecdsa_length';
+/** The details of a `precheck_failed` refusal. The last five are those of the native Concordium rail. */
+export const PRECHECK_DETAILS = [
+  'malformed_payload',
+  'scheme_unsupported',
+  'network_not_allowed',
+  'network_mismatch',
+  'asset_mismatch',
+  'pay_to_mismatch',
+  'amount_mismatch',
+  'not_yet_valid',
+  'expired',
+  'nonce_shape',
+  'address_shape',
+  'missing_eip712_domain',
+  'expiry_too_far',
+  'sponsor_not_fee_payer',
+  'sender_is_sponsor',
+  'unsupported_transaction',
+  'energy_too_high',
+] as const;
+export type PrecheckDetail = (typeof PRECHECK_DETAILS)[number];
 
-export type ChainReadFailureDetail =
-  | 'rate_limited'
-  | 'network'
-  | 'block_unavailable'
-  | 'schema_unavailable'
-  | 'invoke_failed'
-  | 'unexpected_shape';
+export const UNSUPPORTED_SIGNATURE_DETAILS = ['permit2', 'erc6492', 'non_ecdsa_length'] as const;
+export type UnsupportedSignatureDetail = (typeof UNSUPPORTED_SIGNATURE_DETAILS)[number];
+
+export const CHAIN_READ_FAILURE_DETAILS = [
+  'rate_limited',
+  'network',
+  'block_unavailable',
+  'schema_unavailable',
+  'invoke_failed',
+  'unexpected_shape',
+] as const;
+export type ChainReadFailureDetail = (typeof CHAIN_READ_FAILURE_DETAILS)[number];
 
 /** Why a seller throttled a request before reading the chain. It is an operator decision, not a finding. */
-export type RateLimitDetail = 'client' | 'payer' | 'capacity';
+export const RATE_LIMIT_DETAILS = ['client', 'payer', 'capacity'] as const;
+export type RateLimitDetail = (typeof RATE_LIMIT_DETAILS)[number];
 
 export interface PinMismatchDetail {
   field: PinField;
@@ -158,7 +168,14 @@ export type VerdictReason = Verdict['reason'];
 
 export type PinResult = { result: 'none' } | { result: 'pass' } | ({ result: 'fail' } & PinMismatchDetail);
 
-export type ContextClassification = 'revoked' | 'transferred' | 'unlinked' | 'unknown';
+export const CONTEXT_CLASSIFICATIONS = ['revoked', 'transferred', 'unlinked', 'unknown'] as const;
+export type ContextClassification = (typeof CONTEXT_CLASSIFICATIONS)[number];
+
+/** The decisions of a verdict. */
+export const DECISIONS = ['accept', 'refuse'] as const;
+
+/** The status of a key or an agent in a registry. */
+export const REGISTRY_STATUSES = ['Active', 'Revoked'] as const;
 
 // ---------------------------------------------------------------------------------------------
 // Receipt v1

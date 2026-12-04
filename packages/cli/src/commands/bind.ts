@@ -25,6 +25,7 @@ import {
   type ProofCheck,
 } from '@allegedly-autonomous/binding';
 import {
+  DEFAULT_EVM_CHAIN,
   ChainReadError,
   LEGACY_NAMESPACE,
   NETWORKS,
@@ -185,7 +186,7 @@ export function formatChecks(checks: readonly ProofCheck[], ok: boolean): string
 const short = (hex: string): string => `${hex.slice(0, 12)}`;
 
 /** The chain a binding is for when none is named: Base Sepolia, the payment chain of the demo on testnet. */
-const DEFAULT_CHAIN_ID = '84532';
+const DEFAULT_CHAIN_ID = DEFAULT_EVM_CHAIN.testnet;
 
 /** The chain id from --chain-id, else the chain of AA_PAYMENT_NETWORK (eip155:<n>), else the default. */
 function chainIdFrom(chainFlag: string | undefined, env: Record<string, string | undefined>): string {
