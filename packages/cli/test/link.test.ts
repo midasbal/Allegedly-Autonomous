@@ -50,7 +50,7 @@ describe('allegedly link check', () => {
     expect(out).not.toContain('FAIL');
   });
 
-  it('takes the token as the badge or its CAIP-19 form, and defaults to Base Sepolia and the latest block', async () => {
+  it('takes the token as the badge or its CAIP-19 form, and defaults to Base Sepolia and the finalized block', async () => {
     // the demo agent's badge, and its canonical CAIP-19 form, name the same agent as its token id
     for (const text of [
       'JyP9VuYD1ArDoYjJNBx8m',
@@ -66,7 +66,10 @@ describe('allegedly link check', () => {
     const h = harness();
     await run(['link', 'check', '6b06000000000000'], h.ctx);
     expect(rpcsAsked.at(-1)).toBe('https://sepolia.base.org');
-    expect(finalitiesAsked.at(-1)).toBe('latest');
+    expect(finalitiesAsked.at(-1)).toBe('finalized');
+    // a sooner read is asked for by name, never taken by default
+    await run(['link', 'check', '6b06000000000000', '--evm-finality', 'safe'], harness().ctx);
+    expect(finalitiesAsked.at(-1)).toBe('safe');
   });
 
   it('prints the report as JSON with --json', async () => {

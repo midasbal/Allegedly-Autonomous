@@ -12,7 +12,7 @@ import {
 import { createCardFetcher } from '@allegedly-autonomous/core/node';
 import { EXIT, UsageError, type Command } from '../command.js';
 import { parseOptions } from './bind.js';
-import { printable } from '../printable.js';
+import { printable, safeJson, safeLines } from '../printable.js';
 
 const DEFAULT_EVM_RPC = 'https://sepolia.base.org';
 
@@ -27,8 +27,9 @@ prints both sides:
      for it);
   4. the document at the ERC-8004 agent's tokenURI lists the CIS-8004 agent.
 It says nothing about who owns the ERC-8004 agent token. <token> is the token id (16 hex characters), the badge, or its CAIP-19 form.
-The Concordium side is read at one finalized block. The EVM side is read at one block of the node (--evm-finality, default latest:
-a freshly registered agent is not finalized yet) and that node is trusted. --evm-rpc defaults to AA_EVM_RPC_URL, then ${DEFAULT_EVM_RPC}.
+The Concordium side is read at one finalized block. The EVM side is read at one block of the node, by its hash (--evm-finality, default
+finalized: a freshly registered agent is not finalized yet, and --evm-finality safe or latest reads sooner), and that node is trusted.
+--evm-rpc defaults to AA_EVM_RPC_URL, then ${DEFAULT_EVM_RPC}.
 Exit code 0 means the link holds in both directions, 1 means it does not, 2 means bad usage.`;
 
 export function formatLinkReport(report: LinkReport): string {
@@ -91,7 +92,7 @@ export const linkCommand: Command = {
         'link check supports testnet only: the trusted ERC-8004 registry is on Base Sepolia',
       );
     const network = NETWORK_CONFIGS[networkName as ConfiguredNetworkName];
-    const finality = values['evm-finality'] ?? 'latest';
+    const finality = values['evm-finality'] ?? 'finalized';
     if (finality !== 'latest' && finality !== 'safe' && finality !== 'finalized')
       throw new UsageError('--evm-finality must be latest, safe or finalized');
     const rpc = values['evm-rpc'] ?? (ctx.env['AA_EVM_RPC_URL'] || DEFAULT_EVM_RPC);
@@ -121,7 +122,10 @@ export const linkCommand: Command = {
       );
       return EXIT.refused;
     }
-    ctx.stdout(values.json ? `${JSON.stringify(report, null, 2)}\n` : formatLinkReport(report));
+    // every character that reaches the terminal passes the guard, whatever built the line (printable() is only the first layer)
+    ctx.stdout(
+      values.json ? `${safeJson(JSON.stringify(report, null, 2))}\n` : safeLines(formatLinkReport(report)),
+    );
     return report.ok ? EXIT.ok : EXIT.refused;
   },
 };

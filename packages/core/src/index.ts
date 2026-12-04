@@ -406,6 +406,7 @@ export {
   type RelationshipKind,
 } from './bundle.js';
 export { isPublishable } from './publishable.js';
+export { HIDDEN_RANGES, escapeHiddenForJson, isHiddenCodePoint, replaceHidden } from './hidden-text.js';
 export {
   ERC8004_IDENTITY_REGISTRIES,
   LINK_NOTICE,

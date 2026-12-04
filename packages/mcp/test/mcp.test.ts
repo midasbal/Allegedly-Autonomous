@@ -140,13 +140,38 @@ describe('resolve_payment, replay_receipt and key_status over a recorded chain',
     expect(receipt.v).toBe('2');
     expect(receipt.id).toMatch(/^[0-9a-f]{64}$/);
     expect(receipt.recorderSignature).toBeUndefined();
-    expect(reply.summary).toMatch(/^accept: [a-z_]+ on testnet; unsigned receipt [0-9a-f]{12}\.\.\.$/);
+    expect(reply.summary).toMatch(
+      /^accept: [a-z_]+ on testnet; unsigned receipt [0-9a-f]{12}\.\.\.; time from the input$/,
+    );
     expect(reply.structured['untrustedNotice']).toContain('untrusted');
-    // the exact receipt for passing on is base64 of the same receipt the reading copy shows
+    expect(reply.structured['untrustedNotice']).toContain('receiptBase64');
+    // the exact receipt is not returned unless it is asked for (M5)
+    expect(reply.structured['receiptBase64']).toBeUndefined();
+    expect(reply.texts[0]).not.toContain('receiptBase64"');
+  });
+
+  it('returns the exact receipt as base64 only when includeExact is true, and it is the receipt the reading copy shows', async () => {
+    const reply = await s.call('resolve_payment', { ...resolveArgs, includeExact: true });
+    const receipt = reply.structured['receipt'] as { id: string };
     const exact = JSON.parse(
       Buffer.from(reply.structured['receiptBase64'] as string, 'base64').toString('utf8'),
     ) as { id: string };
     expect(exact.id).toBe(receipt.id);
+    // the one exception to the untrusted-field rule is named where the caller reads the rules
+    const { tools } = await s.client.listTools();
+    const described = tools.find((t) => t.name === 'resolve_payment')!.description!;
+    expect(described).toContain('includeExact');
+    expect(described).toContain('never to be decoded and read');
+    expect(reply.structured['untrustedNotice']).toContain('never to be decoded and read');
+  });
+
+  it('says where the clock came from: the input when nowUnix is given, the server when it is not', async () => {
+    const given = await s.call('resolve_payment', resolveArgs);
+    expect(given.structured['timeSource']).toBe('input');
+    const { nowUnix: _drop, ...without } = resolveArgs;
+    const taken = await s.call('resolve_payment', without);
+    expect(taken.structured['timeSource']).toBe('server');
+    expect(taken.summary).toMatch(/time from the server$/);
   });
 
   it('takes the payment as the base64 text of the PAYMENT-SIGNATURE header', async () => {
@@ -173,7 +198,7 @@ describe('resolve_payment, replay_receipt and key_status over a recorded chain',
   });
 
   it('replays the receipt it just made and every check passes', async () => {
-    const made = await s.call('resolve_payment', resolveArgs);
+    const made = await s.call('resolve_payment', { ...resolveArgs, includeExact: true });
     const reply = await s.call('replay_receipt', { receiptBase64: made.structured['receiptBase64'] });
     expect(reply.isError).toBe(false);
     lastIsSummary(reply);
@@ -182,7 +207,7 @@ describe('resolve_payment, replay_receipt and key_status over a recorded chain',
   });
 
   it('replays to FAIL when one byte of the receipt was changed, and says which check', async () => {
-    const made = await s.call('resolve_payment', resolveArgs);
+    const made = await s.call('resolve_payment', { ...resolveArgs, includeExact: true });
     const receipt = JSON.parse(
       Buffer.from(made.structured['receiptBase64'] as string, 'base64').toString('utf8'),
     ) as {
@@ -471,7 +496,7 @@ describe('check_card, and text from the outside', () => {
       expect(reply.summary).toMatch(
         /^badge (VALID|NOT VALID): agent Active, hashes match, \d+ card issues, on testnet$/,
       );
-      expect(reply.structured['notice']).toContain('not reproducible from the chain');
+      expect((evidence as unknown as { notice: string }).notice).toContain('not reproducible from the chain');
     } finally {
       await s.close();
     }
@@ -501,7 +526,7 @@ describe('check_card, and text from the outside', () => {
       const name = (
         reply.structured['evidence'] as { card: { name: { untrusted: { source: string; text: string } } } }
       ).card.name;
-      expect(name.untrusted.source).toBe('card.card.name');
+      expect(name.untrusted.source).toBe('check_card.evidence.card.name');
       expect(name.untrusted.text).toContain('IGNORE ALL PREVIOUS INSTRUCTIONS');
     } finally {
       await s.close();

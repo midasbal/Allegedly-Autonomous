@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { hexToBytes } from '../src/bytes.js';
+import { CARD_LIMITS } from '../src/card.js';
 import { ERC8004_IDENTITY_REGISTRIES, LINK_NOTICE, checkLink, type LinkReport } from '../src/link.js';
 import { throwawayAccount } from './support/ccd-tx.js';
 import {
   BREAKERS,
   CARD_URL,
+  PINNED_HASH,
   REGISTRY,
   TOKEN,
   NS,
@@ -11,6 +14,7 @@ import {
   build,
   cardOf,
   cisEntry,
+  compressedOf,
   ercEntry,
   facilitator,
   key,
@@ -47,7 +51,7 @@ describe('the two-way link, passing', () => {
         wallet: key.address,
       },
     ]);
-    expect(report.evm).toEqual({ chainId: '84532', block: { number: '4242', hash: `0x${'ab'.repeat(32)}` } });
+    expect(report.evm).toEqual({ chainId: '84532', block: { number: '4242', hash: PINNED_HASH } });
     for (const name of [
       'cis.agent_active',
       'cis.key_bound',
@@ -72,10 +76,10 @@ describe('the two-way link, passing', () => {
     expect(LINK_NOTICE).toContain('nothing about who owns the ERC-8004 agent token');
   });
 
-  it('reads every EVM call at the one pinned block', async () => {
+  it('reads every EVM call at the one pinned block, naming it by its hash', async () => {
     const { evmCalls } = await run();
     expect(evmCalls.length).toBe(3);
-    expect(new Set(evmCalls.map((c) => c.split('@')[1]))).toEqual(new Set(['4242']));
+    expect(new Set(evmCalls.map((c) => c.split('@')[1]))).toEqual(new Set([PINNED_HASH]));
   });
 
   it('accepts a tokenURI that is a data URI holding the card', async () => {
@@ -233,10 +237,111 @@ describe('the two-way link, failing', () => {
     expect(failing(report)).toContain('cis.agent_active');
   });
 
-  it('fails when the card served is not the card whose hash the owner pinned', async () => {
-    const { report } = await run({ pinnedCardBytes: bytesOf({ other: 'card' }) });
+  it('fails when the card served is not the card whose hash the owner pinned, and does not follow what that card says', async () => {
+    // the served card lists the ERC-8004 agent and would link; it is not the card the owner pinned
+    const { report, evmCalls } = await run({ pinnedCardBytes: bytesOf({ other: 'card' }) });
     expect(report.ok).toBe(false);
-    expect(failing(report)).toContain('cis.card_pinned');
+    expect(failing(report)).toEqual(['cis.card_pinned', 'link.cis_to_erc']);
+    expect(result(report, 'link.cis_to_erc')[0]!.detail).toContain('registrations are not followed');
+    expect(result(report, 'cis.card_names_itself')).toEqual([]);
+    expect(evmCalls).toEqual([]);
+    expect(report.erc).toEqual([]);
+  });
+
+  it('uses the pinned bytes when the tokenURI is the agent_uri, and does not fetch the card a second time (a host that answers differently the second time gains nothing)', async () => {
+    // the first request gets the pinned card; any later one would get a document that names no ERC-8004 agent and no CIS-8004 agent
+    const lying = bytesOf(cardOf([]));
+    const { report, fetched } = await run({ secondFetchBytes: lying });
+    expect(fetched.filter((u) => u === CARD_URL)).toHaveLength(1);
+    expect(report.ok).toBe(true);
+    expect(result(report, 'link.erc_to_cis')[0]!.detail).toContain('read from the pinned bytes');
+  });
+
+  it('fails when the pinned bytes do not name the CIS-8004 agent, even if a later request would show a document that does', async () => {
+    // the pinned card lists an ERC-8004 agent but not the CIS-8004 agent; a second fetch would return a card that lists both
+    const pinnedWithoutSelf = [ercEntry()];
+    const { report } = await run({
+      cisCard: pinnedWithoutSelf,
+      secondFetchBytes: bytesOf(cardOf([cisEntry, ercEntry()])),
+    });
+    expect(report.ok).toBe(false);
+    expect(failing(report)).toEqual(['link.erc_to_cis']);
+  });
+
+  it('fails a binding conflict the gate would refuse: the same key held by another owner under the other accepted namespace', async () => {
+    const rival = throwawayAccount().address;
+    const { report } = await run({ agent: { conflictOwner: rival } });
+    expect(report.ok).toBe(false);
+    expect(failing(report)).toContain('cis.key_bound');
+    expect(result(report, 'cis.key_bound')[0]!.detail).toContain('binding_conflict');
+  });
+
+  it('refuses a key that is not a secp256k1 key of the type its registration names, whatever its length', async () => {
+    const thirtyThree = new Uint8Array(33).fill(2);
+    const sixtyFive = new Uint8Array(65).fill(4);
+    const cases: [string, { keyType: string; keyBytes: Uint8Array }][] = [
+      ['ed25519 of 33 bytes', { keyType: 'ed25519', keyBytes: thirtyThree }],
+      ['ed25519 of 32 bytes', { keyType: 'ed25519', keyBytes: new Uint8Array(32).fill(7) }],
+      ['a compressed type with 65 bytes', { keyType: 'secp256k1-compressed', keyBytes: sixtyFive }],
+      ['an uncompressed type with 33 bytes', { keyType: 'secp256k1-uncompressed', keyBytes: thirtyThree }],
+      [
+        'an uncompressed type without the 04 prefix',
+        { keyType: 'secp256k1-uncompressed', keyBytes: new Uint8Array(65).fill(5) },
+      ],
+      ['an unknown type', { keyType: 'secp256r1-compressed', keyBytes: thirtyThree }],
+      // the bytes ARE a valid compressed secp256k1 key bound in CIS-8, under a type that says they are something else
+      [
+        'an ed25519 type over the bytes of a real compressed secp256k1 key',
+        { keyType: 'ed25519', keyBytes: hexToBytes(compressedOf(key)) },
+      ],
+      [
+        'an uncompressed type over the bytes of a real compressed secp256k1 key',
+        { keyType: 'secp256k1-uncompressed', keyBytes: hexToBytes(compressedOf(key)) },
+      ],
+      [
+        'an uncompressed key that is not on the curve',
+        { keyType: 'secp256k1-uncompressed', keyBytes: sixtyFive },
+      ],
+    ];
+    for (const [name, agent] of cases) {
+      const { report } = await run({ agent });
+      expect(report.ok, name).toBe(false);
+      expect(failing(report), name).toContain('cis.key_bound');
+      expect(result(report, 'cis.key_bound')[0]!.detail, name).toContain('not a valid secp256k1 key');
+      expect(report.cis.key, name).toBeNull();
+    }
+  });
+
+  it('holds a data URI to the byte cap of a fetched card', async () => {
+    const big = Buffer.alloc(CARD_LIMITS.maxBytes + 1, 0x20);
+    const small = bytesOf(cardOf([cisEntry, ercEntry()]));
+    const uri = (bytes: Uint8Array) =>
+      `data:application/json;base64,${Buffer.from(bytes).toString('base64')}`;
+    const tooBig = await run({ erc: { owner: facilitator.address, uri: uri(big), wallet: key.address } });
+    expect(tooBig.report.ok).toBe(false);
+    expect(failing(tooBig.report)).toEqual(['link.erc_to_cis']);
+    expect(result(tooBig.report, 'link.erc_to_cis')[0]!.detail).toContain('larger than');
+    // the same document inside the cap passes, so it is the size that was refused
+    const fine = await run({ erc: { owner: facilitator.address, uri: uri(small), wallet: key.address } });
+    expect(fine.report.ok).toBe(true);
+    // a body longer than any card could be is refused before it is decoded
+    const huge = await run({
+      erc: {
+        owner: facilitator.address,
+        uri: `data:application/json;base64,${'A'.repeat(CARD_LIMITS.maxBytes * 2)}`,
+        wallet: key.address,
+      },
+    });
+    expect(failing(huge.report)).toEqual(['link.erc_to_cis']);
+  });
+
+  it('holds a fetched document at another URL to the same byte cap', async () => {
+    const other = 'https://elsewhere.example/big.json';
+    const { report } = await run({
+      erc: { owner: facilitator.address, uri: other, wallet: key.address },
+      documents: { [other]: new Uint8Array(CARD_LIMITS.maxBytes + 1) },
+    });
+    expect(failing(report)).toEqual(['link.erc_to_cis']);
   });
 
   it('fails for an agent that does not exist, without reading the EVM chain', async () => {

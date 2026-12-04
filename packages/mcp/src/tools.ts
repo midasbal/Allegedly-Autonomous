@@ -1,9 +1,10 @@
-// The six tools. Each is a thin wrapper over a function that already exists in @allegedly-autonomous/core, takes its input already
-// size-checked (see schemas.ts), and returns { result, summary }. Nothing here signs, sends a transaction or writes a file.
+// The six tools. Each is a thin wrapper over a function that already exists in @allegedly-autonomous/core. Their inputs are checked
+// against the strict, size-limited SHAPES in server.ts before they get here, and each returns { result, summary }. `result` is RAW:
+// the server wraps it by position (provenance.ts, untrusted.ts) before it leaves, so a tool never decides what is outside text.
+// Nothing here signs, sends a transaction or writes a file.
 import { parseBindingProofFile } from '@allegedly-autonomous/binding';
 import {
   ACCOUNTABILITY_EXTENSION_KEY,
-  CARD_NOTICE,
   DEFAULT_POLICY,
   NETWORK_CONFIGS,
   assertAnyReceiptShape,
@@ -33,15 +34,8 @@ import {
   type Hex,
 } from '@allegedly-autonomous/core';
 import { publicKeyToAddress } from 'viem/accounts';
-import {
-  inSummary,
-  newBudget,
-  shortHex,
-  untrusted,
-  wrapOutside,
-  type Budget,
-  type Untrusted,
-} from './untrusted.js';
+import { AGENT_STATUSES, DECISIONS, PAYEE_REASONS, RAILS, VERDICT_REASONS } from './provenance.js';
+import { inSet, shortHex } from './untrusted.js';
 
 /** What the server needs from the outside world. Tests replace it; the real one is in bin.ts. */
 export interface ToolDeps {
@@ -58,8 +52,18 @@ export interface ToolDeps {
   settlementRpcUrl?: string;
 }
 
+/** The reasons a refusal of an input can carry besides its text. */
+export type InputReason = 'unknown_network';
+
 /** A refusal of the input, not a failure of the server. The message is ours but may quote the input, so it is returned untrusted. */
-export class InputError extends Error {}
+export class InputError extends Error {
+  constructor(
+    message: string,
+    readonly reason?: InputReason,
+  ) {
+    super(message);
+  }
+}
 
 /** Runs the parsing step of a tool: anything it throws is a refusal of the input. */
 function parsing<T>(fn: () => T): T {
@@ -71,22 +75,19 @@ function parsing<T>(fn: () => T): T {
 }
 
 export interface ToolOutput {
-  /** The structured result. Every string in it that came from the outside is inside an untrusted field. */
+  /** The RAW structured result. The server wraps it by position before it is returned. */
   result: Record<string, unknown>;
-  /** One line, built only from fixed words, counts, closed-set values and identifiers. */
+  /** One line, built only from fixed words, counts and members of closed sets. */
   summary: string;
 }
 
-/** The fixed sentences of this software that appear in what the tools wrap, so they are not mistaken for outside text. */
-const CONSTANTS: ReadonlySet<string> = new Set(['Resolution receipt. Not proof of payment.', CARD_NOTICE]);
-
-const wrap = (value: unknown, source: string, budget: Budget): unknown =>
-  wrapOutside(value, source, budget, CONSTANTS);
-
 const namesNetwork = (network: ConfiguredNetworkName) => NETWORK_CONFIGS[network];
 
-/** The default namespaces of a network: the chain a key is most likely bound under, then the legacy bare namespace. */
+/** The default chain of a network: the one a key is most likely bound under (Base Sepolia, Ethereum). */
 export const DEFAULT_CHAIN: Record<ConfiguredNetworkName, string> = { testnet: '84532', mainnet: '1' };
+
+const verdictWords = (verdict: { decision: unknown; reason: unknown }): string =>
+  `${inSet(DECISIONS, verdict.decision)}: ${inSet(VERDICT_REASONS, verdict.reason)}`;
 
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -95,7 +96,10 @@ export interface ResolvePaymentInput {
   requirements: unknown;
   policy?: unknown;
   network: ConfiguredNetworkName;
+  /** The caller's clock for the validity window. Absent: the server's. The result says which was used. */
   nowUnix?: number | undefined;
+  /** Also return the exact receipt as base64, for replay_receipt. Never to be decoded and read. */
+  includeExact?: boolean | undefined;
 }
 
 /** A payment as JSON, or the base64 text of the PAYMENT-SIGNATURE header. */
@@ -129,20 +133,23 @@ export async function resolvePayment(input: ResolvePaymentInput, deps: ToolDeps)
   });
   // unsigned: no recorder key is ever loaded into this server
   const receipt = await finalizeReceiptV2(resolution.body, {});
-  const budget = newBudget();
   const { verdict } = resolution;
   return {
     result: {
       network: input.network,
-      verdict: wrap(verdict, 'verdict', budget),
+      verdict,
       // for reading: every string from the outside is inside an untrusted field, so this copy is not byte-exact and cannot be replayed
-      receipt: wrap(receipt, 'receipt', budget),
-      // for passing on: the exact receipt, as base64 of its JSON. It is not for reading (it holds seller text unwrapped), and it is
-      // what replay_receipt takes as receiptBase64
-      receiptBase64: Buffer.from(JSON.stringify(receipt)).toString('base64'),
+      receipt,
+      // for passing on, and only when asked: the exact receipt as base64 of its JSON, what replay_receipt takes as receiptBase64.
+      // It holds seller text unwrapped, so it is never to be decoded and read
+      ...(input.includeExact === true
+        ? { receiptBase64: Buffer.from(JSON.stringify(receipt)).toString('base64') }
+        : {}),
       signed: false,
+      // where the clock of the validity window came from: the caller's, or this server's
+      timeSource: input.nowUnix !== undefined ? 'input' : 'server',
     },
-    summary: `${inSummary(verdict.decision)}: ${inSummary(verdict.reason)} on ${input.network}; unsigned receipt ${shortHex(receipt.id)}`,
+    summary: `${verdictWords(verdict)} on ${input.network}; unsigned receipt ${shortHex(receipt.id)}; time from the ${input.nowUnix !== undefined ? 'input' : 'server'}`,
   };
 }
 
@@ -164,33 +171,37 @@ export async function replayReceipt(input: ReplayReceiptInput, deps: ToolDeps): 
       : (JSON.parse(Buffer.from(input.receiptBase64, 'base64').toString('utf8')) as unknown),
   );
   parsing(() => assertAnyReceiptShape(receipt));
-  // the node of the network the receipt names, so a mainnet receipt is replayed against mainnet
-  const genesis = (receipt as { body?: { chain?: { genesisHash?: unknown } | null } }).body?.chain
-    ?.genesisHash;
-  const config = typeof genesis === 'string' ? networkByGenesis(genesis) : undefined;
-  const network: ConfiguredNetworkName = config?.name ?? 'testnet';
+  // The node of the network the receipt names. A receipt that names a chain this server has no configuration for is refused: it is
+  // not replayed against a default network. A receipt that read no chain (a refusal before any read) names none, and needs none.
+  const chain = (receipt as { body?: { chain?: { genesisHash?: unknown } | null } }).body?.chain;
+  let network: ConfiguredNetworkName | null = null;
+  if (chain !== null && chain !== undefined) {
+    const known = typeof chain.genesisHash === 'string' ? networkByGenesis(chain.genesisHash) : undefined;
+    if (known === undefined)
+      throw new InputError(
+        'the receipt names a chain (its genesis hash) that is not testnet or mainnet, so it cannot be replayed here',
+        'unknown_network',
+      );
+    network = known.name;
+  }
+  const readOn: ConfiguredNetworkName = network ?? 'testnet';
   const report = await replay(receipt, {
-    reader: deps.reader(network),
+    reader: deps.reader(readOn),
     recorderAccountability: input.recorderCheck !== false,
-    trustedRegistry: NETWORK_CONFIGS[network].registry,
+    trustedRegistry: NETWORK_CONFIGS[readOn].registry,
     ...(deps.settlementRpcUrl !== undefined
       ? { settlementChecker: createSettlementChecker(deps.settlementRpcUrl) }
       : {}),
   });
-  const budget = newBudget();
   const count = (result: string): number => report.checks.filter((c) => c.result === result).length;
   return {
     result: {
       network,
       ok: report.ok,
-      receiptId: wrap(report.receiptId, 'receiptId', budget),
-      checks: report.checks.map((c) => ({
-        name: wrap(c.name, 'check.name', budget),
-        result: c.result,
-        detail: untrusted('check.detail', String(c.detail), budget),
-      })),
+      receiptId: report.receiptId,
+      checks: report.checks.map((c) => ({ name: c.name, result: c.result, detail: String(c.detail) })),
     },
-    summary: `${report.ok ? 'PASS' : 'FAIL'}: ${report.checks.length} checks, ${count('fail')} failed, ${count('warn')} warned, ${count('skip')} skipped, on ${network}`,
+    summary: `${report.ok ? 'PASS' : 'FAIL'}: ${report.checks.length} checks, ${count('fail')} failed, ${count('warn')} warned, ${count('skip')} skipped, on ${network ?? 'no chain'}`,
   };
 }
 
@@ -245,7 +256,6 @@ export async function keyStatus(input: KeyStatusToolInput, deps: ToolDeps): Prom
     trustedModules: config.trustedModules,
     ...(input.priorToken !== undefined ? { priorToken: input.priorToken } : {}),
   });
-  const budget = newBudget();
   const bound = status.views.filter((v) => v.key !== null);
   return {
     result: {
@@ -255,12 +265,12 @@ export async function keyStatus(input: KeyStatusToolInput, deps: ToolDeps): Prom
       block: { height: status.block.height, hash: status.block.hash },
       modules: status.modules,
       namespaces,
-      views: wrap(status.views, 'views', budget),
-      selected: status.decoded === null ? null : wrap(status.decoded.selected, 'selected', budget),
-      verdict: wrap(status.verdict, 'verdict', budget),
-      context: wrap(status.context, 'context', budget),
+      views: status.views,
+      selected: status.decoded === null ? null : status.decoded.selected,
+      verdict: status.verdict,
+      context: status.context,
     },
-    summary: `${inSummary(status.verdict.decision)}: ${inSummary(status.verdict.reason)}; the key is bound under ${bound.length} of ${namespaces.length} namespaces on ${input.network}`,
+    summary: `${verdictWords(status.verdict)}; the key is bound under ${bound.length} of ${namespaces.length} namespaces on ${input.network}`,
   };
 }
 
@@ -291,13 +301,13 @@ export async function checkPayee(input: CheckPayeeInput, deps: ToolDeps): Promis
   if (typeof payNetwork !== 'string' || typeof payTo !== 'string')
     throw new InputError('the chosen requirement has no network or payTo');
   const config = namesNetwork(input.network);
-  const budget = newBudget();
   const extensions = isRecord(required['extensions']) ? required['extensions'] : undefined;
-  const chosenView = wrap(
-    { network: payNetwork, asset: chosen['asset'] ?? null, amount: chosen['amount'] ?? null, payTo },
-    'chosen',
-    budget,
-  );
+  const chosenView = {
+    network: payNetwork,
+    asset: chosen['asset'] ?? null,
+    amount: chosen['amount'] ?? null,
+    payTo,
+  };
   const parsed = parseAdvert(extensions?.[ACCOUNTABILITY_EXTENSION_KEY]);
   if (!parsed.ok) {
     // no advertisement, or one this software cannot read: there is no claim about who is paid (the agent treats it the same way)
@@ -305,7 +315,7 @@ export async function checkPayee(input: CheckPayeeInput, deps: ToolDeps): Promis
       result: {
         network: input.network,
         chosen: chosenView,
-        advertisement: { readable: false, why: untrusted('advertisement.why', parsed.why, budget) },
+        advertisement: { readable: false, why: parsed.why },
         payee: { accountable: false, reason: 'payee_not_advertised' },
       },
       summary: 'not accountable: payee_not_advertised (the seller advertised nothing this software can read)',
@@ -326,16 +336,16 @@ export async function checkPayee(input: CheckPayeeInput, deps: ToolDeps): Promis
       advertisement: { readable: true },
       payee: {
         accountable: resolution.accountable,
-        reason: wrap(resolution.reason, 'payee.reason', budget),
+        reason: resolution.reason,
         rail: resolution.rail,
-        owner: wrap(resolution.owner, 'payee.owner', budget),
-        token: wrap(resolution.token, 'payee.token', budget),
-        namespace: wrap(resolution.namespace, 'payee.namespace', budget),
+        owner: resolution.owner,
+        token: resolution.token,
+        namespace: resolution.namespace,
         block: resolution.block,
         readCount: resolution.reads.length,
       },
     },
-    summary: `${resolution.accountable ? 'accountable' : 'not accountable'}: ${inSummary(resolution.reason)} (${resolution.rail} rail, ${resolution.reads.length} reads on ${input.network})`,
+    summary: `${resolution.accountable ? 'accountable' : 'not accountable'}: ${inSet(PAYEE_REASONS, resolution.reason)} (${inSet(RAILS, resolution.rail)} rail, ${resolution.reads.length} reads on ${input.network})`,
   };
 }
 
@@ -361,16 +371,9 @@ export async function checkCard(input: CheckCardInput, deps: ToolDeps): Promise<
     fetchCard: deps.fetchCard,
     nowUnix: deps.nowUnix(),
   });
-  const budget = newBudget();
-  // the fixed notice is ours; everything else in the evidence came from the card, the registry or the host that served it
-  const { notice, ...rest } = evidence;
   return {
-    result: {
-      network: input.network,
-      evidence: wrap(rest, 'card', budget),
-      notice,
-    },
-    summary: `badge ${evidence.badge.valid ? 'VALID' : 'NOT VALID'}: agent ${inSummary(evidence.agentStatus ?? 'not found')}, hashes ${evidence.match === null ? 'not compared' : evidence.match ? 'match' : 'differ'}, ${evidence.cardIssues.length} card issues, on ${input.network}`,
+    result: { network: input.network, evidence },
+    summary: `badge ${evidence.badge.valid ? 'VALID' : 'NOT VALID'}: agent ${inSet(AGENT_STATUSES, evidence.agentStatus ?? 'not found')}, hashes ${evidence.match === null ? 'not compared' : evidence.match ? 'match' : 'differ'}, ${evidence.cardIssues.length} card issues, on ${input.network}`,
   };
 }
 
@@ -390,21 +393,14 @@ export async function verifyBundle(input: VerifyBundleInput, deps: ToolDeps): Pr
         replayOptions: { trustedRegistry: NETWORK_CONFIGS[input.network].registry },
       })
     : await verifyBundleOffline(input.bundle);
-  const budget = newBudget();
   const count = (result: string): number => report.checks.filter((c) => c.result === result).length;
   return {
     result: {
       mode: online ? 'online' : 'offline',
       network: online ? input.network : null,
       ok: report.ok,
-      checks: report.checks.map((c) => ({
-        name: wrap(c.name, 'check.name', budget),
-        result: c.result,
-        detail: untrusted('check.detail', String(c.detail), budget),
-      })),
+      checks: report.checks.map((c) => ({ name: c.name, result: c.result, detail: String(c.detail) })),
     },
     summary: `${report.ok ? 'PASS' : 'FAIL'}: ${online ? 'online' : 'offline'}, ${report.checks.length} checks, ${count('fail')} failed, ${count('warn')} warned${online ? '' : ' (offline means self-consistent, not true)'}`,
   };
 }
-
-export type { Untrusted };

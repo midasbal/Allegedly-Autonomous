@@ -136,6 +136,8 @@ export interface Scenario {
   patches?: Patches;
   /** The card a card fetch serves (base64 of the raw bytes). Absent: the fetch fails. */
   cardBase64?: string;
+  /** A short deadline for a tool call, in milliseconds, so a test need not wait for the real one. */
+  deadlineMs?: number;
 }
 
 export function depsFor(scenario: Scenario): ToolDeps {
@@ -174,6 +176,20 @@ export function depsFor(scenario: Scenario): ToolDeps {
       encodeParameter: later,
       invoke: later,
       decodeReturn: later,
+    } as unknown as ChainReader;
+  } else if (kind === 'throws-timeout') {
+    // a reader that fails with a plain Error whose message is "timeout": it is NOT the server's own timeout and must not be told as one
+    const boom = (): never => {
+      throw new Error('timeout');
+    };
+    reader = {
+      genesisHash: boom,
+      finalizedBlock: boom,
+      blockInfo: boom,
+      moduleRefAt: boom,
+      encodeParameter: boom,
+      invoke: boom,
+      decodeReturn: boom,
     } as unknown as ChainReader;
   } else reader = unreachable();
   const card = scenario.cardBase64;

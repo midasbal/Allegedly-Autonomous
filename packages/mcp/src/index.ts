@@ -1,5 +1,5 @@
 export { LIMITS, jsonBytes } from './limits.js';
-export { SERVER_NAME, SERVER_VERSION, TOOL_NAMES, createMcpServer } from './server.js';
+export { SERVER_NAME, SERVER_VERSION, TOOL_NAMES, createMcpServer, type ToolName } from './server.js';
 export {
   InputError,
   checkCard,
@@ -11,16 +11,19 @@ export {
   type ToolDeps,
   type ToolOutput,
 } from './tools.js';
+export { CHECK_NAME, SPECS } from './provenance.js';
 export {
-  FREE_TEXT_KEYS,
   UNTRUSTED_NOTICE,
-  inSummary,
-  isPlain,
+  cleaned,
+  inSet,
   isUntrusted,
   newBudget,
   shortHex,
+  spent,
   untrusted,
-  wrapOutside,
+  wrapBySpec,
   type Budget,
+  type Spec,
   type Untrusted,
+  type Validator,
 } from './untrusted.js';

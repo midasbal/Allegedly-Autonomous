@@ -12,7 +12,7 @@ import { parseBindingProofFile } from '@allegedly-autonomous/binding';
 import { publicKeyToAddress } from 'viem/accounts';
 import { EXIT, LIMITS, UsageError, readJson, type Command } from '../command.js';
 import { loadAgentAccount, namespacesToCheck, parseOptions, publicKeyOption, usageFrom } from './bind.js';
-import { printable } from '../printable.js';
+import { printable, safeJson, safeLines } from '../printable.js';
 
 const USAGE = `allegedly key status (--public-key <hex> | --proof <proof.json> | --key-file <path>) [--network testnet|mainnet] [--namespaces <list> | --chain-id <n>] [--block <hash>] [--prior-token <hex>] [--json]
 
@@ -118,21 +118,23 @@ export const keyCommand: Command = {
     const accepted = status.verdict.decision === 'accept';
     if (values.json) {
       ctx.stdout(
-        `${JSON.stringify(
-          {
-            network: network.name,
-            evmAddress: address,
-            publicKeyCompressed: key.compressed,
-            block: { height: status.block.height, hash: status.block.hash },
-            modules: status.modules,
-            namespaces,
-            views: status.views,
-            selected: status.decoded?.selected ?? null,
-            verdict: status.verdict,
-            context: status.context,
-          },
-          null,
-          2,
+        `${safeJson(
+          JSON.stringify(
+            {
+              network: network.name,
+              evmAddress: address,
+              publicKeyCompressed: key.compressed,
+              block: { height: status.block.height, hash: status.block.hash },
+              modules: status.modules,
+              namespaces,
+              views: status.views,
+              selected: status.decoded?.selected ?? null,
+              verdict: status.verdict,
+              context: status.context,
+            },
+            null,
+            2,
+          ),
         )}\n`,
       );
       return accepted ? EXIT.ok : EXIT.refused;
@@ -166,7 +168,8 @@ export const keyCommand: Command = {
       lines.push(
         `context      token ${status.context.token} was ${status.context.classification}${status.context.reason ? ` (reason: ${printable(status.context.reason, 120)})` : ''}`,
       );
-    ctx.stdout(`${lines.join('\n')}\n`);
+    // every character that reaches the terminal passes the guard, whatever built the line (printable() is only the first layer)
+    ctx.stdout(safeLines(`${lines.join('\n')}\n`));
     return accepted ? EXIT.ok : EXIT.refused;
   },
 };

@@ -73,6 +73,13 @@ describe('the recorded live link', () => {
     expect(report.ok).toBe(false);
   });
 
+  it('read every EVM value at ONE block, named by its hash, the block the report names', async () => {
+    const report = await replayLink(fixture);
+    expect(report.evm!.block.hash).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(fixture.evm.calls).toHaveLength(3);
+    for (const call of fixture.evm.calls) expect(call.blockHash).toBe(report.evm!.block.hash);
+  });
+
   it('cannot be replayed without the Concordium reads: it fails closed instead of linking', async () => {
     await expect(replayLink(fixture, { calls: [] })).rejects.toBeDefined();
   });

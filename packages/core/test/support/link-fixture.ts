@@ -15,7 +15,7 @@ export interface LinkFixture {
   evm: {
     chainId: number;
     pinned: { number: string; hash: string };
-    calls: ({ to: string; data: string; blockNumber: string } & ({ result: string } | { reverted: true }))[];
+    calls: ({ to: string; data: string; blockHash: string } & ({ result: string } | { reverted: true }))[];
   };
   cards: Record<
     string,
@@ -37,9 +37,9 @@ export const recordedEvm = (
 ): EvmCaller => ({
   chainId: () => Promise.resolve(over.chainId ?? fixture.evm.chainId),
   pinnedBlock: () => Promise.resolve(fixture.evm.pinned),
-  call: ({ to, data, blockNumber }) => {
+  call: ({ to, data, blockHash }) => {
     const found = fixture.evm.calls.find(
-      (c) => c.to.toLowerCase() === to.toLowerCase() && c.data === data && c.blockNumber === blockNumber,
+      (c) => c.to.toLowerCase() === to.toLowerCase() && c.data === data && c.blockHash === blockHash,
     );
     if (found === undefined) return Promise.reject(new Error('not recorded'));
     if ('reverted' in found) return Promise.reject(new Error('execution reverted'));

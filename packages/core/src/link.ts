@@ -16,6 +16,7 @@
 import { decodeFunctionResult, encodeFunctionData, parseAbi } from 'viem';
 import type { ChainReader } from './chain/reader.js';
 import {
+  CARD_LIMITS,
   ccdChainId,
   checkAgentCard,
   contractCaip10,
@@ -25,7 +26,9 @@ import {
   type CardRegistration,
 } from './card.js';
 import { bytesToHex, hexToBytes } from './bytes.js';
+import { sha256Hex } from './canonical-json.js';
 import { readKeyStatus } from './key-status.js';
+import { defaultAcceptNamespaces, namespaceForChain } from './namespaces.js';
 import type { NetworkConfig } from './networks.js';
 import { addressOfCompressedKey } from './payee.js';
 import { compressPublicKey } from './payment.js';
@@ -43,13 +46,17 @@ const IDENTITY_ABI = parseAbi([
   'function getAgentWallet(uint256 agentId) view returns (address)',
 ]);
 
-/** What the link check needs from an EVM chain: the chain id, one pinned block, and eth_call at that block. */
+/**
+ * What the link check needs from an EVM chain: the chain id, one pinned block, and eth_call at that block BY ITS HASH. Every call of
+ * one check names the same block hash (EIP-1898 with requireCanonical), so the reads cannot come from two blocks, and a block that is
+ * not on the canonical chain is refused instead of read.
+ */
 export interface EvmCaller {
   chainId(): Promise<number>;
-  /** The block every call of one check is made at. */
+  /** The block every call of one check is made at. It always has a hash. */
   pinnedBlock(): Promise<{ number: string; hash: string }>;
-  /** An eth_call at the pinned block. Rejects when the call reverts. */
-  call(args: { to: string; data: string; blockNumber: string }): Promise<string>;
+  /** An eth_call at the block with this hash. Rejects when the call reverts or the block is not canonical. */
+  call(args: { to: string; data: string; blockHash: string }): Promise<string>;
 }
 
 export type LinkResult = 'pass' | 'fail' | 'warn' | 'skip';
@@ -89,7 +96,7 @@ export interface LinkReport {
 
 export const LINK_NOTICE =
   'What a passing link says: the same key is the wallet of the ERC-8004 agent (it signed for it) and is bound, in CIS-8, to the Concordium owner of the CIS-8004 agent, and the card each registry points at names the agent in the other. ' +
-  'It says nothing about who owns the ERC-8004 agent token, and nothing about the agent. The EVM side is read at the latest block of one node, not at a finalized one, and the ERC-8004 side of the link is not hash-pinned (ERC-8004 has no hash).';
+  'It says nothing about who owns the ERC-8004 agent token, and nothing about the agent. The EVM side is read from one node, at one block it reports as finalized (every call names that block by its hash), and that node is trusted. The ERC-8004 side of the link is not hash-pinned (ERC-8004 has no hash).';
 
 export interface LinkInput {
   reader: ChainReader;
@@ -102,6 +109,9 @@ export interface LinkInput {
   /** Replaces the table of trusted ERC-8004 registries (a test, or an operator who has checked another registry). */
   registries?: Readonly<Record<string, string>>;
 }
+
+/** The EVM chain a network's keys are most likely bound under, which decides its default accept namespaces (as the gate's). */
+const DEFAULT_EVM_CHAIN: Readonly<Record<string, string>> = { testnet: '84532', mainnet: '1' };
 
 const tokenNumber = (token: string): string => {
   const bytes = hexToBytes(`0x${token}`);
@@ -134,10 +144,24 @@ function base64Bytes(text: string): Uint8Array | null {
   return new Uint8Array(out);
 }
 
-const decodeData = (uri: string): Uint8Array | null => {
+/** The most characters a base64 data URI body may have for a document of the card fetcher's byte cap. */
+const MAX_DATA_URI_BODY = Math.ceil((CARD_LIMITS.maxBytes * 4) / 3) + 8;
+
+type DataUri = { kind: 'not-data' } | { kind: 'too-large' } | { kind: 'bytes'; bytes: Uint8Array };
+
+/**
+ * A `data:application/json;base64,` URI, decoded. It is held to the same byte cap as a fetched card (CARD_LIMITS.maxBytes), checked
+ * on the encoded length before anything is decoded and on the decoded bytes after: a data URI is a document an owner put on chain,
+ * and the cap is the card fetcher's, not a bypass of it.
+ */
+function decodeData(uri: string): DataUri {
   const match = /^data:application\/json(?:;charset=utf-8)?;base64,([A-Za-z0-9+/=]*)$/.exec(uri);
-  return match === null ? null : base64Bytes(match[1]!);
-};
+  if (match === null) return { kind: 'not-data' };
+  if (match[1]!.length > MAX_DATA_URI_BODY) return { kind: 'too-large' };
+  const bytes = base64Bytes(match[1]!);
+  if (bytes === null) return { kind: 'not-data' };
+  return bytes.length > CARD_LIMITS.maxBytes ? { kind: 'too-large' } : { kind: 'bytes', bytes };
+}
 
 /** The registrations of a card as the parser read them, or null when it is not a card. */
 function registrationsOf(bytes: Uint8Array): CardRegistration[] | null {
@@ -155,15 +179,30 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
 
   const block = await reader.finalizedBlock();
   const agent = await readAgentOfWithKey(reader, network.registry, token, block.hash);
+  // The bytes the card check fetched at the agent's own agent_uri. When the ERC-8004 tokenURI is that same URL, these are the bytes
+  // used for the other direction: the document is not fetched a second time, so a host that serves different bytes to different
+  // requests cannot show the pinned card to the hash check and another one to the link check.
+  let servedBytes: Uint8Array | null = null;
+  const agentUri = agent.record?.agentUri ?? null;
+  const recordingFetch: CardFetcher = async (url) => {
+    const answer = await input.fetchCard(url);
+    if (answer.ok && servedBytes === null && url === agentUri) servedBytes = answer.bytes;
+    return answer;
+  };
   const evidence: CardEvidence = await checkAgentCard({
     reader,
     registry: network.registry,
     genesisHash: network.genesisHash,
     token,
     blockHash: block.hash,
-    fetchCard: input.fetchCard,
+    fetchCard: recordingFetch,
     ...(input.nowUnix !== undefined ? { nowUnix: input.nowUnix } : {}),
   });
+  // the bytes that really are the pinned card: they hash to the on-chain hash (checked here again, apart from the card check)
+  const pinnedBytes: Uint8Array | null =
+    evidence.match === true && servedBytes !== null && sha256Hex(servedBytes) === evidence.metadataHash
+      ? servedBytes
+      : null;
   const report: LinkReport = {
     kind: 'two-way-link-check',
     ok: false,
@@ -216,23 +255,44 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
       `the agent's key is under the namespace ${external.namespace.slice(0, 40)}, which is not an EVM namespace`,
     );
   } else {
+    // The key type is named by the registry's own record and is required explicitly: only the two secp256k1 forms are read, each
+    // with the length and prefix of its form. Any other 33 bytes under an eip155 namespace is not an EVM key and is refused.
     let compressed: string | null = null;
     try {
       const bytes = hexToBytes(`0x${external.publicKey}`);
-      compressed = bytes.length === 33 ? external.publicKey : bytesToHex(compressPublicKey(bytes));
+      if (
+        external.keyType === 'secp256k1-compressed' &&
+        bytes.length === 33 &&
+        (bytes[0] === 2 || bytes[0] === 3)
+      )
+        compressed = external.publicKey;
+      else if (external.keyType === 'secp256k1-uncompressed' && bytes.length === 65 && bytes[0] === 4)
+        compressed = bytesToHex(compressPublicKey(bytes));
     } catch {
       compressed = null;
     }
+    // a point that is not on the curve gives no address
     keyAddress = compressed === null ? null : addressOfCompressedKey(compressed);
     if (compressed === null || keyAddress === null) {
-      add('cis.key_bound', 'fail', "the agent's key is not a valid secp256k1 key");
+      add(
+        'cis.key_bound',
+        'fail',
+        `the agent's key is not a valid secp256k1 key of the type its registration names (${external.keyType.slice(0, 40)}, ${external.publicKey.length / 2} bytes)`,
+      );
     } else {
       report.cis.key = { namespace: external.namespace, address: keyAddress, compressed };
+      // The namespaces the GATE would read for this key: the default accept namespaces of the network (the chain the key is most
+      // likely bound under, then the legacy eip155), with the namespace the agent's registration names read first. A binding that
+      // conflicts under another accepted namespace is refused here as the gate refuses it (binding_conflict).
+      const gateNamespaces = defaultAcceptNamespaces(
+        namespaceForChain(DEFAULT_EVM_CHAIN[network.name] ?? '84532'),
+      );
+      const namespaces = [external.namespace, ...gateNamespaces.filter((n) => n !== external.namespace)];
       const status = await readKeyStatus({
         reader,
         registry: network.registry,
         publicKey: compressed,
-        namespaces: [external.namespace],
+        namespaces,
         trustedModules: network.trustedModules,
         block,
       });
@@ -240,6 +300,7 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
       const bound =
         status.verdict.decision === 'accept' &&
         selected !== null &&
+        selected.namespace === external.namespace &&
         selected.tokenId === token &&
         selected.keyOwner === agent.record.owner;
       add(
@@ -260,6 +321,16 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
       ? 'the card served now is the card whose hash the owner pinned on the Concordium chain'
       : `the served card is not shown to be the pinned one (${evidence.fetch.ok ? 'its hash differs from the on-chain hash' : `fetch failed: ${evidence.fetch.error ?? 'no fetch'}`})`,
   );
+  // A card that is not the pinned one says nothing for the CIS-8004 agent: its registrations are not read, let alone followed.
+  if (pinnedBytes === null) {
+    add(
+      'link.cis_to_erc',
+      'fail',
+      "the card served is not the card whose hash the owner pinned, so what it says is not the CIS-8004 agent's and its registrations are not followed",
+    );
+    report.ok = false;
+    return report;
+  }
   const cisCardRegistrations = evidence.card?.registrations ?? [];
   const ercEntries = cisCardRegistrations.filter((r) => ERC_REGISTRY.test(r.agentRegistry));
   const trusted = ercEntries.filter((r) => {
@@ -337,7 +408,7 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
       try {
         // the three functions each take the agent id and return one string or address
         const data = encodeFunctionData({ abi: IDENTITY_ABI, functionName, args: [id] } as never);
-        const out = await input.evm.call({ to: registry, data, blockNumber: pinned.number });
+        const out = await input.evm.call({ to: registry, data, blockHash: pinned.hash });
         return decodeFunctionResult({
           abi: IDENTITY_ABI,
           functionName,
@@ -379,9 +450,19 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
       add('link.erc_to_cis', 'fail', 'the ERC-8004 agent has no tokenURI');
       continue;
     }
-    let bytes: Uint8Array | null = decodeData(uri);
+    const data = decodeData(uri);
+    let bytes: Uint8Array | null = null;
     let how = 'a data URI';
-    if (bytes === null) {
+    if (data.kind === 'too-large') {
+      add(
+        'link.erc_to_cis',
+        'fail',
+        `the data URI at the tokenURI is larger than the ${CARD_LIMITS.maxBytes} bytes a card may be`,
+      );
+      continue;
+    }
+    if (data.kind === 'bytes') bytes = data.bytes;
+    else {
       if (!uri.startsWith('https://')) {
         add(
           'link.erc_to_cis',
@@ -390,19 +471,30 @@ export async function checkLink(input: LinkInput): Promise<LinkReport> {
         );
         continue;
       }
-      how =
-        uri === agent.record.agentUri
-          ? 'the same URL as the CIS-8004 agent_uri'
-          : 'a different URL than the CIS-8004 agent_uri';
-      const fetched = await input.fetchCard(uri);
-      bytes = fetched.ok ? fetched.bytes : null;
-      if (bytes === null) {
-        add(
-          'link.erc_to_cis',
-          'fail',
-          `the document at the tokenURI could not be fetched (${fetched.ok ? '' : fetched.error})`,
-        );
-        continue;
+      if (uri === agent.record.agentUri) {
+        // the same URL as the pinned card: the pinned bytes are the document, not a second fetch of whatever the host serves now
+        bytes = pinnedBytes;
+        how = 'the same URL as the CIS-8004 agent_uri, read from the pinned bytes';
+      } else {
+        how = 'a different URL than the CIS-8004 agent_uri';
+        const fetched = await input.fetchCard(uri);
+        if (!fetched.ok) {
+          add(
+            'link.erc_to_cis',
+            'fail',
+            `the document at the tokenURI could not be fetched (${fetched.error})`,
+          );
+          continue;
+        }
+        if (fetched.bytes.length > CARD_LIMITS.maxBytes) {
+          add(
+            'link.erc_to_cis',
+            'fail',
+            `the document at the tokenURI is larger than the ${CARD_LIMITS.maxBytes} bytes a card may be`,
+          );
+          continue;
+        }
+        bytes = fetched.bytes;
       }
     }
     const registrations = registrationsOf(bytes);

@@ -83,10 +83,24 @@ export interface Setup {
   erc?: { owner: string; uri: string; wallet: string } | null;
   /** The documents the tokenURI can name, by URL. */
   documents?: Record<string, Uint8Array>;
-  agent?: { status?: 'Active' | 'Revoked'; external?: boolean; keyOwner?: string };
+  agent?: {
+    status?: 'Active' | 'Revoked';
+    external?: boolean;
+    keyOwner?: string;
+    /** Another owner's Active binding of the same key under the OTHER default namespace (the legacy eip155): a conflict. */
+    conflictOwner?: string;
+    /** The key type the agent's registration names, and the key bytes it holds, in place of the real secp256k1 ones. */
+    keyType?: string;
+    keyBytes?: Uint8Array;
+  };
   evmChainId?: number;
   pinnedCardBytes?: Uint8Array;
+  /** What the host serves at the card URL from the SECOND request on (the first serves the pinned card). */
+  secondFetchBytes?: Uint8Array;
 }
+
+/** The block the fake EVM registry is read at: every call must name exactly this hash. */
+export const PINNED_HASH = `0x${'ab'.repeat(32)}`;
 
 const ABI = parseAbi([
   'function ownerOf(uint256 agentId) view returns (address)',
@@ -107,7 +121,12 @@ export function build(setup: Setup = {}) {
           : { externalKey: { namespace: NS, publicKey: compressedOf(key) } }),
       },
     },
-    evmKeys: { [`${NS}|${compressedOf(key)}`]: { owner: setup.agent?.keyOwner ?? owner.address } },
+    evmKeys: {
+      [`${NS}|${compressedOf(key)}`]: { owner: setup.agent?.keyOwner ?? owner.address },
+      ...(setup.agent?.conflictOwner === undefined
+        ? {}
+        : { [`eip155|${compressedOf(key)}`]: { owner: setup.agent.conflictOwner } }),
+    },
   });
   const inner = nativeReader(world);
   const reader: ChainReader = {
@@ -134,9 +153,9 @@ export function build(setup: Setup = {}) {
               kind: {
                 Cis8: [
                   {
-                    key_type: 'secp256k1-uncompressed',
+                    key_type: setup.agent?.keyType ?? 'secp256k1-uncompressed',
                     namespace: NS,
-                    public_key: [...hexToBytes(key.publicKey)],
+                    public_key: [...(setup.agent?.keyBytes ?? hexToBytes(key.publicKey))],
                   },
                 ],
               },
@@ -153,7 +172,9 @@ export function build(setup: Setup = {}) {
   const fetched: string[] = [];
   const fetchCard: CardFetcher = (url) => {
     fetched.push(url);
-    const bytes = documents[url];
+    // a host that serves the pinned card to the first request and another document to the second
+    const second = url === CARD_URL && fetched.filter((u) => u === CARD_URL).length >= 2;
+    const bytes = second && setup.secondFetchBytes !== undefined ? setup.secondFetchBytes : documents[url];
     return Promise.resolve(
       bytes === undefined
         ? { ok: false, error: 'network', detail: 'not served in this test' }
@@ -165,10 +186,10 @@ export function build(setup: Setup = {}) {
   const evmCalls: string[] = [];
   const evm: EvmCaller = {
     chainId: () => Promise.resolve(setup.evmChainId ?? 84532),
-    pinnedBlock: () => Promise.resolve({ number: '4242', hash: `0x${'ab'.repeat(32)}` }),
-    call: ({ to, data, blockNumber }) => {
-      evmCalls.push(`${to}@${blockNumber}`);
-      if (blockNumber !== '4242') return Promise.reject(new Error('not the pinned block'));
+    pinnedBlock: () => Promise.resolve({ number: '4242', hash: PINNED_HASH }),
+    call: ({ to, data, blockHash }) => {
+      evmCalls.push(`${to}@${blockHash}`);
+      if (blockHash !== PINNED_HASH) return Promise.reject(new Error('not the pinned block'));
       const { functionName, args } = decodeFunctionData({ abi: ABI, data: data as `0x${string}` });
       if (erc === null || args?.[0] !== 7n) return Promise.reject(new Error('execution reverted'));
       const value =
@@ -196,6 +217,18 @@ export const run = async (
 
 /** Every single way the setup can be changed so that the link no longer holds. */
 export const BREAKERS: [string, Setup][] = [
+  ['binding conflict under the other namespace', { agent: { conflictOwner: throwawayAccount().address } }],
+  ['key type is ed25519', { agent: { keyType: 'ed25519', keyBytes: new Uint8Array(33).fill(2) } }],
+  [
+    'data uri above the byte cap',
+    {
+      erc: {
+        owner: facilitator.address,
+        uri: `data:application/json;base64,${Buffer.alloc(310_000, 0x20).toString('base64')}`,
+        wallet: key.address,
+      },
+    },
+  ],
   ['wallet is another key', { erc: { owner: facilitator.address, uri: CARD_URL, wallet: other.address } }],
   [
     'wallet is the owner account',
