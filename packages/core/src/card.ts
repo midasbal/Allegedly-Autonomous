@@ -77,6 +77,39 @@ export function parseTokenAddress(text: string): TokenAddressParse {
   }
 }
 
+/**
+ * The token id a person or a tool names an agent by, for one network: the 16 hex characters of the token id itself, the badge (the
+ * Base58 token address) or its canonical CAIP-19 form. A badge is refused when it is for another registry or another network.
+ */
+export function tokenFromText(
+  text: string,
+  network: {
+    name: string;
+    genesisHash: string;
+    registry: { agentRegistry: { index: string; subindex: string } };
+  },
+): { ok: true; token: string } | { ok: false; why: string } {
+  if (/^[0-9a-f]{16}$/.test(text)) return { ok: true, token: text };
+  const named = parseTokenAddress(text);
+  if (!named.ok)
+    return {
+      ok: false,
+      why: 'the token must be 16 hex characters, a Base58 badge or a CAIP-19 token address',
+    };
+  const registry = network.registry.agentRegistry;
+  if (
+    named.contract.index !== String(registry.index) ||
+    named.contract.subindex !== String(registry.subindex)
+  )
+    return {
+      ok: false,
+      why: `that badge is for another registry than the ${network.name} agent registry ${registry.index},${registry.subindex}`,
+    };
+  if (named.chain !== null && named.chain !== ccdChainId(network.genesisHash))
+    return { ok: false, why: `that badge is for another network than ${network.name}` };
+  return { ok: true, token: named.tokenId };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Parsing a served card, strictly, as untrusted input
 

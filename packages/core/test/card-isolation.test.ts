@@ -57,8 +57,17 @@ describe('card evidence is never an input to a payment verdict', () => {
         /from '\.\/card\.js'/.test(read(`core/src/${f}`)) ||
         /from '\.\/node\.js'/.test(read(`core/src/${f}`)),
     );
-    // card.ts is imported by the entry point (a re-export) and by the fetcher (its types), and by nothing else
-    expect(users.sort()).toEqual(['index.ts', 'node.ts']);
+    // card.ts is imported by the entry point (a re-export), by the fetcher (its types) and by the link check (Stage 5), which is
+    // itself off the payment path (next test), and by nothing else
+    expect(users.sort()).toEqual(['index.ts', 'link.ts', 'node.ts']);
+  });
+
+  it('the link check, the one other reader of card evidence, is imported by nothing on the payment path', () => {
+    const files = readdirSync(resolve(root, 'core/src')).filter((f) => f.endsWith('.ts'));
+    const importers = files.filter((f) => /from '\.\/link(-evm)?\.js'/.test(read(`core/src/${f}`)));
+    // the entry point re-exports it, and link-evm.ts (the EVM reader it is given) takes its type; no resolver, replay, decision or
+    // receipt file uses it
+    expect(importers.sort()).toEqual(['index.ts', 'link-evm.ts']);
   });
 
   it('the evidence record says what it is, in the data itself: not reproducible, and a notice that says it is not a verdict input', () => {

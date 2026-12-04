@@ -84,6 +84,8 @@ export {
   readAgentByExternalReference,
   readAgentByExternalReferenceExt,
   readAgentOfExt,
+  readAgentOfWithKey,
+  parseExternalKey,
   readAgentOf,
   readAgentWallet,
   parseAgentWallet,
@@ -92,6 +94,7 @@ export {
   warmRegistryReads,
   type AgentRecord,
   type AgentRecordExt,
+  type ExternalKeyRecord,
   type AgentWalletRecord,
   type KeyRecord,
   type NetworkName,
@@ -245,6 +248,7 @@ export {
   decideBadge,
   parseAgentCard,
   parseTokenAddress,
+  tokenFromText,
   type BadgeResult,
   type CardBadge,
   type CardEvidence,
@@ -402,6 +406,25 @@ export {
   type RelationshipKind,
 } from './bundle.js';
 export { isPublishable } from './publishable.js';
+export {
+  ERC8004_IDENTITY_REGISTRIES,
+  LINK_NOTICE,
+  checkLink,
+  type EvmCaller,
+  type LinkCheck,
+  type LinkErcSide,
+  type LinkInput,
+  type LinkReport,
+  type LinkResult,
+} from './link.js';
+export { createEvmCaller } from './link-evm.js';
+export {
+  readKeyStatus,
+  type KeyStatus,
+  type KeyStatusContext,
+  type KeyStatusInput,
+  type RegistryModuleStatus,
+} from './key-status.js';
 
 export type * from './types.js';
 export type * from './types-v2.js';

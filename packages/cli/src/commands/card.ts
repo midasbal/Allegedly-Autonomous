@@ -3,7 +3,7 @@ import {
   ChainReadError,
   NETWORK_CONFIGS,
   checkAgentCard,
-  parseTokenAddress,
+  tokenFromText,
   type CardEvidence,
   type ConfiguredNetworkName,
 } from '@allegedly-autonomous/core';
@@ -96,27 +96,9 @@ export const cardCommand: Command = {
     if (values.block !== undefined && !/^[0-9a-f]{64}$/.test(values.block))
       throw new UsageError('--block must be a 64 character lowercase hex block hash');
 
-    const text = positionals[0]!;
-    let token: string;
-    if (/^[0-9a-f]{16}$/.test(text)) token = text;
-    else {
-      const named = parseTokenAddress(text);
-      if (!named.ok)
-        throw new UsageError(
-          'the token must be 16 hex characters, a Base58 badge or a CAIP-19 token address',
-        );
-      const registry = network.registry.agentRegistry;
-      if (
-        named.contract.index !== String(registry.index) ||
-        named.contract.subindex !== String(registry.subindex)
-      )
-        throw new UsageError(
-          `that badge is for another registry than the ${name} agent registry ${registry.index},${registry.subindex}`,
-        );
-      if (named.chain !== null && named.chain !== `ccd:${network.genesisHash.slice(0, 32)}`)
-        throw new UsageError(`that badge is for another network than ${name}`);
-      token = named.tokenId;
-    }
+    const named = tokenFromText(positionals[0]!, network);
+    if (!named.ok) throw new UsageError(named.why);
+    const token = named.token;
 
     const reader = ctx.makeReader(ctx.env, network.name);
     const session = reader.session?.();

@@ -1,0 +1,32 @@
+{
+  "name": "@allegedly-autonomous/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A read-only MCP server over the resolver, the replay, the card check and the bundle verifier.",
+  "type": "module",
+  "bin": {
+    "allegedly-mcp": "./dist/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@allegedly-autonomous/binding": "workspace:*",
+    "@allegedly-autonomous/core": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "viem": "2.58.8",
+    "zod": "4.6.7"
+  }
+}

@@ -344,6 +344,64 @@ export async function readAgentOfExt(
   return { read, record: parseAgentRecordExt(decoded) };
 }
 
+/** The key an agent stands behind: its CIS-8 external reference. */
+export interface ExternalKeyRecord {
+  /** The CIS-8 registry that holds the binding. */
+  contract: { index: string; subindex: string };
+  keyType: string;
+  namespace: string;
+  /** The key as the registry stores it, lowercase hex without 0x. */
+  publicKey: string;
+}
+
+/**
+ * The external reference of a decoded agent record: null when the agent has none, or when it is not a CIS-8 key (another kind of
+ * reference is not something this software reads). A shape it does not expect fails closed.
+ */
+export function parseExternalKey(decoded: unknown): ExternalKeyRecord | null {
+  const inner = unwrapOption(decoded);
+  if (inner === null) return null;
+  if (!isRecord(inner)) throw unexpected('agent record');
+  const reference = unwrapOption(inner['external_reference']);
+  if (reference === null) return null;
+  if (!isRecord(reference)) throw unexpected('external reference');
+  const kind = reference['kind'];
+  if (!isRecord(kind)) throw unexpected('external reference kind');
+  const cis8 = kind['Cis8'];
+  if (!Array.isArray(cis8)) return null;
+  const key = cis8[0];
+  if (cis8.length !== 1 || !isRecord(key)) throw unexpected('CIS-8 reference');
+  const contract = reference['contract_address'];
+  const bytes = key['public_key'];
+  if (
+    !isRecord(contract) ||
+    typeof key['key_type'] !== 'string' ||
+    typeof key['namespace'] !== 'string' ||
+    !Array.isArray(bytes) ||
+    bytes.length > 80
+  )
+    throw unexpected('CIS-8 reference fields');
+  const digits = bytes.map((b) => Number(b));
+  if (digits.some((b) => !Number.isInteger(b) || b < 0 || b > 255)) throw unexpected('CIS-8 reference key');
+  return {
+    contract: { index: String(contract['index']), subindex: String(contract['subindex']) },
+    keyType: key['key_type'],
+    namespace: key['namespace'],
+    publicKey: digits.map((b) => b.toString(16).padStart(2, '0')).join(''),
+  };
+}
+
+/** agentOf with the card URI and hash and the key the agent stands behind. */
+export async function readAgentOfWithKey(
+  reader: ChainReader,
+  registry: RegistryAddresses,
+  token: string,
+  blockHash: string,
+): Promise<ReadResult<AgentRecordExt> & { externalKey: ExternalKeyRecord | null }> {
+  const { read, decoded } = await readAt(reader, registry, 'agentOf', blockHash, { token });
+  return { read, record: parseAgentRecordExt(decoded), externalKey: parseExternalKey(decoded) };
+}
+
 export async function readAgentOf(
   reader: ChainReader,
   registry: RegistryAddresses,

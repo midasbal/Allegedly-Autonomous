@@ -5,6 +5,7 @@ import {
   type CardFetcher,
   type ChainReader,
   type ConfiguredNetworkName,
+  type EvmCaller,
 } from '@allegedly-autonomous/core';
 
 /** Everything a command needs from the outside world. Real implementations are in nodeContext. */
@@ -27,6 +28,8 @@ export interface CliContext {
   fetch?: typeof globalThis.fetch;
   /** How a card is fetched. Absent means the Node fetcher with all of its limits. Only tests substitute it. */
   fetchCard?: CardFetcher;
+  /** Builds the EVM reader of the link check. Absent means one over HTTP JSON-RPC. Only tests substitute it. */
+  makeEvm?(rpcUrl: string, finality: 'latest' | 'safe' | 'finalized'): EvmCaller;
   /**
    * Builds the chain reader. Called only by commands that need to read the chain. The network picks the default
    * endpoints when the environment names none (default: testnet).

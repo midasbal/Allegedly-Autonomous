@@ -4,6 +4,8 @@ import { auditCommand } from './audit.js';
 import { bindCommand } from './bind.js';
 import { bundleCommand } from './bundle.js';
 import { cardCommand } from './card.js';
+import { keyCommand } from './key.js';
+import { linkCommand } from './link.js';
 import { logCommand } from './log.js';
 import { mandateCommand } from './mandate.js';
 import { modulesCommand } from './modules.js';
@@ -18,6 +20,8 @@ export const COMMANDS: readonly Command[] = [
   modulesCommand,
   mandateCommand,
   cardCommand,
+  keyCommand,
+  linkCommand,
   attestCommand,
   logCommand,
   auditCommand,

@@ -29,18 +29,12 @@ import {
   LEGACY_NAMESPACE,
   NETWORKS,
   bytesToHex,
-  classifyContext,
   compressPublicKey,
-  decideV2,
   defaultAcceptNamespaces,
   hexToBytes,
   namespaceForChain,
   parseAcceptNamespaces,
-  readAgentByExternalReferenceExt,
-  readAgentOf,
-  readOwnerOfKey,
-  referenceOwnerV2,
-  type AgentRecord,
+  readKeyStatus,
   type ChainReader,
   type NamespaceView,
   type Hex,
@@ -85,13 +79,16 @@ const NETWORK_ORDER = Object.keys(NETWORKS).join(', ');
 const KEY_SHAPED = /[0-9a-fA-F]{64}/;
 const RAW_HEX = /^(0x)?[0-9a-fA-F]{8,}$/;
 
-function usageFrom(error: unknown): UsageError {
+export function usageFrom(error: unknown): UsageError {
   return error instanceof UsageError
     ? error
     : new UsageError(error instanceof Error ? error.message : 'invalid input');
 }
 
-function parseOptions<O extends Record<string, { type: 'string' | 'boolean' }>>(args: string[], options: O) {
+export function parseOptions<O extends Record<string, { type: 'string' | 'boolean' }>>(
+  args: string[],
+  options: O,
+) {
   try {
     return parseArgs({ args, allowPositionals: true, options: { ...options, help: { type: 'boolean' } } });
   } catch (error) {
@@ -117,7 +114,7 @@ function networkOf(name: string | undefined): Network {
   throw new UsageError(`unknown network; the networks this build trusts are: ${NETWORK_ORDER}`);
 }
 
-function accountOption(value: string | undefined, flag: string): string | undefined {
+export function accountOption(value: string | undefined, flag: string): string | undefined {
   if (value === undefined) return undefined;
   if (!isAccountAddress(value)) throw new UsageError(`${flag} is not a valid Concordium account address`);
   return value;
@@ -149,7 +146,10 @@ function requireTrusted(request: BindingRequestFile, network: Network): void {
  * Loads the agent's EVM key from a file. The key is held only in the returned account. No message produced here ever
  * contains the key or any part of the file.
  */
-async function loadAgentAccount(ctx: CliContext, flag: string | undefined): Promise<PrivateKeyAccount> {
+export async function loadAgentAccount(
+  ctx: CliContext,
+  flag: string | undefined,
+): Promise<PrivateKeyAccount> {
   const path = flag ?? ctx.env['AA_AGENT_KEY_FILE'];
   if (!path)
     throw new UsageError('the agent key file is required: pass --key-file <path> or set AA_AGENT_KEY_FILE');
@@ -383,45 +383,27 @@ async function readChainState(
   priorToken?: string,
   expectedOwner?: string,
 ) {
-  const block = await reader.finalizedBlock();
-  const views: NamespaceView[] = await Promise.all(
-    namespaces.map(async (namespace) => {
-      const [owner, agent] = await Promise.all([
-        readOwnerOfKey(reader, network.registry, compressedHex, block.hash, namespace),
-        readAgentByExternalReferenceExt(reader, network.registry, compressedHex, block.hash, namespace),
-      ]);
-      return { namespace, key: owner.record, agent: agent.record };
-    }),
-  );
-  const decision = decideV2({ views, policy: {} });
-  // An agent that is no longer Active but is still returned is the first thing to explain; otherwise the caller's token.
-  let explained: AgentRecord | null =
-    views.find((v) => v.agent !== null && v.agent.status !== 'Active')?.agent ?? null;
-  if (decision.verdict.decision === 'refuse' && explained === null && priorToken !== undefined) {
-    try {
-      explained = (await readAgentOf(reader, network.registry, priorToken, block.hash)).record;
-    } catch {
-      explained = null;
-    }
-  }
-  const context =
-    decision.verdict.decision === 'refuse' && explained !== null
-      ? {
-          token: explained.tokenId,
-          // Which owner the relationship refers to decides between "transferred" and "unlinked": the owner the caller
-          // expects, or else the owner of the key.
-          classification: classifyContext({
-            record: explained,
-            referenceOwner: expectedOwner ?? referenceOwnerV2(views, {}),
-          }),
-          reason: explained.revocationReason,
-        }
-      : null;
-  return { block, views, decoded: decision.decoded, verdict: decision.verdict, context };
+  // no trusted set is given here, so no module check is made and the decision is always made
+  const status = await readKeyStatus({
+    reader,
+    registry: network.registry,
+    publicKey: compressedHex,
+    namespaces,
+    ...(priorToken !== undefined ? { priorToken } : {}),
+    ...(expectedOwner !== undefined ? { expectedOwner } : {}),
+  });
+  if (status.decoded === null) throw new Error('the key status made no decision');
+  return {
+    block: status.block,
+    views: status.views,
+    decoded: status.decoded,
+    verdict: status.verdict,
+    context: status.context,
+  };
 }
 
 /** The namespaces `bind status` and `bind verify --chain` check, most specific first, with any namespace of a proof first. */
-function namespacesToCheck(
+export function namespacesToCheck(
   values: { namespaces?: string | undefined; 'chain-id'?: string | undefined },
   env: Record<string, string | undefined>,
   first?: string,
@@ -543,7 +525,7 @@ async function verifyCommand(args: string[], ctx: CliContext): Promise<number> {
 }
 
 /** Reads a public key given as 0x-optional hex: 130 characters (uncompressed) or 66 (compressed). */
-function publicKeyOption(text: string): { compressed: string; uncompressed?: string } {
+export function publicKeyOption(text: string): { compressed: string; uncompressed?: string } {
   const hex = text.replace(/^0x/i, '').toLowerCase();
   if (/^[0-9a-f]{40}$/.test(hex))
     throw new UsageError(
