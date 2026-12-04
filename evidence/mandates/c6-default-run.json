@@ -1,0 +1,14 @@
+{
+  "status": 200,
+  "ok": true,
+  "receiptId": "32a6301c681c8bac429f83ca97a2ef7fc7f673025526eb768b9649ad9013d5ae",
+  "settlement": {
+    "transaction": "0xd86338713a503fd510e2f8ac21d979cb2af35e0886eba1d9b570fd6d6eee213d",
+    "network": "eip155:84532",
+    "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0"
+  },
+  "body": {
+    "pong": true,
+    "at": "2026-12-02T22:55:15.285Z"
+  }
+}

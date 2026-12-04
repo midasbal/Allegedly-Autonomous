@@ -91,7 +91,7 @@ const blockOk = (v: unknown): boolean =>
     typeof v['hash'] === 'string' &&
     HEX64.test(v['hash']));
 
-export function isAgentPayeeCheck(v: unknown): v is AgentPayeeCheck {
+function isAgentPayeeCheck(v: unknown): v is AgentPayeeCheck {
   return (
     isRecord(v) &&
     sameKeys(v, PAYEE_KEYS) &&

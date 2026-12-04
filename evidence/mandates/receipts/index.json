@@ -1,0 +1,42 @@
+[
+  {
+    "name": "mandate-accept-within-limits",
+    "file": "c2-within-mandate.json",
+    "note": "The demo payer key under a valid owner mandate (asset USDC, max 2000, payee the demo seller, exp 1796251923, set in Concordium transaction 1ef3cf43...), paying 1000: accepted under policy.mandate enforce, and settled on Base Sepolia in 0xa2d62760.... This is the settle-phase receipt of that payment. Made by the demo seller's gate on 2026-12-02."
+  },
+  {
+    "name": "mandate-refuse-above-max",
+    "file": "c3-above-max.json",
+    "note": "The same mandate and key, an authorization for 3000 signed against a second requirements object and handed to the gate's verify hook (no facilitator, nothing settled): refused mandate_violation, field max."
+  },
+  {
+    "name": "mandate-refuse-payee-outside-list",
+    "file": "c4-payee-outside.json",
+    "note": "The same mandate and key, an authorization for 1000 to 0x2222...2222, a payee the mandate does not list, handed to the gate's verify hook (nothing settled): refused mandate_violation, field payee."
+  },
+  {
+    "name": "mandate-refuse-expired",
+    "file": "c5-expired.json",
+    "note": "The same mandate after its exp (1796251923) had passed at the pinned block (slot time 1796251968), through the demo seller: refused mandate_violation, field expired, before any facilitator call. Expiry is judged by the slot time of the pinned block."
+  },
+  {
+    "name": "mandate-absent-accept-after-clear",
+    "file": "c6-default-run.json",
+    "note": "After the owner cleared the mandate (an empty value, Concordium transaction cf4e5cce...), the default demo run: the mandate is absent, accepted under enforce, and settled in 0xd8633871.... Settle-phase receipt."
+  },
+  {
+    "name": "mandate-refuse-required-absent",
+    "file": "c7-require-absent.json",
+    "note": "The agent that now has no mandate, under policy.mandate require, through the gate's verify hook (nothing settled): refused mandate_required."
+  },
+  {
+    "name": "pin-continued-after-rotation",
+    "file": "r4-new-key-verify-continued.json",
+    "note": "The new demo payer key after ops rotate moved the agent to it (same owner, same agent token). The seller's pin book held a pin for the old key on that token, so this key continues that relationship: pin result continued, naming the old key as previous signer. Verify-phase receipt of the payment that then settled in 0x480fc128...."
+  },
+  {
+    "name": "refuse-key-revoked-old-key-after-rotation",
+    "file": "r5-old-key-revoked.json",
+    "note": "The old demo payer key after the rotation revoked its binding (Concordium transaction 0e668d92...): refused key_revoked, before any facilitator call."
+  }
+]

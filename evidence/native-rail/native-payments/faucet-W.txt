@@ -1,0 +1,7 @@
+presentation built for 3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id (credential 8fa10c8c7b23..., 2507 bytes, challenge b647cfc35e11...)
+LOCAL CHECK: the SDK verifies the presentation against the account commitments and the chain parameters
+before: balance {"tokenId":"EUDemo","accountAddress":"3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id","balance":"0"}, allow list {"userAccount":"3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id","tokenId":"EUDemo","isOnAllowList":false,"timestamp":"2026-12-03T09:25:37.315Z"}
+verifier: HTTP 200 {"block":"38d20de20c477615fb9344d3baedb683b7b9f81523b46787009f683d7538f3e9","blockTime":"2026-12-03T09:25:34.605Z","challenge":"b647cfc35e11309b95d60301c3141eb79c10f185dafe8c27d07d5d4ad83b801d","credentialStatements":[{"id":"did:ccd:testnet:cred:8fa10c8c7b23dd5c2c315fb947deac70128535a1051a15161c034b
+distribute: HTTP 201 {"processId":"c83af03a-cf30-44d6-9bf1-55e570d58312","status":"processing","steps":[{"step":"Execute Token Distribution","status":"processing","progress":100}]}
+status: completed {"transactionHash":"cd97f83650ce559b44f6c39b71de6f0f74e07013ceddd1b3a2e19c35832c574f","operations":["addToAllowList","mint","transfer"],"tokensTransferred":100}
+after: balance {"tokenId":"EUDemo","accountAddress":"3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id","balance":"100.000000"}, allow list {"userAccount":"3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id","tokenId":"EUDemo","isOnAllowList":true,"timestamp":"2026-12-03T09:25:47.601Z"}

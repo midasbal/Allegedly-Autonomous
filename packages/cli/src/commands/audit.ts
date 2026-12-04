@@ -40,7 +40,7 @@ function originOf(text: string): string {
   return url.origin;
 }
 
-export function formatAudit(report: AuditReport, online: boolean): string {
+function formatAudit(report: AuditReport, online: boolean): string {
   const lines = report.findings.map(
     (f) =>
       `  ${f.status.toUpperCase().padEnd(15)} entry ${f.seq}  ${f.receiptId === null ? 'no receipt id' : `receipt ${f.receiptId.slice(0, 16)}...`}${f.settlementTx === null ? '' : `  settled ${f.settlementTx.slice(0, 18)}...`}  ${f.detail}`,

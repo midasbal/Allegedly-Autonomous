@@ -4,7 +4,7 @@ import { printable } from '../src/printable.js';
 import { loadLinkFixture, recordedCards, recordedEvm } from '../../core/test/support/link-fixture.js';
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
 
-// `allegedly link check` over the link RECORDED from the live chains (packages/core/test/fixtures/live-stage5/link-demo-agent.json).
+// `allegedly link check` over the link RECORDED from the live chains (packages/core/test/fixtures/live-link/link-demo-agent.json).
 const fixture = loadLinkFixture();
 const rpcsAsked: string[] = [];
 const finalitiesAsked: string[] = [];

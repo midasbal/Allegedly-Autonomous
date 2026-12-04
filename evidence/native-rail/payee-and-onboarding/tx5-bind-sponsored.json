@@ -1,0 +1,12 @@
+{
+  "transaction": "8e110f1420ace49e198f40fba1771c875dd9d5eefdb5da495bb5f9057ac6e76b",
+  "block": "1f848c296ad114a0c439a549b35eab5b16230004c2554568b1c43e76edc517c9",
+  "submitToFinalizedMs": 5607,
+  "submittedAtMs": 1796292733377,
+  "finalizedSeenAtMs": 1796292738984,
+  "sponsored": {
+    "feeMicroCcd": "21723919",
+    "worstCaseMicroCcd": "47900139"
+  },
+  "boundKeyAddress": "0x32fd1252f88FBd869160477DA1753c4213f10a4B"
+}

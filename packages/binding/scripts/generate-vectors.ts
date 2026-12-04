@@ -16,8 +16,8 @@ import {
   signBindingRequest,
 } from '../src/index.js';
 
-const m0cPath = process.argv[2];
-if (!m0cPath) throw new Error('usage: generate-vectors.ts <the M0c proof.json>');
+const acceptedProofPath = process.argv[2];
+if (!acceptedProofPath) throw new Error('usage: generate-vectors.ts <the M0c proof.json>');
 
 const here = dirname(fileURLToPath(import.meta.url));
 const target = resolve(here, '../../../spec/vectors/binding-proof-v1.vectors.json');
@@ -55,7 +55,7 @@ const bigIndex = await signBindingRequest(
 );
 
 // the M0c proof, in its old file format: numbers for the contract, and a different field name for the account
-const old = JSON.parse(readFileSync(m0cPath, 'utf8')) as {
+const old = JSON.parse(readFileSync(acceptedProofPath, 'utf8')) as {
   request: { concordiumAccount: string; genesisHash: string; contract: { index: number; subindex: number } };
   publicKey: string;
   address: string;
@@ -73,7 +73,7 @@ const accepted = {
       subindex: String(old.request.contract.subindex),
     },
     label: 'accepted by the testnet registry in M0c',
-    createdAt: `${statSync(m0cPath).mtime.toISOString().slice(0, 19)}Z`,
+    createdAt: `${statSync(acceptedProofPath).mtime.toISOString().slice(0, 19)}Z`,
     namespace: 'eip155',
     version: 1,
   }),
@@ -108,7 +108,7 @@ const vectors = [
     expectFailing: [],
   },
   {
-    name: 'valid-accepted-by-testnet-in-m0c',
+    name: 'valid-accepted-by-testnet',
     note: 'A proof the Concordium testnet CIS-8 key registry accepted (M0c), converted to the v1 file format. The signature and the canonical bytes are the ones the registry verified.',
     proof: accepted,
     expectFailing: [],

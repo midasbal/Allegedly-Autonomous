@@ -142,7 +142,7 @@ export interface PreflightReport {
 }
 
 /** The reason a refused preflight gives, in the same words the seller's response uses. */
-export function describeRefusal(verdict: VerdictV2): string {
+function describeRefusal(verdict: VerdictV2): string {
   if (verdict.decision !== 'refuse') return 'accepted';
   const detail =
     'detail' in verdict ? (verdict.detail as { field?: string } | string | undefined) : undefined;

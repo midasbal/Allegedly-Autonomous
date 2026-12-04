@@ -1,5 +1,5 @@
 {
-  "description": "Test vectors for receipt v2 (a draft). For each vector, canonicalJson is the RFC 8785 canonical form of body, canonicalUtf8Hex is its UTF-8 encoding, and id is the lowercase hex SHA-256 of those bytes. Every vector is recorded: its reads were made on the live Concordium testnet at the finalized block named in the vector (the module vectors run the resolver over those recorded reads with the trusted set or the module policy changed, as their notes say). Recorder, owner and payer values are public testnet values. chain.nodes is informational: it is in the hashed body but a replay does not use it for the verdict.",
+  "description": "Test vectors for receipt v2. For each vector, canonicalJson is the RFC 8785 canonical form of body, canonicalUtf8Hex is its UTF-8 encoding, and id is the lowercase hex SHA-256 of those bytes. Every vector is recorded: its reads were made on the live Concordium testnet at the finalized block named in the vector (the module vectors run the resolver over those recorded reads with the trusted set or the module policy changed, as their notes say). Recorder, owner and payer values are public testnet values. chain.nodes is informational: it is in the hashed body but a replay does not use it for the verdict.",
   "idAlgorithm": "lowercase hex of SHA-256 over the RFC 8785 canonical UTF-8 bytes of body",
   "recorderMessagePrefix": "allegedly-autonomous/receipt/v2:",
   "vectors": [
@@ -11,7 +11,7 @@
         "height": "51591924"
       },
       "fixture": "k-binding-conflict",
-      "note": "Key K is Active under two different owners, one in eip155:84532 and one in eip155. The reads are the recorded ones of Stage 0 probe P1, at one pinned block.",
+      "note": "Key K is Active under two different owners, one in eip155:84532 and one in eip155. The reads are the recorded ones of the first investigation, at one pinned block.",
       "body": {
         "type": "allegedly-autonomous/receipt",
         "kind": "resolution",
@@ -1687,7 +1687,7 @@
         "hash": "137a61d68e1afe976f92d1db2fa7ad3a53e720c55259238be0ad4b7cd0f1538c",
         "height": "51611378"
       },
-      "fixture": "live-stage2/attestation-accept-valid-required",
+      "fixture": "live-gate-receipts/attestation-accept-valid-required",
       "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D (token 9806..., an identity with attributes) uploaded its owner's presentation, the payment named it by hash, every check passed, and the payment settled on Base Sepolia (settle phase receipt). Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -2125,7 +2125,7 @@
         "hash": "0b8b7b1c9874d819f85ed8b057a90ff7199aff3911d689086bcbcc7d7c318d02",
         "height": "51611444"
       },
-      "fixture": "live-stage2/attestation-record-failing-accepted-and-flagged",
+      "fixture": "live-gate-receipts/attestation-record-failing-accepted-and-flagged",
       "note": "Stage 2 pass 3, live. Policy attestation record, with a requirement the identity's country does not meet (countryIn DE, FR; the identity's value is DK). The attestation is recorded as invalid on statement:countryIn and the payment is accepted and settled (settle phase receipt). Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -2548,7 +2548,7 @@
         "hash": "ad42767924c5f3afd9fab01bb4127a6bccde4521ac26cc4b18e20af40c6cc095",
         "height": "51611421"
       },
-      "fixture": "live-stage2/attestation-refuse-invalid-freshness-max-age-60",
+      "fixture": "live-gate-receipts/attestation-refuse-invalid-freshness-max-age-60",
       "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with a maximum age of 60 seconds, smaller than the presentation's age: attestation_invalid on freshness. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -2955,7 +2955,7 @@
         "hash": "e60d1cdf211e05f56d0edda82b62a7191a731e17cab10b52e67f9900b85ce84e",
         "height": "51611398"
       },
-      "fixture": "live-stage2/attestation-refuse-invalid-hash-one-character-changed",
+      "fixture": "live-gate-receipts/attestation-refuse-invalid-hash-one-character-changed",
       "note": "Stage 2 pass 3, live. Policy attestation require. The presentation was uploaded with one character of its proof's created time changed: its hash is not the anchored one, attestation_invalid on hash, and no chain read is made for it. Unsettled. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -3351,7 +3351,7 @@
         "hash": "d44fd4781597760fa2405e5caf1a6b6a5769f746bbc719063a17d0859ae8ee8f",
         "height": "51611423"
       },
-      "fixture": "live-stage2/attestation-refuse-invalid-statement-country-excluded",
+      "fixture": "live-gate-receipts/attestation-refuse-invalid-statement-country-excluded",
       "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with countryIn DE, FR, which excludes the identity's value: attestation_invalid on statement:countryIn. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -3742,7 +3742,7 @@
         "hash": "38f6b94479a3e6beee549ba58150c2f3b0d66b9367a5317bbc912d92d0915358",
         "height": "51611396"
       },
-      "fixture": "live-stage2/attestation-refuse-required-no-presentation",
+      "fixture": "live-gate-receipts/attestation-refuse-required-no-presentation",
       "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D paid without naming any presentation: attestation_required. Unsettled. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -4005,7 +4005,7 @@
         "hash": "eac58cd8b758c0cd593790552a66370756a60c041e66f94c9caff5ef3ce01f63",
         "height": "51611410"
       },
-      "fixture": "live-stage2/attestation-refuse-required-owner-without-attributes",
+      "fixture": "live-gate-receipts/attestation-refuse-required-owner-without-attributes",
       "note": "Stage 2 pass 3, live. Policy attestation require. The demo agent (token 6b06..., owner 4AT18..., an account with no attested attributes) paid without an attestation: attestation_required. Unsettled. Re-encoded in Stage 3, pass 1 (fix A1): the integers of the attestation fields were rewritten as decimal strings, and the policy hash and the receipt id recomputed. The gate recorder's signature signed the old id, so it was dropped, and so was the recorder from the body: this receipt is unsigned. Every read and every other field is the recorded one.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -4265,7 +4265,7 @@
         "hash": "34d7282a2f582e4fd7c85d43949a3b127a9996304b42d4f88fcbb5333c50ed31",
         "height": "51598148"
       },
-      "fixture": "live-stage2/card-recorded-after-owner-set-it",
+      "fixture": "live-gate-receipts/card-recorded-after-owner-set-it",
       "note": "The demo agent after its owner set its card with one setAgentURI transaction (f6406258...0c20): the receipt records decoded.agentUri (a public gist) and decoded.metadataHash, the SHA-256 of the card bytes the gist serves. Accepted, and settled in 0xfeea04e8.... Settle-phase receipt. The card itself is off chain evidence and is not part of the receipt.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -4494,7 +4494,7 @@
         "hash": "d59de6064c4d7e076c345c1e0503002aef4b5df7b90205588603f00664646f17",
         "height": "51598571"
       },
-      "fixture": "live-stage2/card-recorded-with-extension-and-preflight",
+      "fixture": "live-gate-receipts/card-recorded-with-extension-and-preflight",
       "note": "A payment through a seller that advertised its accountability requirements as the x402 extension allegedly-autonomous, from an agent whose preflight passed before it signed: accepted, and settled in 0x3a9848fc.... The extension is not recorded in the receipt, which is a function of the chain reads only. Settle-phase receipt.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -4723,7 +4723,7 @@
         "hash": "b95cf3f6ecff8abab2e23b7c1f14e44ea18a637354c214af8acb50c25e160607",
         "height": "51596495"
       },
-      "fixture": "live-stage2/mandate-absent-accept-after-clear",
+      "fixture": "live-gate-receipts/mandate-absent-accept-after-clear",
       "note": "After the owner cleared the mandate (an empty value, Concordium transaction cf4e5cce...), the default demo run: the mandate is absent, accepted under enforce, and settled in 0xd8633871.... Settle-phase receipt.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -4952,7 +4952,7 @@
         "hash": "2e79f940faff58c334576f5c53ccbfeaff9517fad38f8814662390e5c1a0b611",
         "height": "51596170"
       },
-      "fixture": "live-stage2/mandate-accept-within-limits",
+      "fixture": "live-gate-receipts/mandate-accept-within-limits",
       "note": "The demo payer key under a valid owner mandate (asset USDC, max 2000, payee the demo seller, exp 1796251923, set in Concordium transaction 1ef3cf43...), paying 1000: accepted under policy.mandate enforce, and settled on Base Sepolia in 0xa2d62760.... This is the settle-phase receipt of that payment. Made by the demo seller's gate on 2026-12-02.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -5190,7 +5190,7 @@
         "hash": "d3207a4fae0a5f7b241bd9296552b59bab483134cf21de6f5e5ef16d105e35c5",
         "height": "51596175"
       },
-      "fixture": "live-stage2/mandate-refuse-above-max",
+      "fixture": "live-gate-receipts/mandate-refuse-above-max",
       "note": "The same mandate and key, an authorization for 3000 signed against a second requirements object and handed to the gate's verify hook (no facilitator, nothing settled): refused mandate_violation, field max.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -5424,7 +5424,7 @@
         "hash": "17a9c04219ae9801ded02e536725d0efc26348363438b8c5030ff9c513eb9580",
         "height": "51596423"
       },
-      "fixture": "live-stage2/mandate-refuse-expired",
+      "fixture": "live-gate-receipts/mandate-refuse-expired",
       "note": "The same mandate after its exp (1796251923) had passed at the pinned block (slot time 1796251968), through the demo seller: refused mandate_violation, field expired, before any facilitator call. Expiry is judged by the slot time of the pinned block.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -5651,7 +5651,7 @@
         "hash": "20b8a25f81f370ed7a28b0f9a3f0d116cffc5ff5294a63a2f19dc7ef9b7cd551",
         "height": "51596177"
       },
-      "fixture": "live-stage2/mandate-refuse-payee-outside-list",
+      "fixture": "live-gate-receipts/mandate-refuse-payee-outside-list",
       "note": "The same mandate and key, an authorization for 1000 to 0x2222...2222, a payee the mandate does not list, handed to the gate's verify hook (nothing settled): refused mandate_violation, field payee.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -5885,7 +5885,7 @@
         "hash": "6ce0cad68bce8ba70b0baafe2d36bab81a352c7698afd4e7b69db13f99cf969b",
         "height": "51596630"
       },
-      "fixture": "live-stage2/mandate-refuse-required-absent",
+      "fixture": "live-gate-receipts/mandate-refuse-required-absent",
       "note": "The agent that now has no mandate, under policy.mandate require, through the gate's verify hook (nothing settled): refused mandate_required.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -6106,7 +6106,7 @@
         "hash": "951edc39c815073498e74268a4ed161605465325e02a5bc899a4354924e6bdf4",
         "height": "51596584"
       },
-      "fixture": "live-stage2/pin-continued-after-rotation",
+      "fixture": "live-gate-receipts/pin-continued-after-rotation",
       "note": "The new demo payer key after ops rotate moved the agent to it (same owner, same agent token). The seller's pin book held a pin for the old key on that token, so this key continues that relationship: pin result continued, naming the old key as previous signer. Verify-phase receipt of the payment that then settled in 0x480fc128....",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -6332,7 +6332,7 @@
         "hash": "3cb7577fdd5b613e7bfb156087570bfaea27c9a81916d25db099754570bd7c6f",
         "height": "51596589"
       },
-      "fixture": "live-stage2/refuse-key-revoked-old-key-after-rotation",
+      "fixture": "live-gate-receipts/refuse-key-revoked-old-key-after-rotation",
       "note": "The old demo payer key after the rotation revoked its binding (Concordium transaction 0e668d92...): refused key_revoked, before any facilitator call.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -6551,7 +6551,7 @@
         "hash": "87e97937eb145475feb396b28a9b683cf3d854d503ea9ea2fded57eb304bd8c6",
         "height": "51616364"
       },
-      "fixture": "live-stage3/evm-accept-payee-required-recorder-accountable",
+      "fixture": "live-native-rail/evm-accept-payee-required-recorder-accountable",
       "note": "The demo EVM payer (agent 6b06, key 0xE816...) pays 0.001 USDC to the seller on Base Sepolia after checking WHO IT PAYS under payee require: the advertised key hashes to the payTo, is bound under eip155:84532 to the seller account, and an Active agent of that account (9a06) stands behind it. Settled on Base Sepolia (0x74893c28...). The fixture holds the Concordium reads, including those of the recorder's own key.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -6785,7 +6785,7 @@
         "hash": "9794855cc865066900c9f53fcd1187a8d48ce2b363a3589a2b820c597c2749b0",
         "height": "51616369"
       },
-      "fixture": "live-stage3/native-accept-ccd-payee-required-recorder-accountable",
+      "fixture": "live-native-rail/native-accept-ccd-payee-required-recorder-accountable",
       "note": "Agent 9806 pays 0.001 CCD from its own registered wallet W to the seller, as a transaction the facilitator sponsors, after checking WHO IT PAYS: the seller advertised its agent, whose registered wallet is the receiving account, and the agent resolved that at a finalized block under payee require before signing. The receipt says where its recorder key is bound (body.recorder.namespaces: eip155:84532 and eip155), and the fixture holds the reads of the recorder's own key, so a replay resolves the recorder from the recorded bytes and finds it an Active agent.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -6993,7 +6993,7 @@
         "hash": "354214c9c1141c00a689eb827cd866f6fc397334116b471e3fed9c6f2240e2b6",
         "height": "51613570"
       },
-      "fixture": "live-stage3/native-accept-ccd-sponsored-settled",
+      "fixture": "live-native-rail/native-accept-ccd-sponsored-settled",
       "note": "The demo agent wallet pays 1000 microCCD to the seller on the native rail as a transaction the facilitator sponsors. Accepted: the sender signature verifies against the account keys at the pinned block, agent 6b06 is Active and its registered wallet is the sender. Re-derived from the same pinned block and node answers after the native decision was made explicit (the match is an agent-wallet binding with null key fields): the id differs from the live receipt and the recorder signature of the original does not apply.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -7182,7 +7182,7 @@
         "hash": "043544fcf81f03f33247cb9b0fe595c82a29c62f6e8004306eb25195782e150f",
         "height": "51615465"
       },
-      "fixture": "live-stage3/native-accept-eudemo-agent-wallet-settled",
+      "fixture": "live-native-rail/native-accept-eudemo-agent-wallet-settled",
       "note": "Agent 9806 pays 0.01 EUDemo (a protocol-level token, decimals 6) from its own registered wallet W, not its owner, to the seller, as a transaction the facilitator sponsors. Accepted: the sender signature verifies against the account keys at the pinned block, the token has the decimals the transfer was written with, and agent 9806 is Active with W as its registered wallet. Its match is an agent-wallet binding with null key fields, and agentWalletIsOwner is false.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -7396,7 +7396,7 @@
         "hash": "618e60cfb1e9a4bdebaebcfd911517b2ea2d1c19929877c56c750a8528b1fb94",
         "height": "51615460"
       },
-      "fixture": "live-stage3/native-refuse-eudemo-from-owner-wallet-mismatch",
+      "fixture": "live-native-rail/native-refuse-eudemo-from-owner-wallet-mismatch",
       "note": "An EUDemo payment correctly signed by the OWNER of agent 9806 (account D), which is not the agent's registered wallet (W): the signature verifies, and the wallet check refuses.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -7574,7 +7574,7 @@
         "hash": "e21635b1951c3d2775e239cfacb86118be86b12af43ef365bc718856adfa9b1b",
         "height": "51613501"
       },
-      "fixture": "live-stage3/native-refuse-signature-mismatch-nonce-changed",
+      "fixture": "live-native-rail/native-refuse-signature-mismatch-nonce-changed",
       "note": "The nonce changed after the sender signed, a field only the signature covers: the signature does not verify against the account keys at the pinned block. Re-derived from the same pinned block and node answers after the native decision was made explicit (the match is an agent-wallet binding with null key fields): the id differs from the live receipt and the recorder signature of the original does not apply.",
       "body": {
         "type": "allegedly-autonomous/receipt",
@@ -7692,7 +7692,7 @@
         "hash": "cdc123f561789efcf5b09e923ecea2d21c678bc401e205611c79d7fd1d7861d0",
         "height": "51613499"
       },
-      "fixture": "live-stage3/native-refuse-wallet-mismatch",
+      "fixture": "live-native-rail/native-refuse-wallet-mismatch",
       "note": "A native payment correctly signed by an account that is not the registered wallet of the agent it names: the signature verifies, the wallet check refuses. Re-derived from the same pinned block and node answers after the native decision was made explicit (the match is an agent-wallet binding with null key fields): the id differs from the live receipt and the recorder signature of the original does not apply.",
       "body": {
         "type": "allegedly-autonomous/receipt",

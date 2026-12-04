@@ -1,0 +1,14 @@
+{"t":"2026-12-03T08:20:54.121Z","level":"info","msg":"listening","host":"127.0.0.1","port":4022,"network":"eip155:84532","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","auth":false,"payToAllowed":1,"ccdNetwork":"ccd:4221332d34e1694168c2a0c0b3fd0f27","ccdSponsor":"3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2","ccdPayToAllowed":1,"ccdMaxAmount":"100000","sponsorBudgetMicroCcd":"50000","sponsorMaxSettlements":5}
+{"t":"2026-12-03T08:20:54.291Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100992086325651711"}
+{"t":"2026-12-03T08:20:54.351Z","level":"info","msg":"request","method":"GET","path":"/supported","status":200,"ms":6.6}
+{"t":"2026-12-03T08:21:48.569Z","level":"info","msg":"verify","ok":true,"ms":148.9}
+{"t":"2026-12-03T08:21:48.569Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":154.7}
+{"t":"2026-12-03T08:24:22.279Z","level":"info","msg":"request","method":"GET","path":"/supported","status":200,"ms":4.1}
+{"t":"2026-12-03T08:24:26.446Z","level":"info","msg":"verify","ok":true,"ms":42.5}
+{"t":"2026-12-03T08:24:26.446Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":47.8}
+{"t":"2026-12-03T08:24:30.947Z","level":"info","msg":"sponsor_fee","transaction":"a536b9d200248a19e908668439a993a80b3fcc11215b6a368ba9885640b57318","feeMicroCcd":"5689316","spentMicroCcd":"5689316","reservedMicroCcd":"0","settlements":1,"remainingMicroCcd":"0","remainingSettlements":4,"exhausted":true}
+{"t":"2026-12-03T08:24:30.947Z","level":"info","msg":"settle","ok":true,"ms":4457.7,"transaction":"a536b9d200248a19e908668439a993a80b3fcc11215b6a368ba9885640b57318"}
+{"t":"2026-12-03T08:24:30.948Z","level":"info","msg":"request","method":"POST","path":"/settle","status":200,"ms":4460.3}
+{"t":"2026-12-03T08:25:54.254Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100992086325651711"}
+{"t":"2026-12-03T08:30:54.291Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100992086325651711"}
+{"t":"2026-12-03T08:34:47.498Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

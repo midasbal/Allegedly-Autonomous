@@ -1,0 +1,23 @@
+      Tests  10 failed | 58 passed (68)
+     × cuts a long untrusted string at the cap, says so, and keeps the real length 2259ms
+     × property: every string left outside an untrusted text is a plain identifier, and every key is a plain name 57ms
+     × property: one result carries at most the total cap of untrusted text, whatever it is given 8010ms
+     × property: whitespace and control characters never appear outside an untrusted text 38ms
+     × returns a card that holds instructions only inside untrusted fields, and never in the summary 2116ms
+     × returns a fixed sentence of this software as it is 3ms
+     × returns a revocation reason only inside an untrusted field, in key_status 4054ms
+     × returns an agent_uri someone chose only inside an untrusted field 4524ms
+     × returns the seller text of a receipt (the token name) only inside an untrusted field, in resolve_payment 2613ms
+     × wraps a free-text key even when its value looks like an identifier 5ms
+ FAIL  |main| packages/mcp/test/mcp.test.ts > check_card, and text from the outside > cuts a long untrusted string at the cap, says so, and keeps the real length
+ FAIL  |main| packages/mcp/test/mcp.test.ts > check_card, and text from the outside > returns a card that holds instructions only inside untrusted fields, and never in the summary
+ FAIL  |main| packages/mcp/test/mcp.test.ts > check_card, and text from the outside > returns an agent_uri someone chose only inside an untrusted field
+ FAIL  |main| packages/mcp/test/mcp.test.ts > text a registry owner wrote > returns a revocation reason only inside an untrusted field, in key_status
+ FAIL  |main| packages/mcp/test/mcp.test.ts > text a registry owner wrote > returns the seller text of a receipt (the token name) only inside an untrusted field, in resolve_payment
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > wrapOutside: nothing a third party wrote is left outside an untrusted field > property: every string left outside an untrusted text is a plain ident
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > wrapOutside: nothing a third party wrote is left outside an untrusted field > property: one result carries at most the total cap of untrusted text, 
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > wrapOutside: nothing a third party wrote is left outside an untrusted field > property: whitespace and control characters never appear outside an un
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > wrapOutside: nothing a third party wrote is left outside an untrusted field > returns a fixed sentence of this software as it is
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > wrapOutside: nothing a third party wrote is left outside an untrusted field > wraps a free-text key even when its value looks like an identifier
+ Test Files  2 failed (2)
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯

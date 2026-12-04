@@ -1,0 +1,4 @@
+files 3, tests 45, passed 42, failed 3, skipped 0
+FAIL test/payee-agent.test.ts: the agent with payee "require" on the native rail: does not sign when the advertised agent wallet is not payTo, before the SDK is asked for anything
+FAIL test/payee.test.ts: the native payee refuses a payTo that is not the agent wallet
+FAIL fuzz/payee.fuzz.test.ts: payee resolution, over every combination of the chain and the claim native: accountable exactly when the agent is Active and its registered wallet is payTo

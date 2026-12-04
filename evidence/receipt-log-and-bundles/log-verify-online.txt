@@ -1,0 +1,4 @@
+  PASS  log.chain        10 entries form an unbroken chain from the first prev (64 zeros) to seq 10, head 6f7132e82c9b9bf674d7aa8438246dd59a43012b93463e121fcb63ac94d69ac3
+  PASS  anchors.offline  2 anchors: each head is the hash of the log's entry at its seq
+  PASS  anchors.online   2 anchor transactions are finalized, sent by the seller account they name, and carry exactly the claimed seq and head
+result: PASS

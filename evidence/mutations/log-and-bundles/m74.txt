@@ -1,0 +1,2 @@
+files 1, tests 30, passed 29, failed 1, skipped 0
+FAIL test/owner-sponsor.test.ts: the bounds a submit that throws after the sponsor signed counts the worst case as spent and keeps the slots (the fee may be spent)

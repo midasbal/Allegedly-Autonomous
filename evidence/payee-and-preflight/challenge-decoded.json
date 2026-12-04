@@ -1,0 +1,137 @@
+{
+  "x402Version": 2,
+  "error": "Payment required",
+  "resource": {
+    "url": "http://127.0.0.1:4021/api/ping",
+    "description": "A cheap paid call, for trying the flow.",
+    "mimeType": "application/json"
+  },
+  "accepts": [
+    {
+      "scheme": "exact",
+      "network": "eip155:84532",
+      "amount": "1000",
+      "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+      "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+      "maxTimeoutSeconds": 300,
+      "extra": {
+        "name": "USDC",
+        "version": "2"
+      }
+    }
+  ],
+  "extensions": {
+    "allegedly-autonomous": {
+      "info": {
+        "specVersion": "1",
+        "concordium": {
+          "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+          "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+          "keyRegistry": {
+            "index": "12801",
+            "subindex": "0"
+          },
+          "agentRegistry": {
+            "index": "12802",
+            "subindex": "0"
+          }
+        },
+        "acceptNamespaces": [
+          "eip155:84532",
+          "eip155"
+        ],
+        "mandate": "enforce",
+        "modules": "refuse",
+        "payee": null
+      },
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "specVersion",
+          "concordium",
+          "acceptNamespaces",
+          "mandate",
+          "modules",
+          "payee"
+        ],
+        "properties": {
+          "specVersion": {
+            "const": "1"
+          },
+          "concordium": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "network",
+              "genesisHash",
+              "keyRegistry",
+              "agentRegistry"
+            ],
+            "properties": {
+              "network": {
+                "type": "string",
+                "pattern": "^ccd:[0-9a-f]{32}$"
+              },
+              "genesisHash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "keyRegistry": {
+                "$ref": "#/$defs/contract"
+              },
+              "agentRegistry": {
+                "$ref": "#/$defs/contract"
+              }
+            }
+          },
+          "acceptNamespaces": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "string"
+            }
+          },
+          "mandate": {
+            "enum": [
+              "off",
+              "enforce",
+              "require"
+            ]
+          },
+          "modules": {
+            "enum": [
+              "refuse",
+              "record"
+            ]
+          },
+          "payee": {
+            "type": "null"
+          }
+        },
+        "$defs": {
+          "contract": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "index",
+              "subindex"
+            ],
+            "properties": {
+              "index": {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              },
+              "subindex": {
+                "type": "string",
+                "pattern": "^[0-9]{1,20}$"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

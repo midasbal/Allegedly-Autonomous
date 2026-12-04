@@ -1,0 +1,2 @@
+files 3, tests 84, passed 83, failed 1, skipped 0
+FAIL test/bundle.test.ts: what a bundle never holds a receipt with a live authorization is left out, and counted: only receipts that are safe to publish go in

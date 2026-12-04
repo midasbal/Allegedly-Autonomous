@@ -1,0 +1,8 @@
+     × refuses a settlement past the fee budget without handing it to the scheme, and verify says why 28ms
+     × refuses past the settlement count even when the money would allow more 9ms
+     × never lets settlements in flight carry the spend past the budget 4ms
+     × rejects nonsense and counts commits and releases once 3ms
+     × stops the third settlement when the budget allows two, without the facilitator submitting anything 184ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed (2)
+      Tests  5 failed | 18 passed (23)

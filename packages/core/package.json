@@ -2,6 +2,7 @@
   "name": "@allegedly-autonomous/core",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Resolve the accountable Concordium agent behind an x402 EVM payment, and keep a replayable receipt.",
   "type": "module",
   "main": "./dist/index.js",

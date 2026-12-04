@@ -21,7 +21,7 @@ export interface PacerOptions {
   now: () => number;
 }
 
-export const DEFAULT_PACER_OPTIONS: PacerOptions = {
+const DEFAULT_PACER_OPTIONS: PacerOptions = {
   minGapMs: 100,
   maxRetries: 5,
   backoffBaseMs: 500,

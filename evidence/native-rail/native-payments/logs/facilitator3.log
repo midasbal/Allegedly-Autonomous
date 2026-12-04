@@ -1,0 +1,11 @@
+{"t":"2026-12-03T09:26:54.914Z","level":"info","msg":"listening","host":"127.0.0.1","port":4022,"network":"eip155:84532","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","auth":false,"payToAllowed":1,"ccdNetwork":"ccd:4221332d34e1694168c2a0c0b3fd0f27","ccdSponsor":"3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2","ccdPayToAllowed":1,"ccdMaxAmount":"100000","sponsorBudgetMicroCcd":"51205197","sponsorMaxSettlements":3,"worstCaseCcdFeeMicroCcd":"14792612"}
+{"t":"2026-12-03T09:26:55.040Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100991571957650285"}
+{"t":"2026-12-03T09:26:57.726Z","level":"info","msg":"request","method":"GET","path":"/supported","status":200,"ms":5.2}
+{"t":"2026-12-03T09:27:11.877Z","level":"info","msg":"verify","ok":true,"ms":262.1}
+{"t":"2026-12-03T09:27:11.878Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":269.8}
+{"t":"2026-12-03T09:27:35.424Z","level":"info","msg":"verify","ok":true,"ms":135.1}
+{"t":"2026-12-03T09:27:35.425Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":139.7}
+{"t":"2026-12-03T09:27:41.099Z","level":"info","msg":"sponsor_fee","transaction":"faac61af820c63db133dfae8ed47dae80ccb86e94196991390561fac7a298532","feeMicroCcd":"7182383","spentMicroCcd":"7182383","reservedMicroCcd":"0","settlements":1,"remainingMicroCcd":"44022814","remainingSettlements":2,"exhausted":false}
+{"t":"2026-12-03T09:27:41.099Z","level":"info","msg":"settle","ok":true,"ms":4908.6,"transaction":"faac61af820c63db133dfae8ed47dae80ccb86e94196991390561fac7a298532"}
+{"t":"2026-12-03T09:27:41.100Z","level":"info","msg":"request","method":"POST","path":"/settle","status":200,"ms":4912.4}
+{"t":"2026-12-03T09:29:02.674Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

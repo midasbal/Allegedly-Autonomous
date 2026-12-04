@@ -106,7 +106,7 @@ function world(): {
   };
   put('seed.txt', `${PHRASE}\n`);
   put('evm.key', `${EVM_KEY}\n`);
-  put('stage3/ccd.key', `${CCD_KEY}\n`);
+  put('keys/ccd.key', `${CCD_KEY}\n`);
   put('token.txt', `${TOKEN}\n`);
   put('wallet.json', JSON.stringify(wallet()));
   put(
@@ -114,7 +114,7 @@ function world(): {
     JSON.stringify({ ...wallet().value, encryptionSecretKey: ENC_SECRET, encryptionPublicKey: ENC_PUBLIC }),
   );
   put(
-    'stage0/identity.json',
+    'identities/identity.json',
     JSON.stringify({
       v: 0,
       value: {
@@ -130,7 +130,7 @@ function world(): {
     }),
   );
   put(
-    'stage0/accounts.json',
+    'identities/accounts.json',
     JSON.stringify({
       A: { address: ADDRESS, credId: CRED_ID, cred: 1, identityIndex: 0 },
       B: { address: `${ADDRESS}B`, credId: hex(96, 13), cred: 2, identityIndex: 1, extra: ACCOUNT_SECRET },
@@ -159,12 +159,12 @@ describe('what each kind of secret file is, and which of its fields are needles'
     expect(kinds).toEqual({
       'seed.txt': 'seed',
       'evm.key': 'evm-key',
-      'stage3/ccd.key': 'ccd-key',
+      'keys/ccd.key': 'ccd-key',
       'token.txt': 'token',
       'wallet.json': 'wallet-export',
       'genesis.json': 'wallet-export',
-      'stage0/identity.json': 'identity',
-      'stage0/accounts.json': 'accounts',
+      'identities/identity.json': 'identity',
+      'identities/accounts.json': 'accounts',
       'notes.txt': 'unclassified',
     });
   });
@@ -204,7 +204,7 @@ describe('what each kind of secret file is, and which of its fields are needles'
     expect(summary.get('evm.key')!.needles).toBe(1);
     expect(summary.get('wallet.json')!.needles).toBe(1);
     expect(summary.get('genesis.json')!.needles).toBe(2);
-    expect(summary.get('stage0/accounts.json')!.needles).toBe(1);
+    expect(summary.get('identities/accounts.json')!.needles).toBe(1);
     expect(summary.get('notes.txt')!.needles).toBeGreaterThan(2);
   });
 });
@@ -239,16 +239,16 @@ describe('private fields are found, in every encoding, with the file and the fie
     ['a sign key (wallet export)', SIGN_KEY, 'wallet.json', '$.value.accountKeys.keys.0.keys.0.signKey'],
     ['the same sign key in the bare export', SIGN_KEY, 'genesis.json', '$.accountKeys.keys.0.keys.0.signKey'],
     ['an encryption secret key', ENC_SECRET, 'genesis.json', '$.encryptionSecretKey'],
-    ['the identity signature', IDENTITY_SIGNATURE, 'stage0/identity.json', '$.value.signature'],
+    ['the identity signature', IDENTITY_SIGNATURE, 'identities/identity.json', '$.value.signature'],
     [
       'a chosen attribute of the identity',
       FIRST_NAME,
-      'stage0/identity.json',
+      'identities/identity.json',
       '$.value.attributeList.chosenAttributes.firstName',
     ],
-    ['a private field of the account index', ACCOUNT_SECRET, 'stage0/accounts.json', '$.B.extra'],
+    ['a private field of the account index', ACCOUNT_SECRET, 'identities/accounts.json', '$.B.extra'],
     ['an EVM key', EVM_KEY, 'evm.key', 'whole file'],
-    ['an Ed25519 key', CCD_KEY, 'stage3/ccd.key', 'whole file'],
+    ['an Ed25519 key', CCD_KEY, 'keys/ccd.key', 'whole file'],
     ['a token', TOKEN, 'token.txt', 'whole file'],
   ])('%s', (_name, value, secret, rule) => {
     const w = world();
@@ -397,20 +397,20 @@ describe('the address-map kind: a JSON object of strings with at least one valid
 
   it('finds the private strings in a root file, by field path, and finds no address', () => {
     const w = world();
-    w.put('m0-accounts.json', JSON.stringify(map, null, 2));
+    w.put('faucet-accounts.json', JSON.stringify(map, null, 2));
     expect(hitsFor(w, `${VALID_ACCOUNT} ${VALID_ACCOUNT_2}\n`, 'public.txt')).toEqual([]);
     const short = hitsFor(w, `seen ${FAUCET_SHORT}\n`, 'short.txt');
-    expect(short.map((h) => [h.secret, h.rule])).toContainEqual(['m0-accounts.json', '$.faucet0']);
+    expect(short.map((h) => [h.secret, h.rule])).toContainEqual(['faucet-accounts.json', '$.faucet0']);
     const long = hitsFor(w, `${FAUCET_LONG.toUpperCase()}\n`, 'long.txt');
     expect(long.map((h) => [h.secret, h.rule, h.encoding])).toContainEqual([
-      'm0-accounts.json',
+      'faucet-accounts.json',
       '$.faucet1',
       'upper case',
     ]);
     const kinds = new Map(
       mod.sweep({ secretsDir: w.secrets, roots: [w.root] }).summary.map((s) => [s.file, s]),
     );
-    expect(kinds.get('m0-accounts.json')).toMatchObject({
+    expect(kinds.get('faucet-accounts.json')).toMatchObject({
       kind: 'address-map',
       needles: 2,
       publicAddresses: 2,
@@ -421,7 +421,7 @@ describe('the address-map kind: a JSON object of strings with at least one valid
 describe('--exclude', () => {
   it('skips the files under a directory, prints the exclusion first and counts the files it skipped', () => {
     const w = world();
-    const wallet = resolve(w.root, 'm0', 'wallet');
+    const wallet = resolve(w.root, 'wallet-storage');
     mkdirSync(wallet, { recursive: true });
     writeFileSync(resolve(wallet, 'storage.json'), JSON.stringify({ signature: SIGN_KEY }));
     writeFileSync(resolve(wallet, 'second.json'), `note ${SIGN_KEY}`);
@@ -584,7 +584,7 @@ describe('output and exit codes', () => {
       'summary',
       'unreadable',
     ]);
-    expect(result.hits.map((h) => h.secret.split('\\').join('/'))).toContain('stage3/ccd.key');
+    expect(result.hits.map((h) => h.secret.split('\\').join('/'))).toContain('keys/ccd.key');
     for (const value of everyValue) expect(JSON.stringify(result)).not.toContain(value);
   });
 });

@@ -1,0 +1,11 @@
+files 2, tests 18, passed 8, failed 10, skipped 0
+FAIL test/receipt-log-store.test.ts: the logged receipt store writes one entry for every receipt it stores and one for every settlement it attaches, in order, as a chain that verifies
+FAIL test/receipt-log-store.test.ts: the logged receipt store holds ids and hashes only: nothing of a receipt body, so it can be published while an authorization is live
+FAIL test/receipt-log-store.test.ts: the logged receipt store logs a receipt once however many times it is stored, and a settlement once, and logs nothing for a settlement of no receipt
+FAIL test/receipt-log-store.test.ts: the logged receipt store keeps one valid chain when many appends are asked for at once
+FAIL test/receipt-log-store.test.ts: the logged receipt store survives a restart: it opens the log, verifies it, and goes on from its head
+FAIL test/receipt-log-store.test.ts: the logged receipt store calls the listener with each entry once it is durable, and not with the entries it repaired on open
+FAIL test/receipt-log-store.test.ts: a crash between the store and the log a half-written last line of the log is cut off on open, and the chain goes on from the last whole entry
+FAIL test/receipt-log-store.test.ts: a log that does not verify is not appended to names the entry that breaks, and writes nothing
+FAIL test/receipt-log-store.test.ts: a log that does not verify is not appended to a line that is not JSON is named
+FAIL test/receipt-log-store.test.ts: when the log cannot be written the store stops taking receipts instead of keeping ones the log does not know of

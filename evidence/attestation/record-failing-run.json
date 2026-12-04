@@ -1,0 +1,32 @@
+{
+  "status": 200,
+  "ok": true,
+  "receiptId": "697ed4d1d070d7cdf52c6c615b59d1d7cbbce4efeb7bd175f60cbc9900f9f31f",
+  "settlement": {
+    "transaction": "0x2b6a9df6c50c686047d79d8b84e92464d6f6f39540d5a539d498a5aedd96fcb1",
+    "network": "eip155:84532",
+    "payer": "0x8A6bDd82F70547345E352E91860246a6634dF137"
+  },
+  "body": {
+    "pong": true,
+    "at": "2026-12-03T07:13:33.938Z"
+  },
+  "preflight": {
+    "mode": "auto",
+    "advertised": true,
+    "ran": true,
+    "refused": false,
+    "verdict": {
+      "decision": "accept",
+      "reason": "accountable"
+    },
+    "block": {
+      "height": "51611442",
+      "hash": "a2a17894da1c2f4e235b8cb8ca59a1797980789c36b5d78161719ac7a6b37501"
+    }
+  },
+  "attestation": {
+    "sha256": "b5762257c7c0a6d9b853b32d1b51a1b1398d782e0428ecb3afab23431670e736",
+    "sent": true
+  }
+}

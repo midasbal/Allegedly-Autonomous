@@ -1,0 +1,57 @@
+{
+  "kind": "agent-card-evidence",
+  "reproducible": false,
+  "notice": "Off-chain evidence from one fetch, not reproducible from the chain and never an input to a payment verdict. A valid badge says the agent is registered and Active, that the card served now is the card whose hash the owner pinned on chain, and that the card names this token. It does not say that anyone has been identity-verified, and it says nothing about the agent.",
+  "token": "6b06000000000000",
+  "badgeString": {
+    "short": "JyP9VuYD1ArDoYjJNBx8m",
+    "caip19": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9VuYD1ArDoYjJNBx8m"
+  },
+  "block": {
+    "height": "51598135",
+    "hash": "a0d144be147bae5764b5d64809969eb5d8862869798c651901650bc424f3157d"
+  },
+  "fetchedAtUnix": 1796255395,
+  "agentStatus": "Active",
+  "agentUri": "https://gist.githubusercontent.com/midasbal/8e6811570c67dd5ce90e15b85fc2d660/raw/2aaad2177f1062dc5d01345ab3c1a686f39d7718/demo-card.json",
+  "metadataHash": "5e33bc05ef828575c8d70f7f5896dc76c28616b8959e011a517be2328ff6bd63",
+  "servedSha256": "5e33bc05ef828575c8d70f7f5896dc76c28616b8959e011a517be2328ff6bd63",
+  "match": true,
+  "badge": {
+    "valid": true,
+    "active": true,
+    "hashMatch": true,
+    "namesThisToken": true,
+    "form": "extension",
+    "issues": []
+  },
+  "fetch": {
+    "ok": true,
+    "bytes": 2321,
+    "redirects": 0,
+    "finalUrl": "https://gist.githubusercontent.com/midasbal/8e6811570c67dd5ce90e15b85fc2d660/raw/2aaad2177f1062dc5d01345ab3c1a686f39d7718/demo-card.json"
+  },
+  "card": {
+    "name": "Allegedly Autonomous demo agent",
+    "description": "The demo paying agent of Allegedly Autonomous. It pays x402 resources on Base Sepolia from an EVM key. A seller that runs the Allegedly Autonomous gate resolves that key to this agent and to its Concordium owner before taking the payment, and keeps a receipt that anyone can replay. This is a testnet demo: the Concordium network is testnet and the payments are test USDC.",
+    "version": "0.1.0",
+    "x402Support": true,
+    "active": true,
+    "services": [],
+    "interfaces": [],
+    "skills": [
+      {
+        "id": "pay-x402",
+        "name": "Pay an x402 resource"
+      }
+    ],
+    "registrations": [],
+    "badge": {
+      "form": "extension",
+      "tokenAddress": "ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9VuYD1ArDoYjJNBx8m",
+      "ownerAccount": "ccd:4221332d34e1694168c2a0c0b3fd0f27:4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+      "cis8004": "ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0"
+    }
+  },
+  "cardIssues": []
+}

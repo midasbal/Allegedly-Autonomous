@@ -7,7 +7,7 @@ export {
   type SellerConfig,
 } from './config.js';
 export { jsonLogger, silentLogger, type LogFields, type Logger } from './log.js';
-export { PAID_ROUTES, createSeller, type SellerOptions } from './seller.js';
+export { createSeller, type SellerOptions } from './seller.js';
 export { runAgent, type AgentOptions, type AgentOutcome } from './agent.js';
 export {
   buildFacilitator,

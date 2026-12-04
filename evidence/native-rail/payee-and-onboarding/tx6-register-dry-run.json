@@ -1,0 +1,6 @@
+{
+  "registeredFor": "the public key in AA_OPS_PUBLIC_KEY",
+  "dryRun": true,
+  "outcome": "success",
+  "detail": "the node would accept it (3277 energy used)"
+}

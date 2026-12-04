@@ -1,0 +1,6 @@
+seller http://127.0.0.1:4021: 3 of 3 agent entries are for this seller
+  OK              entry 1  receipt da95a72c06b2f370...  settled 0x97a5789eae1ec97c...  the receipt exists, replays and agrees
+  OK              entry 2  receipt ba41d93b4437a639...  settled dc0830b22007cf5ff4...  the receipt exists, replays and agrees
+  OMISSION        entry 3  receipt af0013a9bdbac7b7...  settled 7853606982bbcb978b...  a settled payment, and the seller has no receipt for the id it named
+counts: ok 2, omission 1
+result: FAIL

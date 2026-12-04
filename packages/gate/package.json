@@ -2,6 +2,7 @@
   "name": "@allegedly-autonomous/gate",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A seller-side accountability gate for x402 payments: resolve the payer, throttle, sign and store receipts.",
   "type": "module",
   "main": "./dist/index.js",

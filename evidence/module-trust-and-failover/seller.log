@@ -1,0 +1,12 @@
+{"t":"2026-12-02T21:23:17.861Z","level":"info","msg":"listening","host":"127.0.0.1","port":4021,"network":"eip155:84532","recorder":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","payTo":"0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f","tofu":"owner","facilitator":"self","facilitatorUrl":"http://127.0.0.1:4022","nodes":"tls://grpc.testnet.concordium.com:20000","crossCheck":false,"modules":"refuse","trustedModulesFile":true,"skippedReceiptLines":0}
+Failed to fetch supported kinds from facilitator: TypeError: fetch failed
+{"t":"2026-12-02T21:23:17.867Z","level":"warn","msg":"facilitator","ready":false,"attempts":1,"failure":"Error: Failed to initialize: no supported payment kinds loaded from any facilitator."}
+{"t":"2026-12-02T21:23:18.859Z","level":"info","msg":"recorder","address":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","accountable":true,"reason":"accountable","namespace":"eip155","owner":"3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs","token":"5d06000000000000"}
+{"t":"2026-12-02T21:23:18.963Z","level":"info","msg":"warmup","ms":1159}
+{"t":"2026-12-02T21:23:18.963Z","level":"info","msg":"facilitator","ready":true,"attempts":2}
+{"t":"2026-12-02T21:23:19.473Z","level":"info","msg":"request","id":"01873298-2634-4e43-9457-8f3bb1a31eab","method":"GET","path":"/health","status":200,"ms":6.7}
+{"t":"2026-12-02T21:23:24.922Z","level":"info","msg":"request","id":"3d4251f2-c347-4513-bb99-be66d6154919","method":"GET","path":"/api/ping","status":402,"ms":8.5}
+{"t":"2026-12-02T21:23:25.273Z","level":"info","msg":"gate","event":"verify","ms":300.9,"decision":"refuse","reason":"module_untrusted","receiptId":"e5126a8debff910f","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51593740"}
+{"t":"2026-12-02T21:23:25.278Z","level":"info","msg":"request","id":"80b0978b-4f52-4b2a-9c94-af1a574b3c13","method":"GET","path":"/api/ping","status":402,"ms":314.1,"receiptId":"e5126a8debff910f"}
+{"t":"2026-12-02T21:23:32.561Z","level":"info","msg":"request","id":"f5d6f4e5-371f-490f-840f-c8af8697d761","method":"GET","path":"/receipts/:id","status":200,"ms":2.8}
+{"t":"2026-12-02T21:23:32.626Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

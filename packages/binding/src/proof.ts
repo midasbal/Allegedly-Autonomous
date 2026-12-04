@@ -26,11 +26,9 @@ import {
  * Version 2 has the same fields and the same byte layout and also allows `eip155:<chainId>`, so a v1 file is valid
  * under v2 rules. New files are written as version 2.
  */
-export const BINDING_PROOF_VERSION = 1;
-export const BINDING_PROOF_VERSION_V2 = 2;
-export const LABEL_MAX_CHARS = 80;
-/** A request or proof file is small. Readers should refuse a file above this size before parsing it. */
-export const BINDING_FILE_MAX_BYTES = 16_384;
+const BINDING_PROOF_VERSION = 1;
+const BINDING_PROOF_VERSION_V2 = 2;
+const LABEL_MAX_CHARS = 80;
 
 /** What the owner is asked to approve, as it travels in a file. Contract indexes are decimal strings. */
 export interface BindingRequestFile {

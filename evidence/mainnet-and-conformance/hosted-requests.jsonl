@@ -1,0 +1,282 @@
+{"n":1,"at":"2026-12-04T07:40:43.900Z","label":"indexer agents mainnet offset 0","method":"GET","url":"https://agent-registry-indexer.concordium.com/agents?network=mainnet&limit=100&offset=0"}
+{"n":1,"status":200,"bytes":42017}
+{"n":2,"at":"2026-12-04T07:41:03.803Z","label":"indexer routes","method":"GET","url":"https://agent-registry-indexer.concordium.com/"}
+{"n":2,"status":200,"bytes":455}
+{"n":3,"at":"2026-12-04T07:41:09.012Z","label":"indexer cis8 keys mainnet","method":"GET","url":"https://agent-registry-indexer.concordium.com/cis8/keys?network=mainnet&limit=100"}
+{"n":3,"status":200,"bytes":239}
+{"n":4,"at":"2026-12-04T07:54:19.723Z","label":"mcp initialize","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":4,"status":200,"bytes":185}
+{"n":5,"at":"2026-12-04T07:54:20.824Z","label":"mcp initialized","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":5,"status":200,"bytes":2}
+{"n":6,"at":"2026-12-04T07:54:21.923Z","label":"mcp tools/list","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":6,"status":200,"bytes":38418}
+{"n":7,"at":"2026-12-04T07:56:54.435Z","label":"mcp initialize","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":7,"status":200,"bytes":185}
+{"n":8,"at":"2026-12-04T07:56:55.537Z","label":"mcp initialized","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":8,"status":200,"bytes":2}
+{"n":9,"at":"2026-12-04T07:56:56.638Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":9,"status":200,"bytes":767}
+{"n":10,"at":"2026-12-04T07:56:57.739Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":10,"status":200,"bytes":1092}
+{"n":11,"at":"2026-12-04T07:56:58.840Z","label":"check-badge probe","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22om7t4343AqdABvVJW?network=mainnet"}
+{"n":11,"status":200,"bytes":1109}
+{"n":12,"at":"2026-12-04T08:11:10.221Z","label":"mcp initialize","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":12,"status":200,"bytes":185}
+{"n":13,"at":"2026-12-04T08:11:11.323Z","label":"mcp initialized","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":13,"status":200,"bytes":2}
+{"n":14,"at":"2026-12-04T08:11:12.425Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":14,"status":200,"bytes":706}
+{"n":15,"at":"2026-12-04T08:11:13.526Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":15,"status":200,"bytes":987}
+{"n":16,"at":"2026-12-04T08:11:14.625Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":16,"status":200,"bytes":706}
+{"n":17,"at":"2026-12-04T08:11:15.725Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":17,"status":200,"bytes":987}
+{"n":18,"at":"2026-12-04T08:11:16.825Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":18,"status":200,"bytes":706}
+{"n":19,"at":"2026-12-04T08:11:17.926Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":19,"status":200,"bytes":987}
+{"n":20,"at":"2026-12-04T08:11:19.027Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":20,"status":200,"bytes":669}
+{"n":21,"at":"2026-12-04T08:11:20.129Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":21,"status":200,"bytes":1073}
+{"n":22,"at":"2026-12-04T08:11:21.229Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":22,"status":200,"bytes":766}
+{"n":23,"at":"2026-12-04T08:11:22.329Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":23,"status":200,"bytes":1075}
+{"n":24,"at":"2026-12-04T08:11:23.430Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":24,"status":200,"bytes":707}
+{"n":25,"at":"2026-12-04T08:11:24.531Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":25,"status":200,"bytes":988}
+{"n":26,"at":"2026-12-04T08:11:25.631Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":26,"status":200,"bytes":707}
+{"n":27,"at":"2026-12-04T08:11:26.732Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":27,"status":200,"bytes":988}
+{"n":28,"at":"2026-12-04T08:11:27.833Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":28,"status":200,"bytes":707}
+{"n":29,"at":"2026-12-04T08:11:28.934Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":29,"status":200,"bytes":988}
+{"n":30,"at":"2026-12-04T08:11:30.034Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":30,"status":200,"bytes":623}
+{"n":31,"at":"2026-12-04T08:11:31.135Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":31,"status":200,"bytes":972}
+{"n":32,"at":"2026-12-04T08:11:32.235Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":32,"status":200,"bytes":624}
+{"n":33,"at":"2026-12-04T08:11:33.336Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":33,"status":200,"bytes":969}
+{"n":34,"at":"2026-12-04T08:11:34.437Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":34,"status":200,"bytes":622}
+{"n":35,"at":"2026-12-04T08:11:35.536Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":35,"status":200,"bytes":971}
+{"n":36,"at":"2026-12-04T08:11:36.636Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":36,"status":200,"bytes":622}
+{"n":37,"at":"2026-12-04T08:11:37.735Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":37,"status":200,"bytes":967}
+{"n":38,"at":"2026-12-04T08:11:38.834Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":38,"status":200,"bytes":768}
+{"n":39,"at":"2026-12-04T08:11:39.934Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":39,"status":200,"bytes":1077}
+{"n":40,"at":"2026-12-04T08:11:41.035Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":40,"status":200,"bytes":621}
+{"n":41,"at":"2026-12-04T08:11:42.137Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":41,"status":200,"bytes":966}
+{"n":42,"at":"2026-12-04T08:11:43.237Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":42,"status":200,"bytes":621}
+{"n":43,"at":"2026-12-04T08:11:44.337Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":43,"status":200,"bytes":970}
+{"n":44,"at":"2026-12-04T08:11:45.438Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":44,"status":200,"bytes":766}
+{"n":45,"at":"2026-12-04T08:11:46.540Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":45,"status":200,"bytes":1077}
+{"n":46,"at":"2026-12-04T08:11:47.640Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":46,"status":200,"bytes":624}
+{"n":47,"at":"2026-12-04T08:11:48.742Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":47,"status":200,"bytes":969}
+{"n":48,"at":"2026-12-04T08:11:49.844Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":48,"status":200,"bytes":707}
+{"n":49,"at":"2026-12-04T08:11:50.945Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":49,"status":200,"bytes":988}
+{"n":50,"at":"2026-12-04T08:11:52.046Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":50,"status":200,"bytes":624}
+{"n":51,"at":"2026-12-04T08:11:53.147Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":51,"status":200,"bytes":969}
+{"n":52,"at":"2026-12-04T08:11:54.248Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":52,"status":200,"bytes":625}
+{"n":53,"at":"2026-12-04T08:11:55.349Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":53,"status":200,"bytes":970}
+{"n":54,"at":"2026-12-04T08:11:56.449Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":54,"status":200,"bytes":769}
+{"n":55,"at":"2026-12-04T08:11:57.549Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":55,"status":200,"bytes":1077}
+{"n":56,"at":"2026-12-04T08:11:58.650Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":56,"status":200,"bytes":769}
+{"n":57,"at":"2026-12-04T08:11:59.750Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":57,"status":200,"bytes":1077}
+{"n":58,"at":"2026-12-04T08:12:00.852Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":58,"status":200,"bytes":707}
+{"n":59,"at":"2026-12-04T08:12:01.953Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":59,"status":200,"bytes":988}
+{"n":60,"at":"2026-12-04T08:12:03.311Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":60,"status":200,"bytes":646}
+{"n":61,"at":"2026-12-04T08:12:04.413Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":61,"status":200,"bytes":989}
+{"n":62,"at":"2026-12-04T08:12:05.514Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":62,"status":200,"bytes":646}
+{"n":63,"at":"2026-12-04T08:12:06.616Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":63,"status":200,"bytes":989}
+{"n":64,"at":"2026-12-04T08:12:07.717Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":64,"status":200,"bytes":674}
+{"n":65,"at":"2026-12-04T08:12:08.819Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":65,"status":200,"bytes":989}
+{"n":66,"at":"2026-12-04T08:12:09.920Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":66,"status":200,"bytes":636}
+{"n":67,"at":"2026-12-04T08:12:11.021Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":67,"status":200,"bytes":1025}
+{"n":68,"at":"2026-12-04T08:12:12.123Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":68,"status":200,"bytes":632}
+{"n":69,"at":"2026-12-04T08:12:13.224Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":69,"status":200,"bytes":1018}
+{"n":70,"at":"2026-12-04T08:12:14.326Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":70,"status":200,"bytes":686}
+{"n":71,"at":"2026-12-04T08:12:15.428Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":71,"status":200,"bytes":977}
+{"n":72,"at":"2026-12-04T08:12:16.529Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":72,"status":200,"bytes":646}
+{"n":73,"at":"2026-12-04T08:12:17.630Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":73,"status":200,"bytes":945}
+{"n":74,"at":"2026-12-04T08:12:18.732Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":74,"status":200,"bytes":94}
+{"n":75,"at":"2026-12-04T08:12:19.941Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":75,"status":200,"bytes":670}
+{"n":76,"at":"2026-12-04T08:12:21.041Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":76,"status":200,"bytes":1072}
+{"n":77,"at":"2026-12-04T08:12:22.141Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":77,"status":200,"bytes":549}
+{"n":78,"at":"2026-12-04T08:12:23.242Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":78,"status":200,"bytes":1070}
+{"n":79,"at":"2026-12-04T08:12:24.343Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":79,"status":200,"bytes":673}
+{"n":80,"at":"2026-12-04T08:12:25.444Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":80,"status":200,"bytes":1060}
+{"n":81,"at":"2026-12-04T08:12:26.545Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":81,"status":200,"bytes":673}
+{"n":82,"at":"2026-12-04T08:12:27.645Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":82,"status":200,"bytes":978}
+{"n":83,"at":"2026-12-04T08:12:28.744Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":83,"status":200,"bytes":555}
+{"n":84,"at":"2026-12-04T08:12:29.844Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":84,"status":200,"bytes":1146}
+{"n":85,"at":"2026-12-04T08:12:30.943Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":85,"status":200,"bytes":551}
+{"n":86,"at":"2026-12-04T08:12:32.045Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":86,"status":200,"bytes":1046}
+{"n":87,"at":"2026-12-04T08:12:33.145Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":87,"status":200,"bytes":547}
+{"n":88,"at":"2026-12-04T08:12:34.246Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":88,"status":200,"bytes":877}
+{"n":89,"at":"2026-12-04T08:12:35.348Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":89,"status":200,"bytes":662}
+{"n":90,"at":"2026-12-04T08:12:36.448Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":90,"status":200,"bytes":1099}
+{"n":91,"at":"2026-12-04T08:12:37.550Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":91,"status":200,"bytes":655}
+{"n":92,"at":"2026-12-04T08:12:38.650Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":92,"status":200,"bytes":999}
+{"n":93,"at":"2026-12-04T08:12:39.751Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":93,"status":200,"bytes":617}
+{"n":94,"at":"2026-12-04T08:12:40.852Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":94,"status":200,"bytes":941}
+{"n":95,"at":"2026-12-04T08:12:41.953Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":95,"status":200,"bytes":554}
+{"n":96,"at":"2026-12-04T08:12:43.054Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":96,"status":200,"bytes":94}
+{"n":97,"at":"2026-12-04T08:12:44.153Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":97,"status":200,"bytes":553}
+{"n":98,"at":"2026-12-04T08:12:45.254Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":98,"status":200,"bytes":883}
+{"n":99,"at":"2026-12-04T08:12:46.354Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":99,"status":200,"bytes":94}
+{"n":100,"at":"2026-12-04T08:12:47.456Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":100,"status":200,"bytes":94}
+{"n":101,"at":"2026-12-04T08:12:48.556Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":101,"status":200,"bytes":94}
+{"n":102,"at":"2026-12-04T08:12:49.655Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":102,"status":200,"bytes":94}
+{"n":103,"at":"2026-12-04T08:12:50.756Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":103,"status":200,"bytes":94}
+{"n":104,"at":"2026-12-04T08:12:51.856Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":104,"status":200,"bytes":94}
+{"n":105,"at":"2026-12-04T08:12:52.956Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":105,"status":200,"bytes":94}
+{"n":106,"at":"2026-12-04T08:12:54.055Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":106,"status":200,"bytes":94}
+{"n":107,"at":"2026-12-04T08:12:55.155Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":107,"status":200,"bytes":94}
+{"n":108,"at":"2026-12-04T08:12:56.258Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":108,"status":200,"bytes":94}
+{"n":109,"at":"2026-12-04T08:12:57.359Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":109,"status":200,"bytes":94}
+{"n":110,"at":"2026-12-04T08:12:58.459Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":110,"status":200,"bytes":94}
+{"n":111,"at":"2026-12-04T08:12:59.559Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":111,"status":200,"bytes":94}
+{"n":112,"at":"2026-12-04T08:13:00.659Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":112,"status":200,"bytes":95}
+{"n":113,"at":"2026-12-04T08:13:01.768Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":113,"status":200,"bytes":95}
+{"n":114,"at":"2026-12-04T08:13:02.874Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":114,"status":200,"bytes":95}
+{"n":115,"at":"2026-12-04T08:13:03.976Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":115,"status":200,"bytes":95}
+{"n":116,"at":"2026-12-04T08:13:05.078Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":116,"status":200,"bytes":95}
+{"n":117,"at":"2026-12-04T08:13:06.179Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":117,"status":200,"bytes":95}
+{"n":118,"at":"2026-12-04T08:13:07.279Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":118,"status":200,"bytes":548}
+{"n":119,"at":"2026-12-04T08:13:08.381Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":119,"status":200,"bytes":95}
+{"n":120,"at":"2026-12-04T08:13:09.482Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":120,"status":200,"bytes":554}
+{"n":121,"at":"2026-12-04T08:13:10.584Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":121,"status":200,"bytes":1140}
+{"n":122,"at":"2026-12-04T08:13:11.685Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":122,"status":200,"bytes":95}
+{"n":123,"at":"2026-12-04T08:13:12.786Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":123,"status":200,"bytes":554}
+{"n":124,"at":"2026-12-04T08:13:13.887Z","label":"mcp agent_by_external_reference","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":124,"status":200,"bytes":884}
+{"n":125,"at":"2026-12-04T08:13:22.862Z","label":"mcp owner_of_key","method":"POST","url":"https://agent-registry-mcp.concordium.com/mcp"}
+{"n":125,"status":200,"bytes":95}
+{"n":126,"at":"2026-12-04T08:13:23.963Z","label":"check-badge mainnet 0e02000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22om7t4343AqdABvVJW?network=mainnet"}
+{"n":126,"status":200,"bytes":1109}
+{"n":127,"at":"2026-12-04T08:13:25.064Z","label":"check-badge mainnet 0300000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22oZ563NoeetRU9TVFn?network=mainnet"}
+{"n":127,"status":200,"bytes":1842}
+{"n":128,"at":"2026-12-04T08:13:26.165Z","label":"check-badge mainnet 0f00000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22onCsDgnncPGrNbeHo?network=mainnet"}
+{"n":128,"status":200,"bytes":2201}
+{"n":129,"at":"2026-12-04T08:13:27.267Z","label":"check-badge mainnet 1300000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22oranwnnVvtDuqQnys?network=mainnet"}
+{"n":129,"status":200,"bytes":1530}
+{"n":130,"at":"2026-12-04T08:13:28.368Z","label":"check-badge mainnet 2800000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22pFZuWLFzMWDPP4qzj?network=mainnet"}
+{"n":130,"status":200,"bytes":1535}
+{"n":131,"at":"2026-12-04T08:13:29.469Z","label":"check-badge mainnet 1900000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22oy9gXwn4udec3SPek?network=mainnet"}
+{"n":131,"status":200,"bytes":1432}
+{"n":132,"at":"2026-12-04T08:13:30.570Z","label":"check-badge mainnet 670c000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22qSaDnDFXxqiAsiJG1?network=mainnet"}
+{"n":132,"status":200,"bytes":2857}
+{"n":133,"at":"2026-12-04T08:13:31.671Z","label":"check-badge mainnet 5201000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/Mf22q3YP1c64Q2zChhmY8?network=mainnet"}
+{"n":133,"status":200,"bytes":1073}
+{"n":134,"at":"2026-12-04T08:13:32.773Z","label":"check-badge testnet 6b06000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9VuYD1ArDoYjJNBx8m?network=testnet"}
+{"n":134,"status":200,"bytes":1190}
+{"n":135,"at":"2026-12-04T08:13:33.875Z","label":"check-badge testnet 0d00000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9U8dT9cgSe5dcAGJnU?network=testnet"}
+{"n":135,"status":200,"bytes":2217}
+{"n":136,"at":"2026-12-04T08:13:34.976Z","label":"check-badge testnet 1a00000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9UNriFxAWRhiovgkod?network=testnet"}
+{"n":136,"status":200,"bytes":1530}
+{"n":137,"at":"2026-12-04T08:13:36.077Z","label":"check-badge testnet 0b00000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9U6SVHZgayqA5XfHfA?network=testnet"}
+{"n":137,"status":200,"bytes":1091}
+{"n":138,"at":"2026-12-04T08:13:37.178Z","label":"check-badge testnet 2c00000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9UiZP2R9DMwzoi7bLo?network=testnet"}
+{"n":138,"status":200,"bytes":772}
+{"n":139,"at":"2026-12-04T08:13:38.279Z","label":"check-badge testnet 0500000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9TysbhQh215jMkBNbK?network=testnet"}
+{"n":139,"status":200,"bytes":1529}
+{"n":140,"at":"2026-12-04T08:13:39.380Z","label":"check-badge testnet 5f03000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9VgPggJDpGBVm817go?network=testnet"}
+{"n":140,"status":200,"bytes":1519}
+{"n":141,"at":"2026-12-04T08:13:40.482Z","label":"check-badge testnet e103000000000000","method":"GET","url":"https://agent-registry-mcp.concordium.com/v1/check-badge/JyP9Y8gHmf4U8QPMm1TkT?network=testnet"}
+{"n":141,"status":200,"bytes":1037}

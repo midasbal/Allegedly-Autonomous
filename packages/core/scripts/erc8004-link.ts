@@ -6,9 +6,9 @@
 //   node --import tsx scripts/erc8004-link.ts set-wallet <agentId> [--send]
 //   node --import tsx scripts/erc8004-link.ts set-uri <agentId> <url> [--send]
 //
-// Keys are read from files (AA_FACILITATOR_KEY_FILE, AA_AGENT_KEY_FILE; defaults under ~/aa-secrets) and never printed.
+// Keys are read from files (AA_FACILITATOR_KEY_FILE, AA_AGENT_KEY_FILE; no defaults) and never printed. The count of sends is
+// kept in AA_ERC8004_TX_LOG (default ./evidence-out/base-sepolia-txs.jsonl).
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { createPublicClient, createWalletClient, http, parseAbi, parseEventLogs } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -16,8 +16,7 @@ import { baseSepolia } from 'viem/chains';
 
 const REGISTRY = '0x8004A818BFB912233c491871b3d84c89A494BD9e' as const;
 const MAX_SENDS = 3;
-const LOG =
-  process.env['AA_ERC8004_TX_LOG'] ?? resolve(homedir(), 'aa-evidence/stage5/base-sepolia-txs.jsonl');
+const LOG = process.env['AA_ERC8004_TX_LOG'] ?? resolve('evidence-out/base-sepolia-txs.jsonl');
 const RPC = process.env['AA_EVM_RPC_URL'] || 'https://sepolia.base.org';
 const abi = parseAbi([
   'function register() returns (uint256 agentId)',
@@ -29,14 +28,17 @@ const abi = parseAbi([
   'event Registered(uint256 indexed agentId, string agentURI, address indexed owner)',
 ]);
 
+const requiredEnv = (name: string): string => {
+  const value = process.env[name];
+  if (!value) throw new Error(`set ${name}`);
+  return value;
+};
 const keyFrom = (path: string): `0x${string}` => {
   const text = readFileSync(path, 'utf8').trim();
   if (!/^0x[0-9a-fA-F]{64}$/.test(text)) throw new Error('a key file must hold one 0x-prefixed 32-byte key');
   return text as `0x${string}`;
 };
-const facilitator = privateKeyToAccount(
-  keyFrom(process.env['AA_FACILITATOR_KEY_FILE'] ?? resolve(homedir(), 'aa-secrets/aa-facilitator.key')),
-);
+const facilitator = privateKeyToAccount(keyFrom(requiredEnv('AA_FACILITATOR_KEY_FILE')));
 const publicClient = createPublicClient({ chain: baseSepolia, transport: http(RPC) });
 const wallet = createWalletClient({ account: facilitator, chain: baseSepolia, transport: http(RPC) });
 
@@ -99,9 +101,7 @@ if (command === 'register') {
   }
 } else if (command === 'set-wallet' && first !== undefined) {
   const agentId = BigInt(first);
-  const agent = privateKeyToAccount(
-    keyFrom(process.env['AA_AGENT_KEY_FILE'] ?? resolve(homedir(), 'aa-secrets/stage2/demo-payer-2.key')),
-  );
+  const agent = privateKeyToAccount(keyFrom(requiredEnv('AA_AGENT_KEY_FILE')));
   const owner = await publicClient.readContract({
     address: REGISTRY,
     abi,

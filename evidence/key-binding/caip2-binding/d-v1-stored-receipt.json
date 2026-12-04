@@ -1,0 +1,129 @@
+{
+  "v": "1",
+  "id": "cf5e1462fef909331d921cc3afd68cb6699173f330f0501a14de902ddef29cf6",
+  "body": {
+    "type": "allegedly-autonomous/receipt",
+    "kind": "resolution",
+    "notice": "Resolution receipt. Not proof of payment.",
+    "observedAtUnix": "1796206973",
+    "payment": {
+      "requirements": {
+        "scheme": "exact",
+        "network": "eip155:84532",
+        "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "amount": "1000",
+        "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+        "assetTransferMethod": "eip3009",
+        "domain": {
+          "name": "USDC",
+          "version": "2"
+        }
+      },
+      "payloadKind": "eip3009",
+      "accepted": {
+        "network": "eip155:84532",
+        "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+        "amount": "1000"
+      },
+      "authorization": {
+        "from": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+        "to": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+        "value": "1000",
+        "validAfter": "0",
+        "validBefore": "1796207273",
+        "nonce": "0x465c1eb15fc2119d372b04df95162193dcd21510fcbc5abf87082c0b4d3aad14"
+      },
+      "signature": "0xa08acef58b78d3345c53206a114b288fae40fe7a83398e7332b14b55a8a507750c1b05e7d92426a9ca9ebec8357868b63e3b6f1670d0bb428fb6d72e131251941b",
+      "eip712": {
+        "chainId": "84532",
+        "digest": "0x84de339171bcfd2bb84e5285f99190c1901ce0bb9968e22d9a3b68822078ab7d"
+      }
+    },
+    "recovered": {
+      "publicKey": "027982a89ff691861f96953c250fb81720b31c4ffca6bd6f4bab872e2c1169e7c2",
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0"
+    },
+    "chain": {
+      "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+      "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+      "block": {
+        "hash": "d9feb895b1c638d01a2907c3515b587ca922da1a636b3c0e32b3e21dfd922f87",
+        "height": "51573924",
+        "slotTime": "2026-12-02T10:22:50.605Z"
+      },
+      "keyRegistry": {
+        "index": "12801",
+        "subindex": "0"
+      },
+      "agentRegistry": {
+        "index": "12802",
+        "subindex": "0"
+      }
+    },
+    "binding": {
+      "namespace": "eip155",
+      "keyType": "secp256k1-compressed"
+    },
+    "reads": [
+      {
+        "id": "ownerOfKey",
+        "contract": {
+          "index": "12801",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8",
+        "entrypoint": "ownerOfKey",
+        "moduleRef": "3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd",
+        "parameterHex": "0600000065697031353514000000736563703235366b312d636f6d7072657373656421000000027982a89ff691861f96953c250fb81720b31c4ffca6bd6f4bab872e2c1169e7c2",
+        "returnHex": "01a08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f9360600000065697031353514000000736563703235366b312d636f6d7072657373656421000000027982a89ff691861f96953c250fb81720b31c4ffca6bd6f4bab872e2c1169e7c216000000657468657265756d2d706572736f6e616c2d7369676e000000000051b33c33a2010000"
+      },
+      {
+        "id": "agentByExternalReference",
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentByExternalReference",
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "parameterHex": "01320000000000000000000000000000000600000065697031353514000000736563703235366b312d636f6d7072657373656421000000027982a89ff691861f96953c250fb81720b31c4ffca6bd6f4bab872e2c1169e7c2",
+        "returnHex": "01086a06000000000000a08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f93600000101320000000000000000000000000000000600000065697031353516000000736563703235366b312d756e636f6d7072657373656441000000047982a89ff691861f96953c250fb81720b31c4ffca6bd6f4bab872e2c1169e7c246f8c5e7598f1d6ef3b376e9fae613657c3ae1a1f194081c7bf02f4bcf5d5b5c01a08ab629d73c2e58b44939fc21c7b2c52268e84ff5e2decc9a1567a1dba0f936003d284336a2010000000000000000"
+      }
+    ],
+    "decoded": {
+      "keyOwner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+      "keyStatus": "Active",
+      "agentOwner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+      "agentStatus": "Active",
+      "tokenId": "6a06000000000000",
+      "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR"
+    },
+    "policy": {
+      "id": "default",
+      "version": "1",
+      "allowedNetworks": [
+        "eip155:84532"
+      ],
+      "pin": {
+        "expectedOwner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR"
+      }
+    },
+    "policyHash": "53dfbd21c29654e4bb29930082efcb669640c3a18f22209e0894678e959d2055",
+    "pin": {
+      "result": "pass"
+    },
+    "verdict": {
+      "decision": "accept",
+      "reason": "accountable"
+    },
+    "recorder": {
+      "address": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
+    },
+    "settle": {
+      "mode": "reused",
+      "verifyReceiptId": "39b3e04a4a30aa710a33939474c86a7c9b9695ce44fca65da03bd6d9503a9518"
+    }
+  },
+  "recorderSignature": "0x97998d6d1514c1fe4e8f12def8372452ebad472de7eb2c495f53adbb33382df7179a5a9473d82d07ba3632142c2573c3f70eccff28685b0c9c6117ce818fa9a71c"
+}

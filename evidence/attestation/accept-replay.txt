@@ -1,0 +1,45 @@
+receipt 8eed010ba860172fa7a7dcd761c5e2ecf447249b58120ccbb6ec040c45fe5557
+  PASS  receipt.id                                             id matches the canonical body
+  PASS  policy.hash                                            policy hash matches
+  PASS  payment.snapshot                                       the recorded payment reproduces, including the EIP-712 digest
+  PASS  payment.signer                                         the recovered key and address match
+  PASS  payment.verdict                                        the payment-level outcome reproduces
+  PASS  binding.accepted                                       the accepted namespaces are those of the policy: eip155:84532, eip155
+  PASS  chain.registry                                         the receipt reads the registry contracts this verifier trusts
+  PASS  chain.genesis                                          genesis hash and network id match
+  PASS  chain.block                                            the block is finalized and its height and slot time match
+  SKIP  chain.nodes                                            informational, not used for the verdict: primary grpc.testnet.concordium.com:20000 (tls)
+  PASS  modules.trusted                                        every module the receipt reads is in this verifier's trusted set
+  PASS  read.ownerOfKey[eip155:84532].target                   the read targets the registry entrypoint the receipt names
+  PASS  read.ownerOfKey[eip155:84532].module                   module reference matches
+  PASS  read.ownerOfKey[eip155:84532].parameter                the read was about the recovered key (or the token, and for a metadata read the mandate key)
+  PASS  read.ownerOfKey[eip155:84532].return                   return bytes are identical
+  PASS  read.agentByExternalReference[eip155:84532].target     the read targets the registry entrypoint the receipt names
+  PASS  read.agentByExternalReference[eip155:84532].module     module reference matches
+  PASS  read.agentByExternalReference[eip155:84532].parameter  the read was about the recovered key (or the token, and for a metadata read the mandate key)
+  PASS  read.agentByExternalReference[eip155:84532].return     return bytes are identical
+  PASS  read.ownerOfKey[eip155].target                         the read targets the registry entrypoint the receipt names
+  PASS  read.ownerOfKey[eip155].module                         module reference matches
+  PASS  read.ownerOfKey[eip155].parameter                      the read was about the recovered key (or the token, and for a metadata read the mandate key)
+  PASS  read.ownerOfKey[eip155].return                         return bytes are identical
+  PASS  read.agentByExternalReference[eip155].target           the read targets the registry entrypoint the receipt names
+  PASS  read.agentByExternalReference[eip155].module           module reference matches
+  PASS  read.agentByExternalReference[eip155].parameter        the read was about the recovered key (or the token, and for a metadata read the mandate key)
+  PASS  read.agentByExternalReference[eip155].return           return bytes are identical
+  PASS  read.getMetadata.target                                the read targets the registry entrypoint the receipt names
+  PASS  read.getMetadata.module                                module reference matches
+  PASS  read.getMetadata.parameter                             the read was about the recovered key (or the token, and for a metadata read the mandate key)
+  PASS  read.getMetadata.return                                return bytes are identical
+  PASS  read.getMetadata.target                                the read targets the registry entrypoint the receipt names
+  PASS  read.getMetadata.module                                module reference matches
+  PASS  read.getMetadata.parameter                             the read was about the recovered key (or the token, and for a metadata read the mandate key)
+  PASS  read.getMetadata.return                                return bytes are identical
+  PASS  nodeRead.accountByCredId                               the response hashes the same
+  PASS  nodeRead.cryptographicParameters                       the response hashes the same
+  PASS  nodeRead.blockInfo                                     the response hashes the same
+  PASS  reads.coverage                                         ownerOfKey and agentByExternalReference were read for every accepted namespace (eip155:84532, eip155)
+  PASS  verdict.reevaluated                                    the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes; the mandate is absent; the attestation is valid and reproduces from the presentation and the chain
+  PASS  recorder.signature                                     signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6
+  PASS  recorder.accountable                                   the recorder key is bound to an active agent (token 5d06000000000000) owned by 3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs at block height 51611378, under eip155
+  SKIP  settlement                                             no EVM endpoint was supplied to confirm the settlement transaction
+result: PASS

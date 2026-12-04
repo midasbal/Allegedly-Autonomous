@@ -1,0 +1,18 @@
+       × the verdict is the one the decision function gives for the recorded matches 16ms
+     × every vector replays offline against its own recorded reads with every check passing 509ms
+     × refuses a payment that is signed by an account that is not the agent wallet, in beforeVerify, with a receipt 34ms
+     × refuses a sender that is not the wallet 17ms
+     × refuses an agent with no wallet 2ms
+     × refuses a wallet that was not read for an Active agent 2ms
+     × applies a pin on the owner or the token to an accepted agent, and only then 9ms
+     × accepts exactly when there is an Active agent whose wallet is the sender, and never records a key 24ms
+     × a signed payment from an account that is not the agent wallet: wallet_mismatch, and the payer is still the verified account 25ms
+     × an agent with no registered wallet is a wallet_mismatch for every sender 10ms
+     × reads the token only for an agent that was accepted: a wrong wallet costs no token read 13ms
+     × a refused wallet is refused before the mandate is read 10ms
+     × a verdict edited to accept for a wallet that is not the sender fails the re-evaluation 24ms
+     × a payment from an account that is not the agent wallet 113ms
+     × every refusal has a receipt that the schema accepts and that replays 108ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  5 failed | 3 passed (8)
+      Tests  15 failed | 289 passed (304)

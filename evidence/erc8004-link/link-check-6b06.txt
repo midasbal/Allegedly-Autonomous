@@ -1,0 +1,24 @@
+token         6b06000000000000 (testnet)
+
+CIS-8004 side, Concordium testnet, finalized block 51657097 f85794122d42...
+  agent       Active, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
+  card        https://gist.githubusercontent.com/midasbal/e69f5494fe333efc8249287db3546a0f/raw/c704bd97341acc36ece43b91e774e5130c0a39a4/demo-card.json
+  key         eip155:84532, address 0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5
+
+ERC-8004 side, EVM chain 84532, block 67257260
+  agent 11050  in 0x8004A818BFB912233c491871b3d84c89A494BD9e
+    owner     0xE829A8E324b1B0c65d7E2031aDb479939089adE6  (the link proves nothing about this account)
+    wallet    0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5
+    tokenURI  https://gist.githubusercontent.com/midasbal/e69f5494fe333efc8249287db3546a0f/raw/c704bd97341acc36ece43b91e774e5130c0a39a4/demo-card.json
+
+  PASS  cis.agent_active                                                                  the agent is Active, owned by 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR
+  PASS  cis.key_bound                                                                     the key 0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5 is bound under eip155:84532 to the agent's owner 4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR and resolves to this agent (the gate's verdict: accountable)
+  PASS  cis.card_pinned                                                                   the card served now is the card whose hash the owner pinned on the Concordium chain
+  PASS  cis.card_names_itself                                                             the card lists this CIS-8004 agent among its registrations
+  PASS  link.cis_to_erc                                                                   the pinned card lists the ERC-8004 agent 11050 in eip155:84532:0x8004A818BFB912233c491871b3d84c89A494BD9e
+  WARN  erc[eip155:84532:0x8004A818BFB912233c491871b3d84c89A494BD9e#11050].owner          the ERC-8004 agent is owned by 0xE829A8E324b1B0c65d7E2031aDb479939089adE6. The link proves nothing about this account
+  PASS  erc[eip155:84532:0x8004A818BFB912233c491871b3d84c89A494BD9e#11050].wallet_is_key  the ERC-8004 wallet 0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5 is the address of the key bound in CIS-8 to the owner of the CIS-8004 agent
+  PASS  link.erc_to_cis                                                                   the document at the tokenURI (the same URL as the CIS-8004 agent_uri) lists the CIS-8004 agent 1643 in ccd:4221332d34e1694168c2a0c0b3fd0f27:12802.0
+result: LINKED
+
+What a passing link says: the same key is the wallet of the ERC-8004 agent (it signed for it) and is bound, in CIS-8, to the Concordium owner of the CIS-8004 agent, and the card each registry points at names the agent in the other. It says nothing about who owns the ERC-8004 agent token, and nothing about the agent. The EVM side is read at the latest block of one node, not at a finalized one, and the ERC-8004 side of the link is not hash-pinned (ERC-8004 has no hash).

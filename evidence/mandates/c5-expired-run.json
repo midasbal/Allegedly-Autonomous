@@ -1,0 +1,9 @@
+{
+  "status": 402,
+  "ok": false,
+  "receiptId": "4fda9325abb12eb0c59f2da5664858d4d59d675ba33e7339ecf9d9a5d613a134",
+  "settlement": null,
+  "body": {
+    "error": "aa_not_accountable:mandate_violation:expired"
+  }
+}

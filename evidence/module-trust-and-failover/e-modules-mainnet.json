@@ -1,0 +1,34 @@
+{
+  "network": "mainnet",
+  "genesisHash": "9dd9ca4d19e9393877d2c44b70f89acbfc0883c2243e5eeaecc0d1cd0503f478",
+  "expectedGenesisHash": "9dd9ca4d19e9393877d2c44b70f89acbfc0883c2243e5eeaecc0d1cd0503f478",
+  "block": {
+    "hash": "6ab26b21e9e2934512b6de73084fc966f21e7fe751a9621fbd2ba4290f2fcd5d",
+    "height": "55073051",
+    "slotTime": "2026-12-02T21:25:31.620Z",
+    "finalized": true
+  },
+  "nodes": [
+    {
+      "endpoint": "grpc.mainnet.concordium.software:20000",
+      "transport": "tls",
+      "role": "primary"
+    }
+  ],
+  "registries": [
+    {
+      "role": "keyRegistry",
+      "contract": "10081,0",
+      "moduleRef": "3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd",
+      "trusted": true,
+      "note": "The CIS-8 module that instance 10081 ran on 2026-12-02, read in full from grpc.mainnet.concordium.software:20000 (Stage 0 saw the same reference on testnet and mainnet)."
+    },
+    {
+      "role": "agentRegistry",
+      "contract": "10082,0",
+      "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+      "trusted": true,
+      "note": "The CIS-8004 module that instance 10082 ran on 2026-12-02, read in full from grpc.mainnet.concordium.software:20000 (Stage 0 saw the same reference on testnet and mainnet)."
+    }
+  ]
+}

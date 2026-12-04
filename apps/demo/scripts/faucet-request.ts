@@ -13,9 +13,11 @@
 // find out what the backend checks. Without --go it only builds the presentation and checks it locally: no request is made.
 //
 //   tsx scripts/faucet-request.ts <account address> <identity index> <credential number> [--go]
+//
+// Environment: AA_CONCORDIUM_SEED_FILE (the wallet seed phrase file), AA_IDENTITY_FILE_0 and AA_IDENTITY_FILE_1 (the identity
+// object files), AA_FAUCET_LEDGER (the ledger file; default ./evidence-out/faucet-ledger.json).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { credentials } from '@grpc/grpc-js';
 import { mnemonicToSeedSync } from '@scure/bip39';
 import {
@@ -40,12 +42,13 @@ const go = flag === '--go';
 const VERIFIER = 'https://web3id-verifier.testnet.concordium.com';
 const BACKEND = 'https://allowlistapi.testnet.concordium.com';
 const TOKEN = 'EUDemo';
-const SECRETS = join(homedir(), 'aa-secrets');
-const LEDGER = join(homedir(), 'aa-evidence', 'stage3', 'faucet-ledger.json');
-const IDENTITIES: Record<number, string> = {
-  0: join(SECRETS, 'concordium-m0-identity.json'),
-  1: join(SECRETS, 'stage0', 'identity1.json'),
+const need = (variable: string): string => {
+  const value = process.env[variable];
+  if (!value) throw new Error(`set ${variable}`);
+  return value;
 };
+const LEDGER = process.env['AA_FAUCET_LEDGER'] ?? './evidence-out/faucet-ledger.json';
+const IDENTITY_FILE_VARIABLES: Record<number, string> = { 0: 'AA_IDENTITY_FILE_0', 1: 'AA_IDENTITY_FILE_1' };
 // the dApp's own set: the 27 EU member states
 const EU = [
   'AT',
@@ -92,13 +95,12 @@ const parameters = await node.getCryptographicParameters();
 const globalContext = (parameters as { value?: unknown }).value ?? parameters;
 
 // the wallet and the identity the credential belongs to
-const seedHex = bytesToHex(
-  mnemonicToSeedSync(readFileSync(join(SECRETS, 'concordium-m0-seed'), 'utf8').trim()),
-);
+const seedHex = bytesToHex(mnemonicToSeedSync(readFileSync(need('AA_CONCORDIUM_SEED_FILE'), 'utf8').trim()));
 const wallet = ConcordiumHdWallet.fromHex(seedHex, 'Testnet');
-const idFile = IDENTITIES[identityIndex];
-if (idFile === undefined) throw new Error('only identity 0 and 1 are held');
-const attributeList = (JSON.parse(readFileSync(idFile, 'utf8')) as { attributeList: unknown }).attributeList;
+const idFileVariable = IDENTITY_FILE_VARIABLES[identityIndex];
+if (idFileVariable === undefined) throw new Error('only identity 0 and 1 are held');
+const attributeList = (JSON.parse(readFileSync(need(idFileVariable), 'utf8')) as { attributeList: unknown })
+  .attributeList;
 const credId = wallet
   .getCredentialId(0, identityIndex, credNumber, {
     onChainCommitmentKey: (parameters as { onChainCommitmentKey: string }).onChainCommitmentKey,

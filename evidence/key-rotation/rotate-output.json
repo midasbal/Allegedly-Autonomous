@@ -1,0 +1,392 @@
+{
+  "step": {
+    "step": "proof",
+    "note": "the new key signed a binding proof for the owner account; nothing was sent"
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "pass"
+        },
+        "receiptId": "7065a3af2d2cf971e8bdb3b8e56ecc77780e2f1e89b44244753aa3bb154ed4bc"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": null,
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_not_bound",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "2b4549b2371718f7f91cd849d48c4889d709e10f1f88206ce39c5d959d4b21dd"
+      }
+    }
+  }
+}
+{
+  "step": {
+    "step": "submit-dry-run",
+    "dryRun": {
+      "dryRun": true,
+      "outcome": "success",
+      "detail": "the node would accept it (1797 energy used)",
+      "boundKeyAddress": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5"
+    }
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "pass"
+        },
+        "receiptId": "6159ab66ddb894ac206ffeb264e0f99fb35f73064446f661b2c97a44c268b237"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": null,
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_not_bound",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "a3163f5e69ff71fbd9b7fc5ad338a6b4567e79b83247e3fe62987972c70054b9"
+      }
+    }
+  }
+}
+{
+  "step": {
+    "step": "submit",
+    "tx": {
+      "transaction": "11360414d7a4f79b72d472941b07b5e151e7d7a09c36b5ab05d688b5ac86bc98",
+      "block": "0d95ec7f5368875ed20692d09eeb32c84a73b27fd95b0faa8c89db153218508c",
+      "submitToFinalizedMs": 4508,
+      "submittedAtMs": 1796252132308,
+      "finalizedSeenAtMs": 1796252136816,
+      "boundKeyAddress": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5"
+    }
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "pass"
+        },
+        "receiptId": "7371eb330c96440d21827356f11b221f227d629c999c40b4f052f680895a382b"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_bound_no_active_agent",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "efc87bafa23e831737ff7dd683c52c46ca6cfda330e8a38028ea7023771ab7e6"
+      }
+    }
+  }
+}
+{
+  "step": {
+    "step": "repoint-dry-run",
+    "dryRun": {
+      "dryRun": true,
+      "outcome": "success",
+      "detail": "the node would accept it (3026 energy used)",
+      "token": "6b06000000000000",
+      "namespace": "eip155:84532"
+    }
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "pass"
+        },
+        "receiptId": "e057d6d3920f4fefb91fb033d27c1f777448490bedf7f33aa6a34a977cff7e47"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_bound_no_active_agent",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "ce34e76a1e78eda1d99ef70bd87fc1260240d29205fc3a52dcfb14b0339ad97b"
+      }
+    }
+  }
+}
+{
+  "step": {
+    "step": "repoint",
+    "tx": {
+      "transaction": "6401fd765d5e39ebc8d7a4ff7f97f12c5df8c92295d10290b85c55535afcfd96",
+      "block": "4bda0ca4dc66c6064d313418c92da014756dd9e74abef25ccd58a23e9cea3922",
+      "submitToFinalizedMs": 4877,
+      "submittedAtMs": 1796252144049,
+      "finalizedSeenAtMs": 1796252148926,
+      "token": "6b06000000000000",
+      "namespace": "eip155:84532"
+    }
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_bound_no_active_agent",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "7877a4af63e91bc6803a33a83a2cb82a6f2a1f11a54a9a86556a5a4a62213528"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "continued",
+          "previousSigner": "0x999cc0e436d368fa77126eb5c956996ff060edc0"
+        },
+        "receiptId": "286e4df3b638521dd1872a966c0f474d7e5820fef8db21009b1d69ab004e0b29"
+      }
+    }
+  }
+}
+{
+  "step": {
+    "step": "revoke-dry-run",
+    "dryRun": {
+      "dryRun": true,
+      "outcome": "success",
+      "detail": "the node would accept it (1557 energy used)",
+      "namespace": "eip155:84532"
+    }
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_bound_no_active_agent",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "bf4f4ed10e3786ccbc4709df29cc79014db68bfbb88a2cb2bf80fe2e25408201"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "continued",
+          "previousSigner": "0x999cc0e436d368fa77126eb5c956996ff060edc0"
+        },
+        "receiptId": "bd236df166c4e779d9e7aa98dbacefcdfc70da96cda3af6e4818b243453e84db"
+      }
+    }
+  }
+}
+{
+  "step": {
+    "step": "revoke",
+    "tx": {
+      "transaction": "0e668d928e82e845fee46a5b48a5920a8f75e7f3fd51621c971466c3f7456212",
+      "block": "be643f3f8318ca74e69123fc130d6e3663b7128b76ae9d33b313f3f006931966",
+      "submitToFinalizedMs": 4707,
+      "submittedAtMs": 1796252156282,
+      "finalizedSeenAtMs": 1796252160989,
+      "namespace": "eip155:84532"
+    }
+  },
+  "state": {
+    "oldKey": {
+      "address": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Revoked"
+      },
+      "agent": null,
+      "gateVerdict": {
+        "accepted": false,
+        "reason": "aa_not_accountable:key_revoked",
+        "pin": {
+          "result": "none"
+        },
+        "receiptId": "27cef79e9d8cf77c38779aed202bf79f375cc3571d1bb7dbcf5ab6cdd23d9ca7"
+      }
+    },
+    "newKey": {
+      "address": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+      "keyUnder": "eip155:84532",
+      "key": {
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active"
+      },
+      "agent": {
+        "tokenId": "6b06000000000000",
+        "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "status": "Active",
+        "agentWallet": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+        "hasExternalReference": true,
+        "revocationReason": null,
+        "revokedAt": null
+      },
+      "gateVerdict": {
+        "accepted": true,
+        "reason": "accepted",
+        "pin": {
+          "result": "continued",
+          "previousSigner": "0x999cc0e436d368fa77126eb5c956996ff060edc0"
+        },
+        "receiptId": "7220619ee20fc9b5ac3bcfaf4ba7f286c524b7e00dfc5ec2cc125c785e7f3b32"
+      }
+    }
+  }
+}
+{
+  "rotated": {
+    "from": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+    "to": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+    "token": "6b06000000000000"
+  }
+}

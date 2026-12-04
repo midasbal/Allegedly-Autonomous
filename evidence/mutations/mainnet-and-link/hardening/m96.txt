@@ -1,0 +1,6 @@
+      Tests  3 failed | 38 passed (41)
+ Test Files  2 failed | 1 passed (3)
+packages/core/test/fuzz/link.fuzz.test.ts > the link check, fuzzed > property: any non-empty combination of breakages is never reported as linked
+packages/core/test/link.test.ts > the link check never passes by accident > every single change to the setup that breaks a side makes the link fail
+packages/core/test/link.test.ts > the two-way link, failing > fails when the card served is not the card whose hash the owner pinned, and does not follow what that card says
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯

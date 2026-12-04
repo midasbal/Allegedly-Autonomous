@@ -1,0 +1,185 @@
+K 0x15810359622813335C15af2B0692372b042D055C; accounts A 3JZnAsLaXSXChyk8DzY9T2jn7v3nZrdzRaBMHACYFcENiiXann, B 3tYL6gbwkyr5D3DhLuJKgxXTFqnjf7NrbEFtw9o1r3qhjV8gZ8, C 3uibpap4R3t1g81qsY2ebE4LTeSzHh2k7ZFMbrmTtnUDCZLDbc
+{
+  "name": "before",
+  "block": {
+    "height": "51597070",
+    "hash": "8fc190f964d770828abe9b330c156c779d4483ee3a14a5dc9ea01a94bed5c5dd"
+  },
+  "ownerOfKey[eip155]": {
+    "owner": "A",
+    "status": "Active"
+  },
+  "agentByExternalReference[eip155]": {
+    "tokenId": "7d06000000000000",
+    "owner": "A",
+    "status": "Active",
+    "hasExternalReference": true
+  },
+  "ownerOfKey[eip155:84532]": {
+    "owner": "B",
+    "status": "Active"
+  },
+  "agentByExternalReference[eip155:84532]": {
+    "tokenId": "7e06000000000000",
+    "owner": "B",
+    "status": "Active",
+    "hasExternalReference": true
+  },
+  "agentOf(T1)": {
+    "owner": "A",
+    "status": "Active",
+    "hasExternalReference": true,
+    "agentWallet": "A"
+  },
+  "view.totalKeyRecords": 540,
+  "view.recordsForK": [
+    {
+      "namespace": "eip155",
+      "keyType": "secp256k1-compressed",
+      "owner": "A",
+      "status": {
+        "Active": []
+      }
+    },
+    {
+      "namespace": "eip155:84532",
+      "keyType": "secp256k1-compressed",
+      "owner": "B",
+      "status": {
+        "Active": []
+      }
+    }
+  ],
+  "view.recordsOwnedBy": {
+    "A": 1,
+    "B": 2,
+    "C": 0
+  },
+  "gate[acceptNamespaces=eip155]": {
+    "accepted": true,
+    "reason": "accepted",
+    "matched": "eip155",
+    "receiptId": "75801b17f8601cdbcb79fa355d1011854274bf135b15d97130edd1bf17de1b62",
+    "verdict": {
+      "decision": "accept",
+      "reason": "accountable"
+    }
+  },
+  "gate[default acceptNamespaces]": {
+    "accepted": false,
+    "reason": "aa_not_accountable:binding_conflict",
+    "matched": null,
+    "receiptId": "4cdddbf029c172912af3cdf4a3534f58d1b92410e07699261dce1de0b0b4036a",
+    "verdict": {
+      "decision": "refuse",
+      "reason": "binding_conflict",
+      "detail": {
+        "records": [
+          {
+            "namespace": "eip155:84532",
+            "owner": "3tYL6gbwkyr5D3DhLuJKgxXTFqnjf7NrbEFtw9o1r3qhjV8gZ8",
+            "status": "Active"
+          },
+          {
+            "namespace": "eip155",
+            "owner": "3JZnAsLaXSXChyk8DzY9T2jn7v3nZrdzRaBMHACYFcENiiXann",
+            "status": "Active"
+          }
+        ]
+      }
+    }
+  }
+}
+dry run: {"dryRun":true,"outcome":"success","detail":"the node would accept it (1907 energy used)","boundKeyAddress":"0x15810359622813335C15af2B0692372b042D055C"}
+sent: {"transaction":"7896bef494b982082f584bf665af19e353fb61398492776071122d8666d348eb","block":"9cecaa50b8eee8caa138051229ff35e27c82280e28876aa365e9b48b26462708","submitToFinalizedMs":4751,"submittedAtMs":1796253270083,"finalizedSeenAtMs":1796253274834,"boundKeyAddress":"0x15810359622813335C15af2B0692372b042D055C"}
+{
+  "name": "after",
+  "block": {
+    "height": "51597075",
+    "hash": "9cecaa50b8eee8caa138051229ff35e27c82280e28876aa365e9b48b26462708"
+  },
+  "ownerOfKey[eip155]": {
+    "owner": "C",
+    "status": "Active"
+  },
+  "agentByExternalReference[eip155]": {
+    "tokenId": "7d06000000000000",
+    "owner": "A",
+    "status": "Active",
+    "hasExternalReference": true
+  },
+  "ownerOfKey[eip155:84532]": {
+    "owner": "B",
+    "status": "Active"
+  },
+  "agentByExternalReference[eip155:84532]": {
+    "tokenId": "7e06000000000000",
+    "owner": "B",
+    "status": "Active",
+    "hasExternalReference": true
+  },
+  "agentOf(T1)": {
+    "owner": "A",
+    "status": "Active",
+    "hasExternalReference": true,
+    "agentWallet": "A"
+  },
+  "view.totalKeyRecords": 540,
+  "view.recordsForK": [
+    {
+      "namespace": "eip155",
+      "keyType": "secp256k1-compressed",
+      "owner": "C",
+      "status": {
+        "Active": []
+      }
+    },
+    {
+      "namespace": "eip155:84532",
+      "keyType": "secp256k1-compressed",
+      "owner": "B",
+      "status": {
+        "Active": []
+      }
+    }
+  ],
+  "view.recordsOwnedBy": {
+    "A": 0,
+    "B": 2,
+    "C": 1
+  },
+  "gate[acceptNamespaces=eip155]": {
+    "accepted": false,
+    "reason": "aa_not_accountable:owner_mismatch",
+    "matched": null,
+    "receiptId": "33726b8635da141b7468d35227686b55b2c827045d8c9338e9bebe198a297be4",
+    "verdict": {
+      "decision": "refuse",
+      "reason": "owner_mismatch"
+    }
+  },
+  "gate[default acceptNamespaces]": {
+    "accepted": false,
+    "reason": "aa_not_accountable:binding_conflict",
+    "matched": null,
+    "receiptId": "3005b83429680de46cc3bd690fc8790348489aef321775a92267a8a508ef5b10",
+    "verdict": {
+      "decision": "refuse",
+      "reason": "binding_conflict",
+      "detail": {
+        "records": [
+          {
+            "namespace": "eip155:84532",
+            "owner": "3tYL6gbwkyr5D3DhLuJKgxXTFqnjf7NrbEFtw9o1r3qhjV8gZ8",
+            "status": "Active"
+          },
+          {
+            "namespace": "eip155",
+            "owner": "3uibpap4R3t1g81qsY2ebE4LTeSzHh2k7ZFMbrmTtnUDCZLDbc",
+            "status": "Active"
+          }
+        ]
+      }
+    }
+  }
+}

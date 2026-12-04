@@ -5,7 +5,7 @@
 // the live Concordium testnet (the fixtures of test/fixtures/namespaces), signed by a throwaway recorder key. The log entries,
 // the anchors and the agent entries are CONSTRUCTED over those receipts by this script: no register-data transaction exists
 // for these anchors (the txHash and block of an anchor record are made up and marked so), which is why the vectors check an
-// anchor offline only; the live anchors of the Stage 4 checks are in ~/aa-evidence and in the threat model. Every broken case
+// anchor offline only; the live anchors of the receipt-log checks are in evidence/receipt-log-and-bundles and in the threat model. Every broken case
 // states by hand which entry or part breaks and why, and the script refuses to write a vector the implementation disagrees with.
 //
 // Usage: AA_VECTOR_KEY_FILE=<throwaway key file> pnpm --filter @allegedly-autonomous/core exec tsx scripts/generate-log-vectors.ts

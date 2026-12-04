@@ -1,0 +1,10 @@
+      Tests  7 failed | 46 passed (53)
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses a PaymentRequired above the limit, before anything is read, and never repeats the input
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses a bundle above the limit, before anything is read, and never repeats the input
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses a payment above the payment limit, before anything is read, and never repeats the input
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses a policy above the limit, before anything is read, and never repeats the input
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses a proof above the limit, before anything is read, and never repeats the input
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses a receipt above the limit, before anything is read, and never repeats the input
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses requirements above the limit, before anything is read, and never repeats the input
+ Test Files  1 failed (1)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯

@@ -2,6 +2,7 @@
   "name": "@allegedly-autonomous/mcp",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "A read-only MCP server over the resolver, the replay, the card check and the bundle verifier.",
   "type": "module",
   "bin": {

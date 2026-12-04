@@ -1,0 +1,9 @@
+{
+  "status": 402,
+  "ok": false,
+  "receiptId": "27f44e9b37e0134b95f797bf5aa31fb8ed94f6b4b1a058989f10e73054087d1c",
+  "settlement": null,
+  "body": {
+    "error": "aa_not_accountable:key_revoked"
+  }
+}

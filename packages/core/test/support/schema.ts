@@ -27,7 +27,7 @@ addFormats(ajv);
 const validate = ajv.compile(JSON.parse(readFileSync(resolve(SPEC_DIR, 'receipt-v1.schema.json'), 'utf8')));
 const validateV2 = ajv.compile(JSON.parse(readFileSync(resolve(SPEC_DIR, 'receipt-v2.schema.json'), 'utf8')));
 
-// The evidence formats (Stage 4): the receipt log (its root is an entry, its anchors file lines are #/$defs/anchorRecord), the agent
+// The evidence formats: the receipt log (its root is an entry, its anchors file lines are #/$defs/anchorRecord), the agent
 // log, and the bundle, which refers to the other two by their ids.
 const LOG_ID = 'https://allegedly-autonomous.example/spec/receipt-log-v1.schema.json';
 const readSpec = (file: string): unknown => JSON.parse(readFileSync(resolve(SPEC_DIR, file), 'utf8'));

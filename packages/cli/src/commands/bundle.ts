@@ -30,6 +30,10 @@ log that covers them with the anchors in it, and, with --agent-log, the agent's 
 holds the SHA-256 of every part and is signed by the recorder key (AA_RECORDER_KEY_FILE) under the prefix
 allegedly-autonomous/bundle/v1:, which no receipt signature can be mistaken for.
 
+For an account, the receipts collected are those where the account is the payer or the owner of the agent the payment
+resolved to. A receipt where the account only received the payment, sponsored it, or is named by a mandate or a pin is not
+part of the bundle.
+
 Verifying OFFLINE checks that the bundle is self-consistent: the manifest signature, every part's hash, every receipt's id and
 recorder signature, the log segment's chain, and that every receipt is in the segment. It does NOT check the chain. With --online
 it also replays every receipt against the chain and reads every anchor transaction from a node; node answers are not signed, so that
@@ -54,7 +58,7 @@ async function loadRecorder(ctx: CliContext): Promise<Recorder> {
   }
 }
 
-export function formatBundleReport(report: BundleReport): string {
+function formatBundleReport(report: BundleReport): string {
   const width = Math.max(...report.checks.map((c) => c.name.length));
   const lines = report.checks.map(
     (c) => `  ${c.result.toUpperCase().padEnd(4)}  ${c.name.padEnd(width)}  ${c.detail}`,

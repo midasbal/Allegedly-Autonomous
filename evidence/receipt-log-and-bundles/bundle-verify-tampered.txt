@@ -1,0 +1,12 @@
+  PASS  bundle.shape        the bundle has the form of a bundle
+  PASS  manifest.signature  the manifest is signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6, the recorder it names
+  FAIL  parts.hashes        receipt/c9e0bddfb42fff18ad3f60b44cc02fe927336b8084d3e74b87580f4d050e4e5e: its SHA-256 is not the one in the manifest
+  FAIL  receipts            receipt/c9e0bddfb42fff18ad3f60b44cc02fe927336b8084d3e74b87580f4d050e4e5e: its id is not the hash of its body
+  PASS  receipts.recorder   the receipts and the manifest are signed by the same recorder
+  PASS  log.segment         entries 1 to 10 form an unbroken chain from the prev the manifest names
+  PASS  log.contains        every receipt in the bundle, and every settlement it carries, is in the log segment
+  WARN  log.anchors         the anchors cover entries 1 to 7; entries 8 to 10 come after the last anchor in the bundle: they are a chain, and nothing says when they existed
+  PASS  agentLog.segment    agent entries 1 to 3 form an unbroken chain
+  PASS  agentLog.agrees     3 agent entries agree with the receipts they name
+scope: OFFLINE: this checks that the bundle is self-consistent (the signatures, the hashes, the log chain, that every receipt is in the log). It does not check the chain: a receipt that does not replay would pass here. Run with --online to replay every receipt and read every anchor from a node you trust.
+result: FAIL

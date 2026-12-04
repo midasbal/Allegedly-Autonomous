@@ -1,0 +1,16 @@
+{
+  "0x8a6bdd82f70547345e352e91860246a6634df137": {
+    "owner": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+    "token": "9806000000000000",
+    "firstReceiptId": "5e0e49cd6ba76db9df6e19ff4ab2b5a792ac3e8d6f933d6454df295bdcc5c5b9",
+    "firstSeenUnix": 1796295882,
+    "updatedUnix": 1796295882
+  },
+  "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id": {
+    "owner": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+    "token": "9806000000000000",
+    "firstReceiptId": "e41b019f8afac04bf312ab409394068c6ca3e90c0027a308ebcd7b3489829511",
+    "firstSeenUnix": 1796296048,
+    "updatedUnix": 1796296048
+  }
+}

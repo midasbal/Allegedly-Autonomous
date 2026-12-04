@@ -1,0 +1,145 @@
+{
+  "v": "2",
+  "id": "33726b8635da141b7468d35227686b55b2c827045d8c9338e9bebe198a297be4",
+  "body": {
+    "type": "allegedly-autonomous/receipt",
+    "kind": "resolution",
+    "notice": "Resolution receipt. Not proof of payment.",
+    "observedAtUnix": "1796253276",
+    "payment": {
+      "requirements": {
+        "scheme": "exact",
+        "network": "eip155:84532",
+        "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "amount": "1000",
+        "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+        "assetTransferMethod": "eip3009",
+        "domain": {
+          "name": "USDC",
+          "version": "2"
+        }
+      },
+      "accepted": {
+        "network": "eip155:84532",
+        "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+        "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+        "amount": "1000"
+      },
+      "authorization": {
+        "from": "0x15810359622813335C15af2B0692372b042D055C",
+        "to": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+        "value": "1000",
+        "validAfter": "0",
+        "validBefore": "1796253336",
+        "nonce": "0xed2f092a9d1952c3a4c6d4609a97e64a76ba8fa03db3211121b6e7ad745cc28d"
+      },
+      "signature": "0xebb485e7e8ee38516815a29ce59c527bd26252a5de7c8718cbb23de7c5ce58a92fbfe59a51dfaf1da7be741f455800e63a70e6069689837784481fa9b577d4191b",
+      "eip712": {
+        "chainId": "84532",
+        "digest": "0xdf157d2bbfdc6e32a8fdc26fbcd1ae3502948be332168509a74e3c944e2d30c9"
+      },
+      "payloadKind": "evm-exact-eip3009",
+      "payloadForm": "eip3009"
+    },
+    "payer": {
+      "kind": "evm-key",
+      "publicKey": "02904b25983462327b3c5c830ee2f296779fde9e1b5595fa805379dee99d3f7d3a",
+      "address": "0x15810359622813335C15af2B0692372b042D055C"
+    },
+    "chain": {
+      "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+      "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+      "block": {
+        "hash": "9cecaa50b8eee8caa138051229ff35e27c82280e28876aa365e9b48b26462708",
+        "height": "51597075",
+        "slotTime": "2026-12-02T23:14:32.605Z"
+      },
+      "keyRegistry": {
+        "index": "12801",
+        "subindex": "0"
+      },
+      "agentRegistry": {
+        "index": "12802",
+        "subindex": "0"
+      }
+    },
+    "binding": {
+      "keyType": "secp256k1-compressed",
+      "accepted": [
+        "eip155"
+      ],
+      "matched": null
+    },
+    "reads": [
+      {
+        "kind": "contract",
+        "id": "ownerOfKey",
+        "contract": {
+          "index": "12801",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8",
+        "entrypoint": "ownerOfKey",
+        "moduleRef": "3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd",
+        "parameterHex": "0600000065697031353514000000736563703235366b312d636f6d707265737365642100000002904b25983462327b3c5c830ee2f296779fde9e1b5595fa805379dee99d3f7d3a",
+        "returnHex": "017f17d8addc2c131660f84a5f77c344f73a439885ff469145bb565b65570921d00600000065697031353514000000736563703235366b312d636f6d707265737365642100000002904b25983462327b3c5c830ee2f296779fde9e1b5595fa805379dee99d3f7d3a16000000657468657265756d2d706572736f6e616c2d7369676e00000000001dca0939a2010000",
+        "namespace": "eip155"
+      },
+      {
+        "kind": "contract",
+        "id": "agentByExternalReference",
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentByExternalReference",
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "parameterHex": "01320000000000000000000000000000000600000065697031353514000000736563703235366b312d636f6d707265737365642100000002904b25983462327b3c5c830ee2f296779fde9e1b5595fa805379dee99d3f7d3a",
+        "returnHex": "01087d060000000000002f46a9001e5798b170c218c780b169c51a9a4ba305e274d799bd1d073142d6ad00000101320000000000000000000000000000000600000065697031353516000000736563703235366b312d756e636f6d707265737365644100000004904b25983462327b3c5c830ee2f296779fde9e1b5595fa805379dee99d3f7d3a28ac0fe77437e1ca82d531b72d7ffd17455fd61b0f49db97eb51220bf0634254012f46a9001e5798b170c218c780b169c51a9a4ba305e274d799bd1d073142d6ad00dd0e2938a20100000000010000000500000070726f6265e101000061616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+        "namespace": "eip155"
+      }
+    ],
+    "decoded": {
+      "matches": [
+        {
+          "namespace": "eip155",
+          "keyOwner": "3uibpap4R3t1g81qsY2ebE4LTeSzHh2k7ZFMbrmTtnUDCZLDbc",
+          "keyStatus": "Active",
+          "agentOwner": "3JZnAsLaXSXChyk8DzY9T2jn7v3nZrdzRaBMHACYFcENiiXann",
+          "agentStatus": "Active",
+          "tokenId": "7d06000000000000"
+        }
+      ],
+      "selected": null,
+      "agentUri": null,
+      "metadataHash": null,
+      "agentWallet": null,
+      "agentWalletIsOwner": null
+    },
+    "policy": {
+      "id": "default",
+      "version": "1",
+      "allowedNetworks": [
+        "eip155:84532"
+      ],
+      "mandate": "off",
+      "acceptNamespaces": [
+        "eip155"
+      ],
+      "modules": "refuse"
+    },
+    "policyHash": "a9c60af1c1a4d16789937b94ba953a67144987e528b4468f525f8e5014455616",
+    "pin": {
+      "result": "none"
+    },
+    "verdict": {
+      "decision": "refuse",
+      "reason": "owner_mismatch"
+    },
+    "recorder": {
+      "address": "0x657D3d4830B3600c08b8B638628773d4D6C756aF"
+    }
+  },
+  "recorderSignature": "0x0dcb763b574398c3279e80077944a666e18c2e184c053cab17b99169afcb79e21fac3fd805df36b772e96b918f63af13e08e707a7b5cd6d5a4e0c9a0efecace81c"
+}

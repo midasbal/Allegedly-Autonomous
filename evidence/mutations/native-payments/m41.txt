@@ -1,0 +1,6 @@
+     × refuses a token the owner did not anchor this presentation for: the wrong token, and a token with no anchor 52ms
+     × refuses a presentation that is not the anchored one, even if it parses, and keeps nothing 41ms
+     × a flood from many clients, each with its own allowance, keeps nothing that was not anchored and is stopped by the shared allowance 226ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed | 1 passed (2)
+      Tests  3 failed | 29 passed (32)

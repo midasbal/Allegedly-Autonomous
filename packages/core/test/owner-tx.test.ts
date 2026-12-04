@@ -24,7 +24,7 @@ const sponsor = throwawayAccount();
 const KEY_REGISTRY = TESTNET_REGISTRY.keyRegistry;
 const AGENT_REGISTRY = TESTNET_REGISTRY.agentRegistry;
 const context = { sponsor: sponsor.address, registry: TESTNET_REGISTRY, nowUnix: NOW };
-// recorded from the live schema encoder (apps/demo/scripts/param-peek.ts): setMetadata(9806..., "aa/mandate", 010203)
+// recorded from the live schema encoder (the CIS-8004 module's embedded schema):setMetadata(9806..., "aa/mandate", 010203)
 const LIVE_SET_METADATA = '0898060000000000000a00000061612f6d616e6461746503000000010203';
 
 const make = async (over: Partial<Parameters<typeof buildOwnerTx>[0]> = {}) =>

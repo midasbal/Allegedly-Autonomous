@@ -1,0 +1,5 @@
+files 3, tests 75, passed 71, failed 4, skipped 0
+FAIL test/owner-sponsor.test.ts: what the sponsor refuses without signing more energy than the call may use
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs an energy above the cap of the call
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs an energy of a million
+FAIL fuzz/owner-tx.fuzz.test.ts: the owner sponsor policy, over every combination of what a client may write co-signs exactly when the call, its registry, the amount, the energy, the expiry, the sponsor and the metadata key are all allowed

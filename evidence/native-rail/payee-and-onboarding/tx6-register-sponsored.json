@@ -1,0 +1,12 @@
+{
+  "registeredFor": "the public key in AA_OPS_PUBLIC_KEY",
+  "transaction": "82fe03ac1ba09688242f288d1bacdde9ae01ff074251440a932c3523bbe4a339",
+  "block": "9c853bc01711a7605dc92012083b466964b4c6292abd854b9a1f865436ae01bd",
+  "submitToFinalizedMs": 5802,
+  "submittedAtMs": 1796292751180,
+  "finalizedSeenAtMs": 1796292756982,
+  "sponsored": {
+    "feeMicroCcd": "34478911",
+    "worstCaseMicroCcd": "80741025"
+  }
+}

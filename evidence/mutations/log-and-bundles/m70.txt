@@ -1,0 +1,9 @@
+files 3, tests 84, passed 76, failed 8, skipped 0
+FAIL test/evidence.test.ts: allegedly bundle a byte changed in a copy of the bundle: offline verify fails and names the part
+FAIL test/bundle.test.ts: tampering is named by part one character of a receipt: that receipt is the part that broke
+FAIL test/bundle.test.ts: tampering is named by part a log entry: the part that broke is named
+FAIL test/bundle.test.ts: tampering is named by part an anchor: the part that broke is named
+FAIL test/bundle.test.ts: tampering is named by part an agent log entry: the part that broke is named
+FAIL test/spec-log-vectors.test.ts: bundle vectors tampered-receipt: the offline checks that fail are the ones the vector says, and the manifest message is the one signed
+FAIL test/spec-log-vectors.test.ts: bundle vectors tampered-log-entry: the offline checks that fail are the ones the vector says, and the manifest message is the one signed
+FAIL test/spec-log-vectors.test.ts: bundle vectors tampered-anchor: the offline checks that fail are the ones the vector says, and the manifest message is the one signed

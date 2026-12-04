@@ -21,7 +21,7 @@ export function isBindingNamespace(value: string): boolean {
   return NAMESPACE.test(value);
 }
 /** Keys are registered in their uncompressed form (65 bytes, 0x04 prefix); lookups use the compressed form. */
-export const BINDING_REGISTER_KEY_TYPE = 'secp256k1-uncompressed';
+const BINDING_REGISTER_KEY_TYPE = 'secp256k1-uncompressed';
 
 const CANONICAL_PREFIX = 'CIS-8/v1/canonical';
 const HEX64 = /^[0-9a-f]{64}$/;

@@ -1,0 +1,4 @@
+  PASS  log.chain        8 entries form an unbroken chain from the first prev (64 zeros) to seq 8, head b1c3f39de272051897c0ab47c6ec4292d720505cb05beb65b5c1f6cbbae76a5d
+  FAIL  anchors.offline  anchor 2 (seq 7) is the first that breaks: anchor_head_not_in_log
+  SKIP  anchors.online   the offline anchor check failed first
+result: FAIL

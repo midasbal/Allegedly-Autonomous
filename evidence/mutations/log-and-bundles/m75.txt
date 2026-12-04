@@ -1,0 +1,8 @@
+files 1, tests 11, passed 4, failed 7, skipped 0
+FAIL test/agent-log.test.ts: the agent log, one entry for every payment attempt a paid call: the receipt id the seller named, the settlement, the payment, the payee check, and the outcome
+FAIL test/agent-log.test.ts: the agent log, one entry for every payment attempt is written before the call returns: the file holds the entry when the outcome arrives
+FAIL test/agent-log.test.ts: the agent log, one entry for every payment attempt a payment the seller refused after it was signed: the receipt id of the refusal, no settlement
+FAIL test/agent-log.test.ts: the agent log, one entry for every payment attempt a seller that names no receipt: the entry says so (a null receipt id), which is what an omission looks like to the audit
+FAIL test/agent-log.test.ts: the agent log survives restarts each run opens the file, verifies it and goes on from its head: three runs are one chain
+FAIL test/agent-log.test.ts: the agent log survives restarts a half-written last line, which a crash leaves, is cut off and the chain goes on
+FAIL test/agent-log.test.ts: the agent log survives restarts a log that has been altered is not written to, and the error says what went ahead

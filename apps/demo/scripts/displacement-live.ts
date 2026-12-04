@@ -1,6 +1,6 @@
-// Stage 2, pass 2, part A. A real displacement test with the Stage 0 THROWAWAYS only (never the demo agent or demo keys).
+// A real displacement test with the THROWAWAY accounts of the first investigation only (never the demo agent or demo keys).
 //
-// Starting state (Stage 0, P1): throwaway key K is Active under the bare eip155 for account A, with agent T1 pointing at it.
+// Starting state (the first investigation): throwaway key K is Active under the bare eip155 for account A, with agent T1 pointing at it.
 // The test: account C submits a fresh binding proof that K signs for C under the bare eip155. One Concordium transaction,
 // dry-run first. Before and after, it reads, at one finalized block each:
 //   - ownerOfKey and agentByExternalReference for K under the bare eip155 (and under eip155:84532, which it does not touch)
@@ -10,7 +10,7 @@
 // so that "replaced" and "a second record added" can be told apart.
 //
 //   tsx scripts/displacement-live.ts
-// Environment: AA_K_KEY_FILE (K's key file), AA_STAGE0_ACCOUNTS (the Stage 0 accounts file: only the labels A, B, C, their
+// Environment: AA_K_KEY_FILE (K's key file), AA_ACCOUNTS_FILE (the accounts file of the throwaway accounts: only the labels A, B, C, their
 // public addresses and C's credential number are used), AA_CONCORDIUM_SEED_FILE, AA_SELLER_PAY_TO, AA_EVIDENCE_DIR.
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,7 +44,7 @@ const compressed = [...hexToBytes(compressedHex)].map(String);
 const uncompressedList = [...uncompressed].map(String);
 
 // only what is needed from the accounts file: three labels, their public addresses, and C's credential number
-const accountsFile = JSON.parse(readFileSync(env('AA_STAGE0_ACCOUNTS'), 'utf8')) as Record<
+const accountsFile = JSON.parse(readFileSync(env('AA_ACCOUNTS_FILE'), 'utf8')) as Record<
   string,
   { address: string; cred: number }
 >;

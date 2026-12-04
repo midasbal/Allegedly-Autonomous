@@ -4,7 +4,7 @@ import { DEFAULT_POLICY } from '../src/policy.js';
 import { decide } from '../src/resolver.js';
 import type { AgentRecordExt, KeyRecord } from '../src/registry.js';
 
-// Owners are real account addresses from the Stage 0 testnet run, used as plain values.
+// Owners are real account addresses from the first testnet investigation, used as plain values.
 const A = '3JZnAsLaXSXChyk8DzY9T2jn7v3nZrdzRaBMHACYFcENiiXann';
 const B = '3tYL6gbwkyr5D3DhLuJKgxXTFqnjf7NrbEFtw9o1r3qhjV8gZ8';
 const NS84532 = 'eip155:84532';
@@ -42,7 +42,7 @@ const decide2 = (views: NamespaceView[], pin?: { expectedOwner?: string; expecte
 
 describe('conflict: the key names different owners under different namespaces', () => {
   it('refuses binding_conflict when both namespaces hold an Active key under different owners', () => {
-    // the case produced live in Stage 0 probe P1: the same key, bound by account A and by account B
+    // the case produced live in the first investigation: the same key, bound by account A and by account B
     const d = decide2([view(NS84532, key(B), agent(B, T2)), view(LEGACY, key(A), agent(A, T1))]);
     expect(d.verdict).toEqual({
       decision: 'refuse',

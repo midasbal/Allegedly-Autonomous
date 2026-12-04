@@ -1,0 +1,4 @@
+      Tests  1 failed | 25 passed (26)
+ FAIL  |main| packages/core/test/link.test.ts > the two-way link, failing > fails when the node names another owner for the agent (agentOf) than the owner the key and the by-key lookup agree on
+ Test Files  1 failed | 1 passed (2)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

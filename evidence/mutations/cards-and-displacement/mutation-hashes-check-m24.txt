@@ -1,0 +1,5 @@
+63d7f89328d9ee42731e78c1167e19a0ea4b713eecb6305049aed295492878da  packages/core/src/node.ts
+3e083b207c0bfddf86de21776b55cbd6cb825bd5db70efe743148e1d06ec3877  packages/core/src/card.ts
+51ed5cde930bf5ed17dc1860dae59a6a86f888b59fde5f578a12a47423260ad0  packages/core/src/accountability.ts
+0d0a065087c9ebf348e9c7dcbfb50a421a12746f4df48c159ccd40bbcba81867  packages/core/src/decide-v2.ts
+f487b01b7e7c09619e1ba13b0609589119240f2dc95c560a3ad0297112e8873c  apps/demo/src/ops.ts

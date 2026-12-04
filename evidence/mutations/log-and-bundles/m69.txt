@@ -1,0 +1,3 @@
+files 2, tests 36, passed 34, failed 2, skipped 0
+FAIL test/evidence.test.ts: allegedly audit does not pass an audit that matched no entry: a seller named by another origin than the agent wrote down audited nothing
+FAIL test/audit.test.ts: what the audit does not judge an audit that matched no entry has audited nothing and does not pass

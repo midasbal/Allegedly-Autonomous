@@ -1,0 +1,16 @@
+agent token   9806000000000000 (JyP9WknsvLHz9ARV4cw7U), Active
+owner         4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN
+block         height 51611332, 62f44a9db373... (finalized), slot time 2026-12-03T07:09:46.605Z
+anchor        v=1;sha256=b5762257c7c0a6d9b853b32d1b51a1b1398d782e0428ecb3afab23431670e736   (chain)
+presentation  b5762257c7c0a6d9b853b32d1b51a1b1398d782e0428ecb3afab23431670e736
+  hash                     PASS
+  proof                    PASS
+  status                   PASS
+  owner                    PASS
+  nonce                    PASS
+  context                  PASS
+  freshness                PASS
+  statement:minAge         PASS
+  statement:idNotExpired   PASS
+  statement:countryIn      PASS
+ATTESTATION   VALID

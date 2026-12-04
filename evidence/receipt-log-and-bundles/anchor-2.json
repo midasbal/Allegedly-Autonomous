@@ -1,0 +1,19 @@
+{
+  "dryRun": false,
+  "claim": {
+    "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+    "seq": "7",
+    "head": "e5780420de208d9fb02a301fc9b25c2c5c96eb629f070ff6a82e8f45b29afa71"
+  },
+  "bytes": 81,
+  "registerDataLimitBytes": 256,
+  "dataHex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea5773840000000000000007e5780420de208d9fb02a301fc9b25c2c5c96eb629f070ff6a82e8f45b29afa71",
+  "anchor": {
+    "txHash": "8f8a617ad9408e3b3431ee8c6cb5caa48c3e66f4b7ee5b526be527cc8475b16f",
+    "block": "7bebe23409c3d17534c861aef92a3d49b718041a37e71fb67c8d3d2be0a4bc3e",
+    "seq": "7",
+    "head": "e5780420de208d9fb02a301fc9b25c2c5c96eb629f070ff6a82e8f45b29afa71",
+    "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+    "atUnix": "1796296068"
+  }
+}

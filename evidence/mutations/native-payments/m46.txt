@@ -1,0 +1,4 @@
+     × payments that name the wallet as sender but are signed with another key are throttled by their client, and the wallet pays no allowance 130ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed (1)
+      Tests  1 failed | 12 passed (13)

@@ -1,0 +1,6 @@
+files 3, tests 45, passed 40, failed 5, skipped 0
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign when the advertised key does not hash to payTo: an advertisement for another address
+FAIL test/payee-agent.test.ts: the agent with payee "record" (the default) and "off" records that the payee is not accountable and pays anyway
+FAIL test/payee.test.ts: the EVM payee reads nothing when the advertised key does not hash to payTo: the claim cannot hold, whatever the chain says
+FAIL test/payee.test.ts: the EVM payee does not accept a key bound to someone else because it hashes to payTo of another seller
+FAIL fuzz/payee.fuzz.test.ts: payee resolution, over every combination of the chain and the claim EVM: accountable exactly when the key hashes to payTo, the namespace is the payment network, the key is bound, an Active agent of the same owner stands behind it, and it is the agent named

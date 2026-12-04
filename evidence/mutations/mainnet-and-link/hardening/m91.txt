@@ -1,0 +1,6 @@
+      Tests  3 failed | 38 passed (41)
+ Test Files  2 failed | 1 passed (3)
+packages/core/test/link-live.test.ts > the recorded live link > replays to exactly the report the live run made
+packages/core/test/link.test.ts > the two-way link, failing > fails when the pinned bytes do not name the CIS-8004 agent, even if a later request would show a document that does
+packages/core/test/link.test.ts > the two-way link, failing > uses the pinned bytes when the tokenURI is the agent_uri, and does not fetch the card a second time (a host that answers differently the second time gains nothing)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯

@@ -10,7 +10,6 @@ export {
   parseRequirements,
   normalizeSignature,
   recoverSigner,
-  transferAuthorizationDigest,
   type EvaluateOptions,
   type PaymentEvaluation,
 } from './payment.js';
@@ -40,14 +39,12 @@ export type {
 } from './chain/reader.js';
 export {
   DEFAULT_DEADLINE_MS,
-  DEFAULT_TESTNET_NODE,
   GrpcWebChainReader,
   type GrpcWebReaderOptions,
 } from './chain/grpc-web-reader.js';
 export {
   CrossCheckError,
   FailoverChainReader,
-  endpointId,
   parseEndpointList,
   type EndpointConfig,
   type FailoverOptions,
@@ -87,7 +84,6 @@ export {
   readAgentByExternalReferenceExt,
   readAgentOfExt,
   readAgentOfWithKey,
-  parseExternalKey,
   readAgentOf,
   readAgentWallet,
   parseAgentWallet,
@@ -115,7 +111,6 @@ export {
 
 export {
   LEGACY_NAMESPACE,
-  MAX_ACCEPT_NAMESPACES,
   defaultAcceptNamespaces,
   evmChainId,
   isNamespace,
@@ -149,9 +144,6 @@ export {
   ATTESTATION_CHECK_DETAILS,
   ATTESTATION_FAILURES,
   ATTESTATION_KEY,
-  ATTESTATION_MODES,
-  ATTESTATION_NONCE_DOMAIN,
-  MAX_ATTESTATION_AGE_SECONDS,
   MAX_PRESENTATION_BYTES,
   anchorText,
   applyAttestation,
@@ -199,7 +191,6 @@ export {
   buildPresentation,
   checkAttestation,
   looksLikePresentation,
-  readChainFacts,
   statementsFor,
   type BuildPresentationInput,
   type ChainFacts,
@@ -210,8 +201,6 @@ export { effectivePolicy, resolveV2, type ResolutionV2, type ResolveInputV2 } fr
 export { parsePolicyV2 } from './policy.js';
 
 export {
-  RECEIPT_VERSION,
-  RECEIPT_VERSION_V2,
   RECORDER_MESSAGE_PREFIX,
   RECORDER_MESSAGE_PREFIX_V2,
   assertAnyReceiptShape,
@@ -281,7 +270,6 @@ export {
 
 export {
   ACCOUNTABILITY_EXTENSION_KEY,
-  ACCOUNTABILITY_SPEC_VERSION,
   ADVERT_SCHEMA,
   advertAsExtension,
   buildAdvert,
@@ -300,7 +288,6 @@ export {
 
 export {
   MAX_OWNER_EXPIRY_SECONDS,
-  MAX_OWNER_SIGNATURES,
   OWNER_CALLS,
   OWNER_METADATA_KEYS,
   checkOwnerTransaction,
@@ -333,7 +320,6 @@ export {
   isConcordiumAccount,
   CCD_ACCOUNT_NAMESPACE,
   CCD_PAYLOAD_KIND,
-  MAX_CCD_EXPIRY_SECONDS,
   MAX_EXECUTION_ENERGY,
   tokenInvalidOf,
   worstCaseFeeMicroCcd,
@@ -357,7 +343,6 @@ export {
   HEX64,
   buildChainEntry,
   chainEntryHash,
-  nextSeq,
   verifyHashChain,
   type ChainBreak,
   type ChainBreakReason,
@@ -367,7 +352,6 @@ export {
   ANCHOR_BYTES,
   ANCHOR_TAG,
   REGISTER_DATA_MAX_BYTES,
-  RECEIPT_LOG_KINDS,
   anchorBytesOfEventHex,
   buildReceiptLogEntry,
   decodeLogAnchor,
@@ -386,7 +370,6 @@ export {
   type ReceiptLogKind,
 } from './receipt-log.js';
 export {
-  AGENT_OUTCOMES,
   buildAgentLogEntry,
   isAgentLogEntry,
   verifyAgentLog,
@@ -405,12 +388,9 @@ export {
 } from './audit.js';
 export {
   BUNDLE_SIGNATURE_PREFIX,
-  BUNDLE_TYPE,
-  BUNDLE_VERSION,
   OFFLINE_SCOPE,
   ONLINE_SCOPE,
   buildBundle,
-  bundleShapeProblem,
   manifestMessage,
   parseRelationship,
   receiptMatchesRelationship,
@@ -427,7 +407,7 @@ export {
   type RelationshipKind,
 } from './bundle.js';
 export { isPublishable } from './publishable.js';
-export { HIDDEN_RANGES, escapeHiddenForJson, isHiddenCodePoint, replaceHidden } from './hidden-text.js';
+export { escapeHiddenForJson, isHiddenCodePoint, replaceHidden } from './hidden-text.js';
 export {
   ERC8004_IDENTITY_REGISTRIES,
   LINK_NOTICE,

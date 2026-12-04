@@ -57,7 +57,7 @@ describe('card evidence is never an input to a payment verdict', () => {
         /from '\.\/card\.js'/.test(read(`core/src/${f}`)) ||
         /from '\.\/node\.js'/.test(read(`core/src/${f}`)),
     );
-    // card.ts is imported by the entry point (a re-export), by the fetcher (its types) and by the link check (Stage 5), which is
+    // card.ts is imported by the entry point (a re-export), by the fetcher (its types) and by the link check, which is
     // itself off the payment path (next test), and by nothing else
     expect(users.sort()).toEqual(['index.ts', 'link.ts', 'node.ts']);
   });

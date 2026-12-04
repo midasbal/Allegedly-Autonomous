@@ -1,0 +1,9 @@
+{
+  "keyRegistry": [
+    {
+      "moduleRef": "3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd",
+      "note": "The CIS-8 module of the key registry, unchanged from the built-in set. Test set for live check b: the CIS-8004 module is left out on purpose."
+    }
+  ],
+  "agentRegistry": []
+}

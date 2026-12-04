@@ -1,0 +1,21 @@
+{
+  "namespace": "eip155:84532",
+  "evmAddress": "0x8A6bDd82F70547345E352E91860246a6634dF137",
+  "block": {
+    "height": "51611191",
+    "hash": "72a3e88c784df7cddfeb5c67935f7a5ba907444eb56faf843246312ba96ff250"
+  },
+  "key": {
+    "owner": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+    "status": "Active"
+  },
+  "agent": {
+    "tokenId": "9806000000000000",
+    "owner": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+    "status": "Active",
+    "agentWallet": "4jipdzJvv9RJhAddP1fhvvJEmnGRLW6kQTDCBLWCCQfUR86XqN",
+    "hasExternalReference": true,
+    "revocationReason": null,
+    "revokedAt": null
+  }
+}

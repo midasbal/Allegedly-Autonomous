@@ -1,0 +1,12 @@
+      Tests  9 failed | 77 passed (86)
+ Test Files  2 failed | 1 passed (3)
+packages/mcp/test/provenance.test.ts > identifier-shaped instructions planted in a PaymentRequired > come back wrapped from check_payee: the chosen requirement is the seller's, and so is an advertisement it can
+packages/mcp/test/provenance.test.ts > identifier-shaped instructions planted in a card > come back wrapped from check_card, in every field the card parser reads and in none it does not
+packages/mcp/test/provenance.test.ts > identifier-shaped instructions planted in requirements and the payment > come back wrapped from resolve_payment, whatever field of the requirements they sit in
+packages/mcp/test/provenance.test.ts > identifier-shaped instructions planted in requirements and the payment > come back wrapped in a caller policy (its id and version are the caller's words)
+packages/mcp/test/provenance.test.ts > identifier-shaped instructions planted in requirements and the payment > come back wrapped when the payment itself carries them (its accepted echo and its extra)
+packages/mcp/test/untrusted.test.ts > wrapBySpec: wrapping is the default > keeps a string only where the spec allows it AND the value is in that position's narrow format
+packages/mcp/test/untrusted.test.ts > wrapBySpec: wrapping is the default > property: no string of a value is left outside an untrusted field, at the positions of any tool result
+packages/mcp/test/untrusted.test.ts > wrapBySpec: wrapping is the default > wraps every string and renames every key at a position the spec does not describe
+packages/mcp/test/untrusted.test.ts > wrapBySpec: wrapping is the default > wraps identifier-shaped instructions planted as values and as keys at every position of every tool result
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯

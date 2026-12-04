@@ -1,4 +1,4 @@
-"""Independent verifier for the receipt log, the anchor data, the agent log and the dispute bundle (Stage 4).
+"""Independent verifier for the receipt log, the anchor data, the agent log and the dispute bundle.
 
 It reads receipt-log-v1.vectors.json or bundle-v1.vectors.json and re-derives, with the standard library only and no code from
 the TypeScript implementation, what each vector says:

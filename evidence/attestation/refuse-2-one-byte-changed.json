@@ -1,0 +1,27 @@
+{
+  "status": 402,
+  "ok": false,
+  "receiptId": "53dc17f4088637024ddbda3d86bd9fa6da976babc9fb173fce69294d775e00e7",
+  "settlement": null,
+  "body": {
+    "error": "aa_not_accountable:attestation_invalid:hash"
+  },
+  "preflight": {
+    "mode": "auto",
+    "advertised": true,
+    "ran": true,
+    "refused": false,
+    "verdict": {
+      "decision": "accept",
+      "reason": "accountable"
+    },
+    "block": {
+      "height": "51611397",
+      "hash": "8b8873b749573dcabb7e5180f8a511f8296ea5e6d74ce569f8f4856be2a97430"
+    }
+  },
+  "attestation": {
+    "sha256": "f5aa22a5dd32e69492196b5f1f84e7631a0f0a9db065ed1ace2a9cbac8b8069e",
+    "sent": true
+  }
+}

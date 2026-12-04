@@ -1,0 +1,18 @@
+== verify_vectors.py receipt-v1
+refuse-rate-limited-before-any-chain-read: ok
+recorder message string (v1 prefix): ok
+== verify_vectors.py receipt-v2
+a-v2-body: ok
+recorder message string (v2 prefix): ok
+== verify_binding_vectors.py binding-proof-v1
+format-label-with-control-character: ok
+format-index-above-2-pow-64: ok
+== verify_binding_vectors.py binding-proof-v2
+format-namespace-empty-chain-id: ok
+format-proof-and-request-versions-differ: ok
+== verify_log_vectors.py receipt-log-v1
+agent log deleted-entry: ok
+agent log unknown-outcome: ok
+== verify_log_vectors.py bundle-v1
+bundle live-authorization: log.anchors: ok
+bundle live-authorization: agentLog.segment: ok

@@ -1,0 +1,19 @@
+finalized block 51594931 (cba84a03ebfd...), key K address 0x15810359622813335C15af2B0692372b042D055C
+
+state before: K under eip155 is held by A (Active)
+state before: K under eip155:84532 is held by B (Active)
+state before: K under eip155:999999 is held by nobody
+
+Q1. C submits a fresh proof K signed for C, under the bare eip155 (Active for A):
+    ACCEPTED (the node would execute it)
+Q2. C submits a fresh proof K signed for C, under eip155:84532 (Active for B):
+    ACCEPTED (the node would execute it)
+Control 1. B submits a proof K signed for A, under the bare eip155 (must be rejected: the account is not the submitter):
+    REJECTED {"tag":"RejectedReceive","contractAddress":{"index":"12801","subindex":"0","__type":"ccd_contract_address"},"receiveName":"CIS-8.registerExternalKey","rejectReason":-7100,"parameter":"0600000065697031353516000000736563703235366b312d756e636f6d707265737365644100000004904b25983462327b3c5c830ee2f296779fde9e1b5595fa805379dee99d3f7d3a28ac0fe77437e1ca82d531b72d7ffd17455fd61b0f49db97eb51220bf063425416000000657468657265756d2d706572736f6e616c2d7369676e41000000a864a173fac341b1ed94a1ada32202645d27874de62fccede28a9651c4ca4e257ff0e28ee9af539c46b6b2b8d51bb5dc30966d0070965e91782b3ba95f2e2b221c00000000"}
+Control 2. C submits a fresh proof K signed for C, under eip155:999999 (K bound by nobody there: must be accepted):
+    ACCEPTED (the node would execute it)
+Control 3. A submits a fresh proof K signed for A under the bare eip155, the binding A already holds:
+    ACCEPTED (the node would execute it)
+
+state after (a dry run changes nothing): K under eip155 is held by A (Active)
+state after: K under eip155:84532 is held by B (Active)

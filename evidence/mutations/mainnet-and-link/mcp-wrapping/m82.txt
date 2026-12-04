@@ -1,0 +1,5 @@
+      Tests  2 failed | 66 passed (68)
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > untrusted() > replaces hidden characters, one for one
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > wrapOutside: nothing a third party wrote is left outside an untrusted field > property: text inside an untrusted field has no hidden or bidirectiona
+ Test Files  1 failed | 1 passed (2)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯

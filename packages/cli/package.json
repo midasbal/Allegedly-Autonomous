@@ -2,6 +2,7 @@
   "name": "@allegedly-autonomous/cli",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Command line tools for resolving payments and replaying receipts.",
   "type": "module",
   "bin": {

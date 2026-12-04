@@ -17,15 +17,15 @@ mkdirSync(target, { recursive: true });
 const vectors = JSON.parse(
   readFileSync(resolve(here, '../../../spec/vectors/binding-proof-v1.vectors.json'), 'utf8'),
 ) as { vectors: { name: string; proof: unknown }[] };
-const m0c = vectors.vectors.find((v) => v.name === 'valid-accepted-by-testnet-in-m0c')!.proof;
-writeFileSync(join(target, 'm0c-proof.json'), `${JSON.stringify(m0c, null, 2)}\n`);
+const acceptedProof = vectors.vectors.find((v) => v.name === 'valid-accepted-by-testnet')!.proof;
+writeFileSync(join(target, 'accepted-proof.json'), `${JSON.stringify(acceptedProof, null, 2)}\n`);
 
 const work = mkdtempSync(join(tmpdir(), 'allegedly-record-bind-'));
 // The public test key 0x01 repeated. It is not a secret and holds nothing.
 const keyFile = join(work, 'key');
 writeFileSync(keyFile, `0x${'01'.repeat(32)}\n`, { mode: 0o600 });
-const m0cFile = join(work, 'm0c-proof.json');
-writeFileSync(m0cFile, JSON.stringify(m0c));
+const acceptedProofFile = join(work, 'accepted-proof.json');
+writeFileSync(acceptedProofFile, JSON.stringify(acceptedProof));
 
 async function scenario(name: string, args: string[]): Promise<void> {
   const reader = new RecordingChainReader(new GrpcWebChainReader());
@@ -50,8 +50,8 @@ async function scenario(name: string, args: string[]): Promise<void> {
 }
 
 try {
-  await scenario('m0c-status', ['bind', 'status', '--proof', m0cFile]);
-  await scenario('m0c-verify-chain', ['bind', 'verify', m0cFile, '--chain']);
+  await scenario('accepted-status', ['bind', 'status', '--proof', acceptedProofFile]);
+  await scenario('accepted-verify-chain', ['bind', 'verify', acceptedProofFile, '--chain']);
   await scenario('key-0x01-status', ['bind', 'status', '--key-file', keyFile]);
 } finally {
   rmSync(work, { recursive: true, force: true });

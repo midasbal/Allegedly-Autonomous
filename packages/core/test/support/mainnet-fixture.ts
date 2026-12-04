@@ -1,4 +1,4 @@
-// Test support: the Stage 5 mainnet reads, RECORDED from the live Concordium mainnet and the open internet by
+// Test support: the mainnet reads, RECORDED from the live Concordium mainnet and the open internet by
 // scripts/mainnet-resolve.ts, replayed offline. Nothing here reaches a network.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -32,7 +32,7 @@ export interface MainnetFixture {
 }
 
 export const loadMainnetFixture = (): MainnetFixture =>
-  JSON.parse(readFileSync(resolve(FIXTURES_DIR, 'mainnet/stage5-reads.json'), 'utf8')) as MainnetFixture;
+  JSON.parse(readFileSync(resolve(FIXTURES_DIR, 'mainnet/reads.json'), 'utf8')) as MainnetFixture;
 
 /** The recorded card fetches, as a CardFetcher. A URL that was not fetched in the recording fails closed. */
 export const recordedFetcher =

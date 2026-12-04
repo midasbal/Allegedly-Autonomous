@@ -1,0 +1,16 @@
+{
+  "dry": {
+    "dryRun": true,
+    "outcome": "success",
+    "detail": "the node would accept it (1878 energy used)",
+    "boundKeyAddress": "0x8A6bDd82F70547345E352E91860246a6634dF137"
+  },
+  "sent": {
+    "transaction": "7167b2b3b19b6a755ed8fc228ac7d6d783e36d9c4767fea5c2847432fed3b059",
+    "block": "4309ae3818878d666a4dfc3a22ae4c564f8b1765a7859b2c82a48737d635f79f",
+    "submitToFinalizedMs": 5572,
+    "submittedAtMs": 1796281487267,
+    "finalizedSeenAtMs": 1796281492839,
+    "boundKeyAddress": "0x8A6bDd82F70547345E352E91860246a6634dF137"
+  }
+}

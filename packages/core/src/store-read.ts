@@ -14,7 +14,7 @@ export const RECEIPTS_FILE = 'receipts.jsonl';
 export const RECEIPT_LOG_FILE = 'receipt-log.jsonl';
 export const ANCHORS_FILE = 'log-anchors.jsonl';
 /** The largest file this reads, in bytes. */
-export const MAX_STORE_FILE_BYTES = 256 * 1024 * 1024;
+const MAX_STORE_FILE_BYTES = 256 * 1024 * 1024;
 
 export interface StoreContents {
   /** The directory that holds the files. */

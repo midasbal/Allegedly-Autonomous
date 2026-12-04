@@ -1,0 +1,34 @@
+{
+  "status": 0,
+  "ok": false,
+  "receiptId": null,
+  "settlement": null,
+  "body": {
+    "error": "payee_refused",
+    "reason": "payee_not_accountable:payee_key_mismatch"
+  },
+  "preflight": {
+    "mode": "auto",
+    "advertised": false,
+    "ran": false,
+    "refused": false
+  },
+  "payee": {
+    "policy": "require",
+    "checked": true,
+    "accountable": false,
+    "reason": "payee_key_mismatch",
+    "rail": "evm",
+    "payTo": "0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f",
+    "owner": null,
+    "token": null,
+    "namespace": null,
+    "block": null,
+    "reads": [],
+    "refused": true
+  },
+  "attestation": {
+    "sha256": null,
+    "sent": false
+  }
+}

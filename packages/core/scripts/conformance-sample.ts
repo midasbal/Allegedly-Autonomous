@@ -1,9 +1,8 @@
 // Builds the sample of keys the conformance run compares, from OUR OWN node scan (not from a hosted service) and, on testnet, from the
-// public keys of the throwaway key files of earlier stages (key material is read to derive a public key and is never written or
-// printed: the sample holds public keys only). No hosted request is made here.
-//   node --import tsx scripts/conformance-sample.ts <mainnet|testnet> <scan.jsonl> <out.json>
+// public keys of the throwaway key files in AA_SAMPLE_KEY_DIR (key material is read to derive a public key and is never written or
+// printed: the sample holds public keys only, labelled by an index). No hosted request is made here.
+//   AA_SAMPLE_KEY_DIR=<dir of key files> node --import tsx scripts/conformance-sample.ts <mainnet|testnet> <scan.jsonl> <out.json>
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { privateKeyToAccount } from 'viem/accounts';
 
@@ -115,24 +114,25 @@ if (networkArg === 'mainnet') {
   for (const l of scan.filter((x) => evm(x) && statusOf(x) !== 'Active').slice(0, 3))
     add(asSample(l, 'key of a revoked agent'));
   for (const l of scan.filter((x) => !evm(x)).slice(0, 2)) add(asSample(l, 'key that is not an EVM key'));
-  // the throwaway keys of earlier stages: bound, revoked, transferred, unlinked and never-bound cases are among them
+  // the throwaway keys of the testnet checks (bound, revoked, transferred, unlinked and never-bound cases are among them): every
+  // `.key` file directly in the directory named by AA_SAMPLE_KEY_DIR, and in its immediate subdirectories. Only the PUBLIC key
+  // derived from each is used, and the sample is labelled by an index, not by the file's name.
   const files: string[] = [];
-  const secrets = resolve(homedir(), 'aa-secrets');
-  for (const f of readdirSync(secrets))
-    if (/^(evm-m0.*|base-sepolia-.*)\.key$/.test(f)) files.push(resolve(secrets, f));
-  for (const d of ['stage2', 'stage2p3'])
-    for (const f of readdirSync(resolve(secrets, d)))
-      if (f.endsWith('.key')) files.push(resolve(secrets, d, f));
+  const keyDir = process.env['AA_SAMPLE_KEY_DIR'];
+  if (keyDir === undefined || keyDir === '') throw new Error('set AA_SAMPLE_KEY_DIR');
+  for (const entry of readdirSync(keyDir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name.endsWith('.key')) files.push(resolve(keyDir, entry.name));
+    if (entry.isDirectory())
+      for (const f of readdirSync(resolve(keyDir, entry.name)))
+        if (f.endsWith('.key')) files.push(resolve(keyDir, entry.name, f));
+  }
   files.sort();
   let n = 0;
   for (const file of files) {
     const text = readFileSync(file, 'utf8').trim();
     if (!/^0x[0-9a-fA-F]{64}$/.test(text)) continue;
     const account = privateKeyToAccount(text as `0x${string}`);
-    const name = file
-      .split('/')
-      .pop()!
-      .replace(/\.key$/, '');
+    const name = `throwaway-${String(n + 1).padStart(2, '0')}`;
     for (const namespace of n < 20 ? ['eip155:84532'] : ['eip155:84532', 'eip155']) {
       add({
         id: `testnet:${name}@${namespace}`,
@@ -140,8 +140,8 @@ if (networkArg === 'mainnet') {
         keyType: 'secp256k1-uncompressed',
         namespace,
         keyHex: account.publicKey.slice(2),
-        source: `a throwaway key file of an earlier stage (${name})`,
-        category: 'key of an earlier stage',
+        source: `the public key of a throwaway test key (${name})`,
+        category: 'key of an earlier test run',
         token: null,
       });
     }

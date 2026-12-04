@@ -1,0 +1,14 @@
+{
+  "dry": {
+    "dryRun": true,
+    "outcome": "success",
+    "detail": "the node would accept it (3349 energy used)"
+  },
+  "sent": {
+    "transaction": "48c5799c03a90959664764548b8dd302912773df78f4e838105e2425f04cb035",
+    "block": "6ffeb0f2d1fa35bcf8ded21bbd7539a6d1c8a77f0b21b68f8e72cd12f90fd177",
+    "submitToFinalizedMs": 5011,
+    "submittedAtMs": 1796281499899,
+    "finalizedSeenAtMs": 1796281504910
+  }
+}

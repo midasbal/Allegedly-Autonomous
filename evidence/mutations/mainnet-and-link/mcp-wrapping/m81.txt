@@ -1,0 +1,4 @@
+      Tests  1 failed | 52 passed (53)
+ FAIL  |main| packages/mcp/test/mcp.test.ts > oversized input > refuses an input with more elements than the element limit, however small each is
+ Test Files  1 failed (1)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

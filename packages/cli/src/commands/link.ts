@@ -32,7 +32,7 @@ finalized: a freshly registered agent is not finalized yet, and --evm-finality s
 --evm-rpc defaults to AA_EVM_RPC_URL, then ${DEFAULT_EVM_RPC}.
 Exit code 0 means the link holds in both directions, 1 means it does not, 2 means bad usage.`;
 
-export function formatLinkReport(report: LinkReport): string {
+function formatLinkReport(report: LinkReport): string {
   const lines = [
     `token         ${report.token} (${report.network})`,
     '',

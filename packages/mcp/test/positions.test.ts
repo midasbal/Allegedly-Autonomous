@@ -370,7 +370,7 @@ describe('F7: the snapshot of what real receipts leave wrapped', () => {
           ...(v.recorderSignature ? { recorderSignature: v.recorderSignature } : {}),
         },
       });
-    for (const dir of ['live-stage2', 'live-stage3', 'live-stage5']) {
+    for (const dir of ['live-gate-receipts', 'live-native-rail', 'live-link']) {
       for (const file of readdirSync(resolve(FIXTURES, dir))
         .filter((f) => f.endsWith('.json'))
         .sort()) {
@@ -393,16 +393,16 @@ describe('F7: the snapshot of what real receipts leave wrapped', () => {
     return out;
   }
   /** The receipts the snapshot reads, by source. A vector or a fixture that goes missing (or stops being a receipt) changes a count. */
-  const EXPECTED_RECEIPTS = { vectors: 33, stage2: 17, stage3: 9, stage5: 0, total: 59 } as const;
+  const EXPECTED_RECEIPTS = { vectors: 33, gateReceipts: 17, nativeRail: 9, link: 0, total: 59 } as const;
 
   it('reads exactly the receipts there are: every vector, and every fixture file of the two receipt directories', () => {
     const all = receipts();
     const from = (prefix: string): number => all.filter((r) => r.name.startsWith(prefix)).length;
     expect(from('vector ')).toBe(EXPECTED_RECEIPTS.vectors);
-    expect(from('fixture live-stage2/')).toBe(EXPECTED_RECEIPTS.stage2);
-    expect(from('fixture live-stage3/')).toBe(EXPECTED_RECEIPTS.stage3);
-    // live-stage5 holds the link fixture, which is a report and not a receipt
-    expect(from('fixture live-stage5/')).toBe(EXPECTED_RECEIPTS.stage5);
+    expect(from('fixture live-gate-receipts/')).toBe(EXPECTED_RECEIPTS.gateReceipts);
+    expect(from('fixture live-native-rail/')).toBe(EXPECTED_RECEIPTS.nativeRail);
+    // live-link holds the link fixture, which is a report and not a receipt
+    expect(from('fixture live-link/')).toBe(EXPECTED_RECEIPTS.link);
     expect(all).toHaveLength(EXPECTED_RECEIPTS.total);
     // the vectors file holds exactly those vectors, and every fixture file of the two receipt directories came out as a receipt
     const vectorFile = JSON.parse(
@@ -410,8 +410,8 @@ describe('F7: the snapshot of what real receipts leave wrapped', () => {
     ) as { vectors: unknown[] };
     expect(vectorFile.vectors).toHaveLength(EXPECTED_RECEIPTS.vectors);
     for (const [dir, expected] of [
-      ['live-stage2', EXPECTED_RECEIPTS.stage2],
-      ['live-stage3', EXPECTED_RECEIPTS.stage3],
+      ['live-gate-receipts', EXPECTED_RECEIPTS.gateReceipts],
+      ['live-native-rail', EXPECTED_RECEIPTS.nativeRail],
     ] as const)
       expect(
         readdirSync(resolve(FIXTURES, dir)).filter((f) => f.endsWith('.json')),
@@ -506,7 +506,7 @@ describe('F7: the snapshot of what real receipts leave wrapped', () => {
         .map((r) => r.name),
     ).toEqual([
       'vector mandate-refuse-payee-outside-list',
-      'fixture live-stage2/mandate-refuse-payee-outside-list',
+      'fixture live-gate-receipts/mandate-refuse-payee-outside-list',
     ]);
   });
 });

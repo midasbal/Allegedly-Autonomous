@@ -1,0 +1,6 @@
+      Tests  3 failed | 18 passed (21)
+ FAIL  |main| packages/core/test/link.test.ts > the link check never passes by accident > property: of every single change to the setup, only the changes that keep every side linked still pass
+ FAIL  |main| packages/core/test/link.test.ts > the two-way link, failing > fails when the document at the ERC-8004 tokenURI does not name the CIS-8004 agent
+ FAIL  |main| packages/core/test/link.test.ts > the two-way link, failing > fails when the document at the tokenURI names another CIS-8004 token
+ Test Files  1 failed (1)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯

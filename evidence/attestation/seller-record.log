@@ -1,0 +1,12 @@
+{"t":"2026-12-03T07:13:11.152Z","level":"info","msg":"listening","host":"127.0.0.1","port":4021,"network":"eip155:84532","recorder":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","payTo":"0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f","tofu":"owner","mandate":"enforce","attestation":"record","advertise":true,"facilitator":"self","facilitatorUrl":"http://127.0.0.1:4022","nodes":"tls://grpc.testnet.concordium.com:20000","crossCheck":false,"modules":"refuse","trustedModulesFile":false,"skippedReceiptLines":0}
+{"t":"2026-12-03T07:13:12.149Z","level":"info","msg":"recorder","address":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","accountable":true,"reason":"accountable","namespace":"eip155","owner":"3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs","token":"5d06000000000000"}
+{"t":"2026-12-03T07:13:12.248Z","level":"info","msg":"warmup","ms":1153}
+{"t":"2026-12-03T07:13:12.248Z","level":"info","msg":"facilitator","ready":true,"attempts":1}
+{"t":"2026-12-03T07:13:19.993Z","level":"info","msg":"request","id":"209585ad-a100-46ab-99b2-f6262544be9d","method":"GET","path":"/health","status":200,"ms":6.5}
+{"t":"2026-12-03T07:13:29.885Z","level":"info","msg":"request","id":"f247de22-d383-4606-8580-ab6155e7502b","method":"GET","path":"/api/ping","status":402,"ms":7.1}
+{"t":"2026-12-03T07:13:31.284Z","level":"info","msg":"request","id":"53917906-631a-4db2-8078-5dd4d579ac83","method":"POST","path":"/attestations","status":201,"ms":18.6}
+{"t":"2026-12-03T07:13:33.256Z","level":"info","msg":"gate","event":"verify","ms":1960.1,"decision":"accept","reason":"accountable","receiptId":"db10645035ff313c","payer":"0x8a6bdd82f70547345e352e91860246a6634df137","blockHeight":"51611443"}
+{"t":"2026-12-03T07:13:35.918Z","level":"info","msg":"gate","event":"settle","ms":1978.5,"decision":"accept","reason":"accountable","mode":"reread","receiptId":"697ed4d1d070d7cd","payer":"0x8a6bdd82f70547345e352e91860246a6634df137","blockHeight":"51611444"}
+{"t":"2026-12-03T07:13:37.592Z","level":"info","msg":"gate","event":"settled","receiptId":"697ed4d1d070d7cd","payer":"0x8a6bdd82f70547345e352e91860246a6634df137","transaction":"0x2b6a9df6c50c686047d79d8b84e92464d6f6f39540d5a539d498a5aedd96fcb1"}
+{"t":"2026-12-03T07:13:37.594Z","level":"info","msg":"request","id":"8716bfda-ee5c-4be3-9ddd-6cf645a85644","method":"GET","path":"/api/ping","status":200,"ms":6302.5,"receiptId":"697ed4d1d070d7cd"}
+{"t":"2026-12-03T07:14:46.153Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

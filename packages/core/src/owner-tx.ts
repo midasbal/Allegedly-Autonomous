@@ -10,7 +10,7 @@ import type { RegistryAddresses } from './types.js';
 // from the signed transaction alone and before any chain read, whether it is exactly one of those calls on exactly the trusted
 // registries and nothing else. It reads the transaction as untrusted input, strictly, and sends nothing.
 //
-// How it is signed (SDK 12.1.0, read in Stage 3 pass 2): a version 1 account transaction names its sponsor in its header (the
+// How it is signed (SDK 12.1.0, read in the payee and owner-sponsor work): a version 1 account transaction names its sponsor in its header (the
 // sponsor's address and signature count), so the sponsor is fixed BEFORE anyone signs. Sender and sponsor sign the SAME digest
 // (SHA-256 of a fixed prefix, the serialized header with the sponsor, and the payload), each with its own keys, so the two
 // signatures do not depend on each other's order; the sender signs first here only so the sponsor never signs what its sender
@@ -19,7 +19,7 @@ import type { RegistryAddresses } from './types.js';
 
 /**
  * The calls a sponsor co-signs, and for each the registry it must be on and the most execution energy it may be signed with.
- * Measured on testnet (Stage 3 pass 2): CIS-8.registerExternalKey used 1,815 energy (2,239 in all, 20.4 CCD), CIS-8004.register
+ * Measured on testnet (the payee and owner-sponsor work): CIS-8.registerExternalKey used 1,815 energy (2,239 in all, 20.4 CCD), CIS-8004.register
  * 3,286 (3,627 in all, 33.0 CCD), CIS-8004.setAgentWallet 2,047, CIS-8004.setMetadata of a mandate 1,935. The caps are three
  * times what was measured, rounded up: room for ordinary variation (a longer value costs more) and nowhere near the 30,000
  * the operator tool signs by default or the millions a hostile sender could write.

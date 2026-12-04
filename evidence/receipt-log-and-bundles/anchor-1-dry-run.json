@@ -1,0 +1,11 @@
+{
+  "dryRun": true,
+  "claim": {
+    "seller": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+    "seq": "4",
+    "head": "8fa2f677eb06082ee73843f84e82d1a9e96778671557d3a46317a33600f68bf1"
+  },
+  "bytes": 81,
+  "registerDataLimitBytes": 256,
+  "dataHex": "61612d6c6f672f76318a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea57738400000000000000048fa2f677eb06082ee73843f84e82d1a9e96778671557d3a46317a33600f68bf1"
+}

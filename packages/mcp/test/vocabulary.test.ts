@@ -104,7 +104,7 @@ describe('every code in real data is in the set', () => {
     readFileSync(resolve(FIXTURES, '../../../../spec/vectors/receipt-v2.vectors.json'), 'utf8'),
   ) as { vectors: { name: string; body: Body }[] };
   for (const v of vectors.vectors) bodies.push({ name: `vector ${v.name}`, body: v.body });
-  for (const dir of ['live-stage2', 'live-stage3'])
+  for (const dir of ['live-gate-receipts', 'live-native-rail'])
     for (const file of readdirSync(resolve(FIXTURES, dir)).filter((f) => f.endsWith('.json'))) {
       const doc = JSON.parse(readFileSync(resolve(FIXTURES, dir, file), 'utf8')) as {
         receipt?: { body?: Body };
@@ -123,8 +123,8 @@ describe('every code in real data is in the set', () => {
     const from = (prefix: string): number => bodies.filter((b) => b.name.startsWith(prefix)).length;
     expect([
       from('vector '),
-      from('live-stage2/'),
-      from('live-stage3/'),
+      from('live-gate-receipts/'),
+      from('live-native-rail/'),
       from('recorded-ns/'),
       from('recorded/'),
     ]).toEqual([33, 17, 9, 12, 12]);

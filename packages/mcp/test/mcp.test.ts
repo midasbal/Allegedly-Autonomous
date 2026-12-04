@@ -728,7 +728,7 @@ describe('check_payee', () => {
 
 describe('replay_receipt over a live recorded receipt, and verify_bundle', () => {
   it('replays the recorded live payee receipt, recorder accountability included', async () => {
-    const name = 'live-stage3/evm-accept-payee-required-recorder-accountable.json';
+    const name = 'live-native-rail/evm-accept-payee-required-recorder-accountable.json';
     const fixture = readFixture<{ receipt: { body: { observedAtUnix: string }; recorderSignature: string } }>(
       name,
     );

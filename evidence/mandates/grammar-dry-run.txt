@@ -1,0 +1,18 @@
+block 51594960; owner 4AT18jNH..., token 6b06000000000000, key "aa/mandate" (10 bytes)
+the limit is 486 bytes for key plus value, so a value may hold 476 bytes
+
+key "aa/mandate" with the value "v": accepted
+
+every character of the grammar, as a one-byte value:
+  accepted: 66 characters (all of them)
+negative controls (a quote, an ampersand, an apostrophe, angle brackets, a backtick, a space):
+  rejected -7208: " & ' < > `
+  accepted: <space>
+
+a full value with one payee: 200 bytes: accepted
+full (asset, max and payees): 8 payees is 501 bytes: rejected -2147483648; 7 payees is the most that fits (458 bytes)
+minimal (payees only): 9 payees is 486 bytes: rejected -2147483648; 8 payees is the most that fits (443 bytes)
+
+edge: a 476-byte value: accepted ; a 477-byte value: rejected -2147483648
+
+an empty value: accepted

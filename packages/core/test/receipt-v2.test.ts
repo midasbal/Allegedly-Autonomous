@@ -136,7 +136,7 @@ describe('every v1 recorded case, resolved by the v2 resolver over the legacy na
   });
 });
 
-describe('the live binding conflict (throwaway key K, Stage 0 probe P1)', () => {
+describe('the live binding conflict (throwaway key K, the first investigation)', () => {
   const c = loadNamespaceCase('k-binding-conflict');
 
   it('is refused as binding_conflict, naming each namespace, owner and status, with the reads of both namespaces', async () => {

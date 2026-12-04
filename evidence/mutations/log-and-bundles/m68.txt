@@ -1,0 +1,4 @@
+files 2, tests 36, passed 33, failed 3, skipped 0
+FAIL test/evidence.test.ts: allegedly audit flags exactly the payment the seller holds no receipt for, as an omission, and exits 1
+FAIL test/audit.test.ts: what the audit flags an OMISSION: a settled payment the seller has no receipt for
+FAIL test/audit.test.ts: what the audit flags flags exactly the payment that is missing: of three, the one the seller does not hold

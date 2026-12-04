@@ -1,0 +1,24 @@
+{
+  "status": 0,
+  "ok": false,
+  "receiptId": null,
+  "settlement": null,
+  "body": {
+    "error": "preflight_refused",
+    "reason": "aa_not_accountable:key_revoked"
+  },
+  "preflight": {
+    "mode": "auto",
+    "advertised": true,
+    "ran": true,
+    "refused": true,
+    "verdict": {
+      "decision": "refuse",
+      "reason": "key_revoked"
+    },
+    "block": {
+      "height": "51598581",
+      "hash": "ed4f6472e3f213bf349223a5c74ecb82b6df770add69a67345e577c6d61c91e1"
+    }
+  }
+}

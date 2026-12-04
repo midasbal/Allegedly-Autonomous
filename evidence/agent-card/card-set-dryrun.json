@@ -1,0 +1,8 @@
+{
+  "dryRun": true,
+  "outcome": "success",
+  "detail": "the node would accept it (1961 energy used)",
+  "token": "6b06000000000000",
+  "uri": "https://gist.githubusercontent.com/midasbal/8e6811570c67dd5ce90e15b85fc2d660/raw/2aaad2177f1062dc5d01345ab3c1a686f39d7718/demo-card.json",
+  "metadataHash": "5e33bc05ef828575c8d70f7f5896dc76c28616b8959e011a517be2328ff6bd63"
+}

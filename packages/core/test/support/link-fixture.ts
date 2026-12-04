@@ -27,7 +27,7 @@ export interface LinkFixture {
 }
 
 const GET_AGENT_WALLET = toFunctionSelector('getAgentWallet(uint256)');
-export const FIXTURE_FILE = 'live-stage5/link-demo-agent.json';
+export const FIXTURE_FILE = 'live-link/link-demo-agent.json';
 export const loadLinkFixture = (): LinkFixture =>
   JSON.parse(readFileSync(resolve(FIXTURES_DIR, FIXTURE_FILE), 'utf8')) as LinkFixture;
 

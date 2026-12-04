@@ -14,8 +14,7 @@ import { schemaErrorsV2 } from './support/schema.js';
 
 // A native payment is signed by a Concordium account, so the namespace of its binding is `ccd-account`; the RECORDER of its receipt
 // is a secp256k1 key, which is bound (if it is) under an EVM namespace. A replay that looked for the recorder in the payment's
-// own namespaces found `key_not_bound` for every native receipt, however accountable the recorder was (observed live, Stage 3
-// pass 2, A1). The receipt now says where its recorder is bound (`body.recorder.namespaces`) and the replay looks there.
+// own namespaces found `key_not_bound` for every native receipt, however accountable the recorder was (observed live). The receipt now says where its recorder is bound (`body.recorder.namespaces`) and the replay looks there.
 const NETWORK = 'ccd:4221332d34e1694168c2a0c0b3fd0f27';
 const TOKEN = '6b06000000000000';
 const NOW = Math.floor(Date.parse(WORLD_BLOCK.slotTime) / 1000);

@@ -1,0 +1,6 @@
+{"step":"register","at":"2026-12-04T07:52:15.038Z","sent":true,"from":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6"}
+{"step":"register","hash":"0x830cf5b851a240d1c5fa17fa8721e7fad13b2c74b4edd9985385924caef09004","status":"success","block":"67244335","gasUsed":"106883","feeWei":"641298000000"}
+{"step":"set-wallet","at":"2026-12-04T07:52:25.602Z","sent":true,"from":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6"}
+{"step":"set-wallet","hash":"0x933899e0390138b68e8f4246f79839b232e47255bb7188d4f73341476b97b11d","status":"success","block":"67244388","gasUsed":"50404","feeWei":"302424000000"}
+{"step":"set-uri","at":"2026-12-04T08:35:03.189Z","sent":true,"from":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6"}
+{"step":"set-uri","hash":"0xd78e282ba5a61f0e5d8e421a291f91b712c6f25349e4407c09b0e796ba2c9194","status":"success","block":"67257181","gasUsed":"169849","feeWei":"1019094000000"}

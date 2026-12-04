@@ -40,29 +40,29 @@ vector native-accept-eudemo-agent-wallet-settled: (nothing wrapped)
 vector native-refuse-eudemo-from-owner-wallet-mismatch: (nothing wrapped)
 vector native-refuse-signature-mismatch-nonce-changed: (nothing wrapped)
 vector native-refuse-wallet-mismatch: (nothing wrapped)
-fixture live-stage2/attestation-accept-valid-required: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/attestation-record-failing-accepted-and-flagged: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/attestation-refuse-invalid-freshness-max-age-60: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/attestation-refuse-invalid-hash-one-character-changed: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/attestation-refuse-invalid-statement-country-excluded: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/attestation-refuse-required-no-presentation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/attestation-refuse-required-owner-without-attributes: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/card-recorded-after-owner-set-it: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/card-recorded-with-extension-and-preflight: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/mandate-absent-accept-after-clear: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/mandate-accept-within-limits: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/mandate-refuse-above-max: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/mandate-refuse-expired: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/mandate-refuse-payee-outside-list: body.payment.accepted.payTo, body.payment.authorization.to, body.payment.requirements.domain.name, body.payment.requirements.domain.version, body.payment.requirements.payTo
-fixture live-stage2/mandate-refuse-required-absent: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/pin-continued-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage2/refuse-key-revoked-old-key-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage3/evm-accept-payee-required-recorder-accountable: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
-fixture live-stage3/native-accept-ccd-payee-required-recorder-accountable: (nothing wrapped)
-fixture live-stage3/native-accept-ccd-sponsored-settled: body.decoded.agentUri
-fixture live-stage3/native-accept-eudemo-agent-wallet-settled: (nothing wrapped)
-fixture live-stage3/native-refuse-amount-changed-after-signing: (nothing wrapped)
-fixture live-stage3/native-refuse-eudemo-from-owner-wallet-mismatch: (nothing wrapped)
-fixture live-stage3/native-refuse-signature-mismatch-nonce-changed: (nothing wrapped)
-fixture live-stage3/native-refuse-token-claim-missing: (nothing wrapped)
-fixture live-stage3/native-refuse-wallet-mismatch: (nothing wrapped)
+fixture live-gate-receipts/attestation-accept-valid-required: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/attestation-record-failing-accepted-and-flagged: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/attestation-refuse-invalid-freshness-max-age-60: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/attestation-refuse-invalid-hash-one-character-changed: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/attestation-refuse-invalid-statement-country-excluded: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/attestation-refuse-required-no-presentation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/attestation-refuse-required-owner-without-attributes: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/card-recorded-after-owner-set-it: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/card-recorded-with-extension-and-preflight: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/mandate-absent-accept-after-clear: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/mandate-accept-within-limits: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/mandate-refuse-above-max: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/mandate-refuse-expired: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/mandate-refuse-payee-outside-list: body.payment.accepted.payTo, body.payment.authorization.to, body.payment.requirements.domain.name, body.payment.requirements.domain.version, body.payment.requirements.payTo
+fixture live-gate-receipts/mandate-refuse-required-absent: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/pin-continued-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-gate-receipts/refuse-key-revoked-old-key-after-rotation: body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-native-rail/evm-accept-payee-required-recorder-accountable: body.decoded.agentUri, body.payment.requirements.domain.name, body.payment.requirements.domain.version
+fixture live-native-rail/native-accept-ccd-payee-required-recorder-accountable: (nothing wrapped)
+fixture live-native-rail/native-accept-ccd-sponsored-settled: body.decoded.agentUri
+fixture live-native-rail/native-accept-eudemo-agent-wallet-settled: (nothing wrapped)
+fixture live-native-rail/native-refuse-amount-changed-after-signing: (nothing wrapped)
+fixture live-native-rail/native-refuse-eudemo-from-owner-wallet-mismatch: (nothing wrapped)
+fixture live-native-rail/native-refuse-signature-mismatch-nonce-changed: (nothing wrapped)
+fixture live-native-rail/native-refuse-token-claim-missing: (nothing wrapped)
+fixture live-native-rail/native-refuse-wallet-mismatch: (nothing wrapped)

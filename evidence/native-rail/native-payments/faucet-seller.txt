@@ -1,0 +1,7 @@
+presentation built for 3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C (credential b9ab319da45a..., 2507 bytes, challenge 144af31e6ff8...)
+LOCAL CHECK: the SDK verifies the presentation against the account commitments and the chain parameters
+before: balance {"tokenId":"EUDemo","accountAddress":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","balance":"0"}, allow list {"userAccount":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","tokenId":"EUDemo","isOnAllowList":false,"timestamp":"2026-12-03T09:26:06.593Z"}
+verifier: HTTP 200 {"block":"6ee9aa40c8645510c1d1a4e74015697a48364bdc0a47d456a46ca70cbb3d7d14","blockTime":"2026-12-03T09:26:02.605Z","challenge":"144af31e6ff8bdb04020594899458ba2782d5a4b9a452bfd88d06baddd6207a1","credentialStatements":[{"id":"did:ccd:testnet:cred:b9ab319da45aa7a3b99f1953a930b6218d401ab95046c4db4436de
+distribute: HTTP 201 {"processId":"47957adb-5410-4883-a1ee-e2f18710440c","status":"processing","steps":[{"step":"Execute Token Distribution","status":"processing","progress":100}]}
+status: completed {"transactionHash":"68820be2105ad19a2da8973098bd35d302b63c128e379667583519d2c4e54d8f","operations":["addToAllowList","mint","transfer"],"tokensTransferred":100}
+after: balance {"tokenId":"EUDemo","accountAddress":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","balance":"100.000000"}, allow list {"userAccount":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","tokenId":"EUDemo","isOnAllowList":true,"timestamp":"2026-12-03T09:26:11.847Z"}

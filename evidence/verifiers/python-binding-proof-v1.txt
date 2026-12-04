@@ -1,0 +1,16 @@
+valid-key-0x01: ok
+valid-accepted-by-testnet-in-m0c: ok
+valid-registry-index-above-2-pow-32: ok
+label-changed-is-still-valid: ok
+tampered-account: ok
+tampered-genesis-hash: ok
+tampered-registry-subindex: ok
+tampered-public-key: ok
+tampered-signature: ok
+tampered-address: ok
+tampered-canonical-hex: ok
+tampered-sha256: ok
+format-extra-field: ok
+format-signature-v-byte: ok
+format-label-with-control-character: ok
+format-index-above-2-pow-64: ok

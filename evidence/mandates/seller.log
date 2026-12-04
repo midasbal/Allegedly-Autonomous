@@ -1,0 +1,35 @@
+{"t":"2026-12-02T22:41:47.459Z","level":"info","msg":"listening","host":"127.0.0.1","port":4021,"network":"eip155:84532","recorder":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","payTo":"0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f","tofu":"owner","mandate":"enforce","facilitator":"self","facilitatorUrl":"http://127.0.0.1:4022","nodes":"tls://grpc.testnet.concordium.com:20000","crossCheck":false,"modules":"refuse","trustedModulesFile":false,"skippedReceiptLines":0}
+Failed to fetch supported kinds from facilitator: TypeError: fetch failed
+{"t":"2026-12-02T22:41:47.464Z","level":"warn","msg":"facilitator","ready":false,"attempts":1,"failure":"Error: Failed to initialize: no supported payment kinds loaded from any facilitator."}
+{"t":"2026-12-02T22:41:48.458Z","level":"info","msg":"recorder","address":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","accountable":true,"reason":"accountable","namespace":"eip155","owner":"3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs","token":"5d06000000000000"}
+{"t":"2026-12-02T22:41:48.554Z","level":"info","msg":"warmup","ms":1143}
+{"t":"2026-12-02T22:41:48.554Z","level":"info","msg":"facilitator","ready":true,"attempts":2}
+{"t":"2026-12-02T22:44:25.327Z","level":"info","msg":"request","id":"9abd507a-74f7-4a7e-8a66-02e2dad15db7","method":"GET","path":"/api/ping","status":402,"ms":12.5}
+{"t":"2026-12-02T22:44:26.150Z","level":"info","msg":"gate","event":"verify","ms":778.5,"decision":"accept","reason":"accountable","receiptId":"e67d3fbcebfdebf2","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51596170"}
+{"t":"2026-12-02T22:44:26.509Z","level":"info","msg":"gate","event":"settle","ms":34.1,"decision":"accept","reason":"accountable","mode":"reused","receiptId":"529437177288a642","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51596170"}
+{"t":"2026-12-02T22:44:27.576Z","level":"info","msg":"gate","event":"settled","receiptId":"529437177288a642","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","transaction":"0xa2d62760cf451349828f3496d309db7b30a4db7609f563b864bf77e95e23d43d"}
+{"t":"2026-12-02T22:44:27.579Z","level":"info","msg":"request","id":"c38db46b-d98d-454d-a178-cb1d504976e3","method":"GET","path":"/api/ping","status":200,"ms":2211.5,"receiptId":"529437177288a642"}
+{"t":"2026-12-02T22:44:45.877Z","level":"info","msg":"request","id":"9b44f7d3-2c9f-47b4-96bf-e5efa06a1cb5","method":"GET","path":"/receipts/:id","status":200,"ms":2.8}
+{"t":"2026-12-02T22:52:52.435Z","level":"info","msg":"request","id":"10b7e0ce-c28a-4d50-9c6f-59a965ff561b","method":"GET","path":"/api/ping","status":402,"ms":6.2}
+{"t":"2026-12-02T22:52:53.236Z","level":"info","msg":"gate","event":"verify","ms":763,"decision":"refuse","reason":"mandate_violation","receiptId":"4fda9325abb12eb0","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51596423"}
+{"t":"2026-12-02T22:52:53.238Z","level":"info","msg":"request","id":"047b9e27-5676-44c3-bb20-8c863d35c7fd","method":"GET","path":"/api/ping","status":402,"ms":767.1,"receiptId":"4fda9325abb12eb0"}
+{"t":"2026-12-02T22:52:56.952Z","level":"info","msg":"request","id":"d8a4ea25-babf-4146-9526-74b05b371509","method":"GET","path":"/receipts/:id","status":200,"ms":1.8}
+{"t":"2026-12-02T22:55:14.174Z","level":"info","msg":"request","id":"6bc6b6f5-8fa3-44da-a89e-2a1ca22e73e8","method":"GET","path":"/api/ping","status":402,"ms":9.6}
+{"t":"2026-12-02T22:55:14.992Z","level":"info","msg":"gate","event":"verify","ms":774.6,"decision":"accept","reason":"accountable","receiptId":"057dad7aec76a3c1","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51596494"}
+{"t":"2026-12-02T22:55:16.016Z","level":"info","msg":"gate","event":"settle","ms":729.8,"decision":"accept","reason":"accountable","mode":"reread","receiptId":"32a6301c681c8bac","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51596495"}
+{"t":"2026-12-02T22:55:16.717Z","level":"info","msg":"gate","event":"settled","receiptId":"32a6301c681c8bac","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","transaction":"0xd86338713a503fd510e2f8ac21d979cb2af35e0886eba1d9b570fd6d6eee213d"}
+{"t":"2026-12-02T22:55:16.718Z","level":"info","msg":"request","id":"7614b525-440a-40f2-8a0f-a69190483da5","method":"GET","path":"/api/ping","status":200,"ms":2502.8,"receiptId":"32a6301c681c8bac"}
+{"t":"2026-12-02T22:55:22.296Z","level":"info","msg":"request","id":"f1d3c2f6-5a35-4664-823e-4ad856ab2c95","method":"GET","path":"/receipts/:id","status":200,"ms":3}
+{"t":"2026-12-02T22:58:14.278Z","level":"info","msg":"request","id":"72d0f3af-7c06-4dcc-827a-47958f961a46","method":"GET","path":"/api/ping","status":402,"ms":2.2}
+{"t":"2026-12-02T22:58:15.058Z","level":"info","msg":"gate","event":"verify","ms":746.3,"decision":"accept","reason":"accountable","receiptId":"7de0042de7de1f11","payer":"0xe81625be335770ec6bcefe625ba1e1a44c8620a5","blockHeight":"51596584"}
+{"t":"2026-12-02T22:58:16.048Z","level":"info","msg":"gate","event":"settle","ms":733.9,"decision":"accept","reason":"accountable","mode":"reread","receiptId":"8a9b25b9c711ed37","payer":"0xe81625be335770ec6bcefe625ba1e1a44c8620a5","blockHeight":"51596585"}
+{"t":"2026-12-02T22:58:16.739Z","level":"info","msg":"gate","event":"settled","receiptId":"8a9b25b9c711ed37","payer":"0xe81625be335770ec6bcefe625ba1e1a44c8620a5","transaction":"0x480fc1283a6645b375060548c9ba3f44cae4e76a851c759abc25596925ff08b5"}
+{"t":"2026-12-02T22:58:16.740Z","level":"info","msg":"request","id":"1f6d2ad9-9b51-468b-b6a8-569dc9fe202b","method":"GET","path":"/api/ping","status":200,"ms":2430,"receiptId":"8a9b25b9c711ed37"}
+{"t":"2026-12-02T22:58:24.261Z","level":"info","msg":"request","id":"c8db4fed-8f0e-443d-8e05-c86b6324742f","method":"GET","path":"/api/ping","status":402,"ms":1.7}
+{"t":"2026-12-02T22:58:25.051Z","level":"info","msg":"gate","event":"verify","ms":752.2,"decision":"refuse","reason":"key_revoked","receiptId":"27f44e9b37e0134b","payer":"0x999cc0e436d368fa77126eb5c956996ff060edc0","blockHeight":"51596589"}
+{"t":"2026-12-02T22:58:25.052Z","level":"info","msg":"request","id":"98b755f3-e428-4656-833c-8221c7bcfe6c","method":"GET","path":"/api/ping","status":402,"ms":754.8,"receiptId":"27f44e9b37e0134b"}
+{"t":"2026-12-02T22:58:30.679Z","level":"info","msg":"request","id":"7e23e87e-fd30-4df9-877c-2f9939028dac","method":"GET","path":"/receipts/:id","status":200,"ms":1.2}
+{"t":"2026-12-02T22:58:30.694Z","level":"info","msg":"request","id":"daa739c0-1243-4221-adc8-f79f491f80a0","method":"GET","path":"/receipts/:id","status":200,"ms":1.2}
+{"t":"2026-12-02T22:59:05.841Z","level":"info","msg":"request","id":"2af96acc-edf3-4016-a8aa-b778e8d91a7b","method":"GET","path":"/receipts","status":200,"ms":20.5}
+{"t":"2026-12-02T22:59:28.078Z","level":"info","msg":"request","id":"fbe8ba77-0344-485f-a56e-cc7839b12b33","method":"GET","path":"/receipts/:id","status":200,"ms":1.3}
+{"t":"2026-12-02T23:03:36.471Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

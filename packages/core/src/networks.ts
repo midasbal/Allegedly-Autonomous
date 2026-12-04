@@ -34,13 +34,13 @@ const trustedFor = (index: { key: string; agent: string }, node: string): Truste
   keyRegistry: [
     {
       moduleRef: CIS8_MODULE,
-      note: `The CIS-8 module that instance ${index.key} ran on 2026-12-02, read in full from ${node} (Stage 0 saw the same reference on testnet and mainnet).`,
+      note: `The CIS-8 module that instance ${index.key} ran on 2026-12-02, read in full from ${node} (the first investigation saw the same reference on testnet and mainnet).`,
     },
   ],
   agentRegistry: [
     {
       moduleRef: CIS8004_MODULE,
-      note: `The CIS-8004 module that instance ${index.agent} ran on 2026-12-02, read in full from ${node} (Stage 0 saw the same reference on testnet and mainnet).`,
+      note: `The CIS-8004 module that instance ${index.agent} ran on 2026-12-02, read in full from ${node} (the first investigation saw the same reference on testnet and mainnet).`,
     },
   ],
 });
@@ -78,7 +78,7 @@ export const NETWORK_CONFIGS: Record<ConfiguredNetworkName, NetworkConfig> = {
     trustedModules: trustedFor({ key: '12801', agent: '12802' }, 'grpc.testnet.concordium.com:20000'),
     endpoints: [{ host: 'grpc.testnet.concordium.com', port: 20000, transport: 'tls' }],
     plaintextFailover: [{ host: 'node.testnet.concordium.com', port: 20000, transport: 'plaintext' }],
-    // EUDemo: the protocol-level demo token of the testnet (6 decimals, faucet with an allow list), read on 2026-12-03 (Stage 3)
+    // EUDemo: the protocol-level demo token of the testnet (6 decimals, faucet with an allow list), read on 2026-12-03
     protocolTokens: ['EUDemo'],
   },
   mainnet: {

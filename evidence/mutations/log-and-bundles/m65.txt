@@ -1,0 +1,14 @@
+files 5, tests 120, passed 107, failed 13, skipped 0
+FAIL test/evidence.test.ts: allegedly log verify names the first entry that breaks, and exits 1
+FAIL test/evidence.test.ts: allegedly audit refuses to audit an agent log that does not verify, and says so
+FAIL test/receipt-log-store.test.ts: a log that does not verify is not appended to names the entry that breaks, and writes nothing
+FAIL test/receipt-log.test.ts: the receipt log chain names the first entry that breaks: a changed receipt id
+FAIL test/receipt-log.test.ts: the receipt log chain names the first entry that breaks: a changed time
+FAIL test/receipt-log.test.ts: the receipt log chain names the first entry that breaks: a changed kind
+FAIL test/receipt-log.test.ts: the receipt log chain names the first entry that breaks: a changed hash
+FAIL test/spec-log-vectors.test.ts: receipt log vectors changed-receipt-id: the first entry that breaks, or the head, is what the vector says
+FAIL test/spec-log-vectors.test.ts: receipt log vectors changed-time: the first entry that breaks, or the head, is what the vector says
+FAIL test/spec-log-vectors.test.ts: receipt log vectors agent log changed-amount
+FAIL test/spec-log-vectors.test.ts: bundle vectors tampered-log-entry: the offline checks that fail are the ones the vector says, and the manifest message is the one signed
+FAIL fuzz/evidence.fuzz.test.ts: the receipt log chain, over every log any one change is caught, at the entry that changed or the one after it, and never later
+FAIL fuzz/evidence.fuzz.test.ts: the agent log chain, over every log verifies, and any one changed field or deleted or swapped entry is caught at or one after the change

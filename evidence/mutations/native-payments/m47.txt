@@ -1,0 +1,7 @@
+     × a signed payment from an account that is not the agent wallet: wallet_mismatch, and the payer is still the verified account 29ms
+     × an agent with no registered wallet is a wallet_mismatch for every sender 18ms
+     × a verdict edited to accept for a wallet that is not the sender fails the re-evaluation 17ms
+     × every vector replays offline against its own recorded reads with every check passing 383ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed (2)
+      Tests  4 failed | 201 passed (205)

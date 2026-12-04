@@ -1,0 +1,9 @@
+{
+  "transaction": "3778346bab542aa6162a1a70f0508fb46c10151c7806e89fec9e2bd1d8c2d643",
+  "block": "79e76b6174bee4cfacc19d5cdeb0f9930c3f22441a735be939029ab92e5ea44b",
+  "submitToFinalizedMs": 5039,
+  "submittedAtMs": 1796243813890,
+  "finalizedSeenAtMs": 1796243818929,
+  "token": "6b06000000000000",
+  "namespace": "eip155:84532"
+}

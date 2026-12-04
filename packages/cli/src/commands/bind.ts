@@ -115,7 +115,7 @@ function networkOf(name: string | undefined): Network {
   throw new UsageError(`unknown network; the networks this build trusts are: ${NETWORK_ORDER}`);
 }
 
-export function accountOption(value: string | undefined, flag: string): string | undefined {
+function accountOption(value: string | undefined, flag: string): string | undefined {
   if (value === undefined) return undefined;
   if (!isAccountAddress(value)) throw new UsageError(`${flag} is not a valid Concordium account address`);
   return value;

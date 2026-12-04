@@ -1,0 +1,10 @@
+     × a signed payment from an account that is not the agent wallet: wallet_mismatch, and the payer is still the verified account 35ms
+     × an agent with no registered wallet is a wallet_mismatch for every sender 13ms
+     × a refused wallet is refused before the mandate is read 14ms
+     × an account that is not the agent wallet: the preflight verdict is the gate verdict 10ms
+     × refuses a payment that is signed by an account that is not the agent wallet, in beforeVerify, with a receipt 42ms
+     × a payment from an account that is not the agent wallet 97ms
+     × every refusal has a receipt that the schema accepts and that replays 101ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  3 failed | 4 passed (7)
+      Tests  7 failed | 292 passed (299)

@@ -1,0 +1,6 @@
+getAgentWalletNonce returned 9 bytes: 010000000000000000
+nonce 0, block 51615331
+-- nonce 0
+DRY RUN deadline +300s, raw / u8 counts (69 bytes): ACCEPTED (2047 energy used)
+DRY RUN: the node would accept it.
+SENT: transaction 17b7b240ae71105177331968dd69ed7ce8207c05148b6fac424e511f51145d51 finalized in block ba2fff90b85b99ff5f6bf9a1b13bd057262c8d79c6d83a7af9562ecbacf0f0a3

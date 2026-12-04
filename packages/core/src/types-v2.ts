@@ -1,4 +1,4 @@
-// Receipt v2 types (draft). Field names mirror spec/receipt-v2.schema.json. Receipt v1 is frozen in types.ts.
+// Receipt v2 types. Field names mirror spec/receipt-v2.schema.json. Receipts v1 and v2 are both frozen (v1 is in types.ts).
 import type { AttestationDecoded, AttestationFailure, WireAttestationRequirement } from './attestation.js';
 import type { MandateDecoded, MandateField, MandatePolicy } from './mandate.js';
 import type { ReceiptCcdPaymentV2 } from './native-ccd.js';

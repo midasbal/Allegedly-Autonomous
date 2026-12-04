@@ -1,0 +1,19 @@
+network testnet, pinned block 51655970 3a16ffa383f9ffbd...
+100 tokens, 40 with an external reference, 10 s
+200 tokens, 118 with an external reference, 36 s
+300 tokens, 156 with an external reference, 46 s
+400 tokens, 165 with an external reference, 60 s
+500 tokens, 165 with an external reference, 79 s
+600 tokens, 165 with an external reference, 90 s
+700 tokens, 165 with an external reference, 100 s
+800 tokens, 165 with an external reference, 127 s
+900 tokens, 197 with an external reference, 139 s
+1000 tokens, 214 with an external reference, 150 s
+1100 tokens, 215 with an external reference, 161 s
+1200 tokens, 220 with an external reference, 187 s
+1300 tokens, 231 with an external reference, 197 s
+1400 tokens, 237 with an external reference, 211 s
+1500 tokens, 243 with an external reference, 221 s
+1600 tokens, 273 with an external reference, 247 s
+1700 tokens, 297 with an external reference, 258 s
+done: 2400 tokens, 303 with an external reference, 360 s

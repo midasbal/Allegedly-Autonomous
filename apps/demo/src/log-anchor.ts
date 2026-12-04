@@ -87,7 +87,7 @@ export function createAnchorSender(options: {
 }
 
 /** Appends one anchor to the anchors file, durably. */
-export async function appendAnchor(path: string, anchor: AnchorRecord): Promise<void> {
+async function appendAnchor(path: string, anchor: AnchorRecord): Promise<void> {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const handle = await open(path, 'a', 0o600);
   try {

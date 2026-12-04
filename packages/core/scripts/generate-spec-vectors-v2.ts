@@ -1,4 +1,4 @@
-// Generates spec/vectors/receipt-v2.vectors.json (receipt v2, a draft).
+// Generates spec/vectors/receipt-v2.vectors.json (receipt v2).
 //
 // Every vector is "recorded": its body is what the resolver produced from reads made on the live Concordium testnet, at
 // the finalized block named in the vector, unchanged. Where the body was made by this script rather than carried from
@@ -108,7 +108,7 @@ const entries: Entry[] = [
   {
     name: 'refuse-binding-conflict-from-recorded-reads',
     fixture: conflict,
-    note: 'Key K is Active under two different owners, one in eip155:84532 and one in eip155. The reads are the recorded ones of Stage 0 probe P1, at one pinned block.',
+    note: 'Key K is Active under two different owners, one in eip155:84532 and one in eip155. The reads are the recorded ones of the first investigation, at one pinned block.',
     body: conflictBody,
   },
   {
@@ -161,10 +161,10 @@ const entries: Entry[] = [
   },
 ];
 
-// The receipts the gate made during the Stage 2 live checks (owner mandate, key rotation), carried unchanged from the
+// The receipts the gate made during the live checks of the owner mandate, key rotation and attestation, carried unchanged from the
 // fixtures scripts/record-live-receipts-v2.ts wrote. Each is a real receipt whose replay passed against the live testnet.
-// Stage 3 adds the receipts of the native Concordium rail, recorded the same way (scripts/record-live-native.ts).
-for (const stage of ['live-stage2', 'live-stage3'])
+// The native-rail work adds the receipts of the native Concordium rail, recorded the same way (scripts/record-live-native.ts).
+for (const stage of ['live-gate-receipts', 'live-native-rail'])
   for (const file of liveFilesOf(stage)) {
     const live = JSON.parse(readFileSync(file, 'utf8')) as {
       name: string;
@@ -225,7 +225,7 @@ const signature = await recorder.signMessage({ message });
 
 const out = {
   description:
-    'Test vectors for receipt v2 (a draft). For each vector, canonicalJson is the RFC 8785 canonical form of body, canonicalUtf8Hex is its UTF-8 encoding, and id is the lowercase hex SHA-256 of those bytes. Every vector is recorded: its reads were made on the live Concordium testnet at the finalized block named in the vector (the module vectors run the resolver over those recorded reads with the trusted set or the module policy changed, as their notes say). Recorder, owner and payer values are public testnet values. chain.nodes is informational: it is in the hashed body but a replay does not use it for the verdict.',
+    'Test vectors for receipt v2. For each vector, canonicalJson is the RFC 8785 canonical form of body, canonicalUtf8Hex is its UTF-8 encoding, and id is the lowercase hex SHA-256 of those bytes. Every vector is recorded: its reads were made on the live Concordium testnet at the finalized block named in the vector (the module vectors run the resolver over those recorded reads with the trusted set or the module policy changed, as their notes say). Recorder, owner and payer values are public testnet values. chain.nodes is informational: it is in the hashed body but a replay does not use it for the verdict.',
   idAlgorithm: 'lowercase hex of SHA-256 over the RFC 8785 canonical UTF-8 bytes of body',
   recorderMessagePrefix: RECORDER_MESSAGE_PREFIX_V2,
   vectors,

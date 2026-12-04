@@ -1,0 +1,6 @@
+      Tests  3 failed | 26 passed (29)
+ Test Files  1 failed | 2 passed (3)
+packages/cli/test/terminal.test.ts > allegedly key status > prints no hidden or escape character, in text or in JSON, when the registry says the key is owned by hostile text
+packages/cli/test/terminal.test.ts > allegedly link check > prints no hidden or escape character, in text, from a registry whose owner string carries them
+packages/cli/test/terminal.test.ts > the guard > safeLines() keeps the line feed and replaces everything else that is hidden
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯

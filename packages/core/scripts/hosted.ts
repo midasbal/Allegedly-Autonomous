@@ -3,13 +3,12 @@
 // Every request is logged (time, method, URL without a query secret, status): there are no secrets in these requests, only public
 // chain data. The log is the evidence of how many requests were made.
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 
 export const MAX_REQUESTS = 200;
 export const MIN_GAP_MS = 1100;
-export const LOG_PATH =
-  process.env['AA_HOSTED_LOG'] ?? resolve(homedir(), 'aa-evidence/stage5/hosted-requests.jsonl');
+/** The request log, and with it the count: AA_HOSTED_LOG, default ./evidence-out/hosted-requests.jsonl. */
+export const LOG_PATH = process.env['AA_HOSTED_LOG'] ?? resolve('evidence-out/hosted-requests.jsonl');
 
 export const MCP_BASE = 'https://agent-registry-mcp.concordium.com';
 export const INDEXER_BASE = 'https://agent-registry-indexer.concordium.com';

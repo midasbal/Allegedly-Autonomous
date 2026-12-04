@@ -1,0 +1,9 @@
+network      testnet
+block        height 51593806, hash 08e22cb92d7c... (last finalized)
+node         grpc.testnet.concordium.com:20000 (tls)
+CIS-8 key registry 12801,0
+  module     3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd
+  trusted    yes. The CIS-8 module that instance 12801 ran on 2026-12-02, read in full from grpc.testnet.concordium.com:20000 (Stage 0 saw the same reference on testnet and mainnet).
+CIS-8004 agent registry 12802,0
+  module     0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb
+  trusted    yes. The CIS-8004 module that instance 12802 ran on 2026-12-02, read in full from grpc.testnet.concordium.com:20000 (Stage 0 saw the same reference on testnet and mainnet).

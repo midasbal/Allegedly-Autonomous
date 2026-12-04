@@ -1,5 +1,5 @@
 export { LIMITS, jsonBytes } from './limits.js';
-export { SERVER_NAME, SERVER_VERSION, TOOL_NAMES, createMcpServer, type ToolName } from './server.js';
+export { TOOL_NAMES, createMcpServer, type ToolName } from './server.js';
 export {
   InputError,
   checkCard,

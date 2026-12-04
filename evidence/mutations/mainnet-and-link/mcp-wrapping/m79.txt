@@ -1,0 +1,4 @@
+      Tests  1 failed | 67 passed (68)
+ FAIL  |main| packages/mcp/test/untrusted.test.ts > summary values > property: inSummary returns an identifier or "(not shown)", whatever it is given
+ Test Files  1 failed | 1 passed (2)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

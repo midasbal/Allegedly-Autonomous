@@ -1,0 +1,5 @@
+     × refuses a recipient other than payTo 30ms
+     × another recipient: { tamper: [Function tamper] } 22ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed | 2 passed (4)
+      Tests  2 failed | 105 passed (107)

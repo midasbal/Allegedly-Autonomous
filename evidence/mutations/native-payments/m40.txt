@@ -1,0 +1,7 @@
+     × a payment that names no agent token: token_claim_missing, and nothing was read 71ms
+     × refuses a payment that names no token, in beforeVerify, with a receipt 412ms
+     × a payment that names no agent token 227ms
+     × every refusal has a receipt that the schema accepts and that replays 407ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  3 failed | 4 passed (7)
+      Tests  4 failed | 295 passed (299)

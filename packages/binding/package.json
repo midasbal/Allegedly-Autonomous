@@ -2,6 +2,7 @@
   "name": "@allegedly-autonomous/binding",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "description": "Builds the CIS-8 key binding proof and the registry contract parameters for binding an EVM key to a Concordium account and registering an agent.",
   "type": "module",
   "main": "./dist/index.js",

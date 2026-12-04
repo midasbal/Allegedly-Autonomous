@@ -1,0 +1,3 @@
+{"stage":"before","payer":"0x999cC0E436d368FA77126eb5c956996FF060eDC0","facilitator":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","to":"0x8A6bDd82F70547345E352E91860246a6634dF137","amount":"50000","balances":{"payer":"19475000","to":"0"},"facilitatorWei":"100993731981688066"}
+{"stage":"simulated","outcome":"the node would accept it","gasEstimate":"n/a"}
+{"stage":"not sent","why":"run again with --send to submit it"}

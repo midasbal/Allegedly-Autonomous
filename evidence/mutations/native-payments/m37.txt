@@ -1,0 +1,10 @@
+     × refuses a signature that does not verify before it reads anything about the agent 27ms
+     × payments that name the wallet as sender but are signed with another key are throttled by their client, and the wallet pays no allowance 22ms
+     × a transaction changed after signing (the nonce, which no check but the signature sees): signature_mismatch, no payer 22ms
+     × a signature made with a key the account does not hold 5ms
+     × an account the chain does not know 7ms
+     × is judged on the keys the node holds, not on keys the payment brings: an account whose keys changed refuses the old signature 8ms
+     × a transaction changed after signing, whether in the amount or in a field only the signature covers 169ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 7 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  3 failed | 4 passed (7)
+      Tests  7 failed | 292 passed (299)

@@ -1,0 +1,9 @@
+files 1, tests 13, passed 5, failed 8, skipped 0
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign when the advertised key does not hash to payTo: an advertisement for another address
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign for a seller whose advertisement names no payee
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign for a seller that advertises nothing at all
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign for a seller that names only a native claim for a payment on the EVM rail
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign for a key that is not bound
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign for an agent that was revoked
+FAIL test/payee-agent.test.ts: the agent with payee "require" does not sign when the chain cannot be read: a payee that cannot be shown accountable is not accepted
+FAIL test/payee-agent.test.ts: the agent with payee "require" on the native rail: does not sign when the advertised agent wallet is not payTo, before the SDK is asked for anything

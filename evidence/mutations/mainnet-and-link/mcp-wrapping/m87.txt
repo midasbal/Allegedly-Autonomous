@@ -1,0 +1,4 @@
+      Tests  1 failed | 161 passed (162)
+ FAIL  |main| packages/core/test/mainnet-fixtures.test.ts > what the mainnet agents show > a registry that runs a module outside the trusted set is not read from, and the verdict says so
+ Test Files  1 failed | 3 passed (4)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

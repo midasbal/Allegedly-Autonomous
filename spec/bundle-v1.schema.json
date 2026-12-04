@@ -72,6 +72,7 @@
         "version": { "const": "1" },
         "createdAtUnix": { "$ref": "#/$defs/decimal" },
         "relationship": {
+          "description": "The one subject of the bundle. For a Concordium account (kind ccd-account), a receipt belongs to the bundle when the account is the payer (payer.address of a native payment) or the owner of the agent the payment resolved to (decoded.selected.owner, or decoded.selected.keyOwner for the key's registration). A receipt in which the account appears in another role does not belong to it: as the account that was paid, as the recorder or the sponsor, as the owner named by a mandate or a pin, or as the owner of an agent that was not the selected one. A refusal that selected no agent belongs to it only when the account is the payer. Only version 2 receipts are collected, and none with a live authorization.",
           "type": "object",
           "additionalProperties": false,
           "required": ["kind", "value"],

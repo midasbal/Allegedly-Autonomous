@@ -1,0 +1,37 @@
+[
+  {
+    "name": "attestation-accept-valid-required",
+    "file": "receipts-require/8eed010ba860172fa7a7dcd761c5e2ecf447249b58120ccbb6ec040c45fe5557.json",
+    "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D (token 9806..., an identity with attributes) uploaded its owner's presentation, the payment named it by hash, every check passed, and the payment settled on Base Sepolia (settle phase receipt)."
+  },
+  {
+    "name": "attestation-record-failing-accepted-and-flagged",
+    "file": "receipts-record/697ed4d1d070d7cdf52c6c615b59d1d7cbbce4efeb7bd175f60cbc9900f9f31f.json",
+    "note": "Stage 2 pass 3, live. Policy attestation record, with a requirement the identity's country does not meet (countryIn DE, FR; the identity's value is DK). The attestation is recorded as invalid on statement:countryIn and the payment is accepted and settled (settle phase receipt)."
+  },
+  {
+    "name": "attestation-refuse-required-no-presentation",
+    "file": "receipts-require/26d92359965e7005af3018064d71b1f15be30d0909d16b59cd214de95a94d69b.json",
+    "note": "Stage 2 pass 3, live. Policy attestation require. The agent of account D paid without naming any presentation: attestation_required. Unsettled."
+  },
+  {
+    "name": "attestation-refuse-required-owner-without-attributes",
+    "file": "receipts-require/23f9271655a5cbdf12a5d3873e9810e5650f4e2a104cf60accf2e48a567d9581.json",
+    "note": "Stage 2 pass 3, live. Policy attestation require. The demo agent (token 6b06..., owner 4AT18..., an account with no attested attributes) paid without an attestation: attestation_required. Unsettled."
+  },
+  {
+    "name": "attestation-refuse-invalid-hash-one-character-changed",
+    "file": "receipts-require/53dc17f4088637024ddbda3d86bd9fa6da976babc9fb173fce69294d775e00e7.json",
+    "note": "Stage 2 pass 3, live. Policy attestation require. The presentation was uploaded with one character of its proof's created time changed: its hash is not the anchored one, attestation_invalid on hash, and no chain read is made for it. Unsettled."
+  },
+  {
+    "name": "attestation-refuse-invalid-freshness-max-age-60",
+    "file": "verdicts/require-max-age-60-receipt.json",
+    "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with a maximum age of 60 seconds, smaller than the presentation's age: attestation_invalid on freshness."
+  },
+  {
+    "name": "attestation-refuse-invalid-statement-country-excluded",
+    "file": "verdicts/require-country-excludes-receipt.json",
+    "note": "Stage 2 pass 3, live, asked through the gate's verify hook (nothing settled). Policy attestation require with countryIn DE, FR, which excludes the identity's value: attestation_invalid on statement:countryIn."
+  }
+]

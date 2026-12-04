@@ -1,0 +1,5 @@
+     × is at least what the measured settlement cost, for both kinds, and is the cap plus the base cost at the rate plus a quarter 18ms
+     × is the derived worst case for the kind of asset: CCD, or any token 16ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed | 6 passed (8)
+      Tests  2 failed | 302 passed (304)

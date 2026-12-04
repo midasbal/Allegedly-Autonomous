@@ -1,0 +1,31 @@
+{
+  "no pin": {
+    "accepted": true,
+    "reason": "accepted",
+    "pin": {
+      "result": "none"
+    },
+    "selected": {
+      "namespace": "eip155",
+      "keyOwner": "3uibpap4R3t1g81qsY2ebE4LTeSzHh2k7ZFMbrmTtnUDCZLDbc",
+      "tokenId": "9506000000000000"
+    },
+    "receiptId": "20b0e009257b51a6df3006fd51cb2fd13903c5283688d85f074517b45891d3d3"
+  },
+  "pinned to the original owner A": {
+    "accepted": false,
+    "reason": "aa_not_accountable:pin_mismatch:owner",
+    "pin": {
+      "result": "fail",
+      "field": "owner",
+      "expected": "3JZnAsLaXSXChyk8DzY9T2jn7v3nZrdzRaBMHACYFcENiiXann",
+      "got": "3uibpap4R3t1g81qsY2ebE4LTeSzHh2k7ZFMbrmTtnUDCZLDbc"
+    },
+    "selected": {
+      "namespace": "eip155",
+      "keyOwner": "3uibpap4R3t1g81qsY2ebE4LTeSzHh2k7ZFMbrmTtnUDCZLDbc",
+      "tokenId": "9506000000000000"
+    },
+    "receiptId": "844adb66c9490934e58185c5bd6d4cfe6799d4dade9ec3738abc89c8f447572e"
+  }
+}

@@ -9,8 +9,8 @@
 // another account (the throwaway account D), so the recorded account address is replaced by the owner's: the proof does not
 // look at the account address (only the node's answer to "whose credential is this" does, and the tests supply that answer).
 //
-//   AA_SEED_FILE=~/aa-secrets/concordium-m0-seed AA_IDENTITY_FILE=~/aa-secrets/stage0/identity1.json \
-//   AA_STAGE0_ACCOUNTS=~/aa-secrets/stage0/accounts.json AA_ACCOUNT_LABEL=D tsx scripts/record-attestation-fixture.ts
+//   AA_SEED_FILE=<wallet seed phrase file> AA_IDENTITY_FILE=<identity object file> \
+//   AA_ACCOUNTS_FILE=<accounts file> AA_ACCOUNT_LABEL=D tsx scripts/record-attestation-fixture.ts
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -58,7 +58,7 @@ if (contextHash === undefined) throw new Error('no block at that height');
 const context = await reader.blockInfo(contextHash.toString());
 const tip = await reader.finalizedBlock();
 
-const accounts = JSON.parse(readFileSync(env('AA_STAGE0_ACCOUNTS'), 'utf8')) as Record<
+const accounts = JSON.parse(readFileSync(env('AA_ACCOUNTS_FILE'), 'utf8')) as Record<
   string,
   { address: string; credId: string; cred: number; identityIndex: number }
 >;

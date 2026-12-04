@@ -1,0 +1,8 @@
+files 3, tests 84, passed 77, failed 7, skipped 0
+FAIL test/bundle.test.ts: a bundle built from the seller data is signed under a prefix of its own, which no receipt signature can be mistaken for
+FAIL test/bundle.test.ts: tampering is named by part a changed manifest field (the relationship) breaks the manifest signature
+FAIL test/bundle.test.ts: tampering is named by part a changed manifest field (the number of receipts held back) breaks the manifest signature
+FAIL test/bundle.test.ts: tampering is named by part a changed manifest field (the time) breaks the manifest signature
+FAIL test/bundle.test.ts: tampering is named by part a changed manifest field (the log head) breaks the manifest signature
+FAIL test/bundle.test.ts: tampering is named by part a forged manifest signature, and a manifest signed by a different key than the one it names
+FAIL test/spec-log-vectors.test.ts: bundle vectors manifest-changed: the offline checks that fail are the ones the vector says, and the manifest message is the one signed

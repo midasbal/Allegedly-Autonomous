@@ -1,0 +1,15 @@
+{"t":"2026-12-03T09:57:06.357Z","level":"info","msg":"listening","host":"127.0.0.1","port":4022,"network":"eip155:84532","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","auth":false,"payToAllowed":1,"ccdNetwork":"ccd:4221332d34e1694168c2a0c0b3fd0f27","ccdSponsor":"3XsqC5iqrX8fNJ4arWQBrxuQNmVQyUGoTRbisgiyKrobUB32A2","ccdPayToAllowed":1,"ccdMaxAmount":"100000","sponsorBudgetMicroCcd":"68921064","sponsorMaxSettlements":4,"worstCaseCcdFeeMicroCcd":"14932897"}
+{"t":"2026-12-03T09:57:06.509Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100991571957650285"}
+{"t":"2026-12-03T09:57:12.165Z","level":"info","msg":"request","method":"GET","path":"/supported","status":200,"ms":5.9}
+{"t":"2026-12-03T09:57:32.951Z","level":"info","msg":"verify","ok":true,"ms":271.7}
+{"t":"2026-12-03T09:57:32.951Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":279.3}
+{"t":"2026-12-03T09:57:34.705Z","level":"info","msg":"settle","ok":true,"ms":1004.7,"transaction":"0x74893c281dd81af92828e8d309cd711b3c2101c6c75ca6705cff0937dc43065f"}
+{"t":"2026-12-03T09:57:34.706Z","level":"info","msg":"request","method":"POST","path":"/settle","status":200,"ms":1007.6}
+{"t":"2026-12-03T09:57:44.491Z","level":"info","msg":"verify","ok":true,"ms":174.2}
+{"t":"2026-12-03T09:57:44.493Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":177.7}
+{"t":"2026-12-03T09:57:48.972Z","level":"info","msg":"sponsor_fee","transaction":"3b49ac2cac38a2e7ba31152c49affda67aa4604da3c83919f624a65f0dfc8b46","feeMicroCcd":"5835317","spentMicroCcd":"5835317","reservedMicroCcd":"0","settlements":1,"remainingMicroCcd":"63085747","remainingSettlements":3,"exhausted":false}
+{"t":"2026-12-03T09:57:48.972Z","level":"info","msg":"settle","ok":true,"ms":4419.4,"transaction":"3b49ac2cac38a2e7ba31152c49affda67aa4604da3c83919f624a65f0dfc8b46"}
+{"t":"2026-12-03T09:57:48.972Z","level":"info","msg":"request","method":"POST","path":"/settle","status":200,"ms":4421.4}
+{"t":"2026-12-03T10:02:06.496Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100991057733645009"}
+{"t":"2026-12-03T10:07:06.517Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100991057733645009"}
+{"t":"2026-12-03T10:10:58.188Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

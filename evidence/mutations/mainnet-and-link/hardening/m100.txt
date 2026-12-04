@@ -1,0 +1,6 @@
+      Tests  3 failed | 3 passed (6)
+ Test Files  1 failed (1)
+packages/cli/test/terminal.test.ts > allegedly key status > prints no hidden or escape character, in text or in JSON, when the registry says the key is owned by hostile text
+packages/cli/test/terminal.test.ts > allegedly link check > prints no raw hidden or escape character in JSON either, and the data is still the same
+packages/cli/test/terminal.test.ts > the guard > safeJson() writes a hidden code point as a JSON escape, so the data is the same and nothing raw is left
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯

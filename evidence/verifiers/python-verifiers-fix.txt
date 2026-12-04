@@ -1,0 +1,6 @@
+receipt-v1: exit 0, ok-lines 7
+receipt-v2: exit 0, ok-lines 36
+binding-proof-v1: exit 0, ok-lines 16
+binding-proof-v2: exit 0, ok-lines 28
+receipt-log-v1: exit 0, ok-lines 32
+bundle-v1: exit 0, ok-lines 56

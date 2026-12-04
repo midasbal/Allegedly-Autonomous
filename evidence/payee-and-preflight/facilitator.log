@@ -1,0 +1,8 @@
+{"t":"2026-12-03T00:04:13.806Z","level":"info","msg":"listening","host":"127.0.0.1","port":4022,"network":"eip155:84532","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","auth":false,"payToAllowed":1}
+{"t":"2026-12-03T00:04:13.962Z","level":"info","msg":"gas","signer":"0xE829A8E324b1B0c65d7E2031aDb479939089adE6","eth":"0.100994246349690654"}
+{"t":"2026-12-03T00:04:14.140Z","level":"info","msg":"request","method":"GET","path":"/supported","status":200,"ms":5.7}
+{"t":"2026-12-03T00:04:26.987Z","level":"info","msg":"verify","ok":true,"ms":262}
+{"t":"2026-12-03T00:04:26.987Z","level":"info","msg":"request","method":"POST","path":"/verify","status":200,"ms":270.9}
+{"t":"2026-12-03T00:04:28.736Z","level":"info","msg":"settle","ok":true,"ms":990.1,"transaction":"0x3a9848fca4e910c708c9822ca1484167be81bbafcfaa78cfffdd3b118d1a7c2a"}
+{"t":"2026-12-03T00:04:28.737Z","level":"info","msg":"request","method":"POST","path":"/settle","status":200,"ms":994.4}
+{"t":"2026-12-03T00:04:59.694Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

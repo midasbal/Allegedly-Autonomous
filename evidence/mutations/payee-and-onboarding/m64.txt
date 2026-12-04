@@ -1,0 +1,2 @@
+files 1, tests 14, passed 13, failed 1, skipped 0
+FAIL test/native.test.ts: native payments through the gate hooks says in every receipt where its recorder key is bound, when the gate is told, so a native receipt replays recorder.accountable in the right namespace

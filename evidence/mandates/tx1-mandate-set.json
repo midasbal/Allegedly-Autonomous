@@ -1,0 +1,9 @@
+{
+  "transaction": "1ef3cf436452543cc179c9e89e47d4fb2e720b1e7289cf236f413d3d811a781f",
+  "block": "f463d63531c4db833eb31a6f94eeab218452dff5127dabc79e7a8850a97acb11",
+  "submitToFinalizedMs": 5038,
+  "submittedAtMs": 1796251337878,
+  "finalizedSeenAtMs": 1796251342916,
+  "token": "6b06000000000000",
+  "value": "v=1;owner=4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR;net=eip155:84532;asset=0x036CbD53842c5426634e7929541eC2318f3dCF7e;max=2000;payees=0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f;exp=1796251923"
+}

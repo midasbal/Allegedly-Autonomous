@@ -1,0 +1,4 @@
+     × reserves what the worst-case function says for each asset, and a token settlement needs more room than a CCD one 17ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  1 failed | 7 passed (8)
+      Tests  1 failed | 303 passed (304)

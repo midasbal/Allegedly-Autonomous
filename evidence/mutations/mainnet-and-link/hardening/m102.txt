@@ -1,0 +1,4 @@
+      Tests  1 failed | 54 passed (55)
+ Test Files  1 failed (1)
+packages/mcp/test/mcp.test.ts > resolve_payment, replay_receipt and key_status over a recorded chain > resolves a payment to an unsigned version 2 receipt and its verdict, structured first and a one-l
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

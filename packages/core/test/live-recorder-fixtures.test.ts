@@ -7,11 +7,11 @@ import type { ReceiptV2 } from '../src/types-v2.js';
 import { FIXTURES_DIR } from './support/fixtures.js';
 import { RecordedChainReader, type RecordedCall } from './support/recorded-reader.js';
 
-// Two receipts of the live Stage 3 pass 2 payments, one per rail, recorded with the reads of the recorder's own key. Their replay
+// Two receipts of the live payee-check payments, one per rail, recorded with the reads of the recorder's own key. Their replay
 // resolves the recorder from the recorded bytes: the same recorder key signed both, bound once, and found an Active agent on
 // both. Before the receipt said where its recorder is bound, the native one warned key_not_bound.
 const load = (name: string) =>
-  JSON.parse(readFileSync(resolve(FIXTURES_DIR, `live-stage3/${name}.json`), 'utf8')) as {
+  JSON.parse(readFileSync(resolve(FIXTURES_DIR, `live-native-rail/${name}.json`), 'utf8')) as {
     receipt: { body: ReceiptV2['body']; recorderSignature: `0x${string}` };
     calls: RecordedCall[];
   };

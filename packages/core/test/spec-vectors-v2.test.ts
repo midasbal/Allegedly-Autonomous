@@ -36,9 +36,9 @@ interface Doc {
 }
 const doc = JSON.parse(readFileSync(resolve(SPEC_DIR, 'vectors/receipt-v2.vectors.json'), 'utf8')) as Doc;
 const envelope = (v: '1' | '2', id: string, body: unknown) => ({ v, id, body });
-/** The recorded chain responses behind a vector: a namespace fixture, or one of the live Stage 2 receipt fixtures. */
+/** The recorded chain responses behind a vector: a namespace fixture, or one of the live receipt fixtures. */
 const callsOf = (fixture: string) =>
-  fixture.startsWith('live-stage2/') || fixture.startsWith('live-stage3/')
+  fixture.startsWith('live-gate-receipts/') || fixture.startsWith('live-native-rail/')
     ? (
         JSON.parse(readFileSync(resolve(FIXTURES_DIR, `${fixture}.json`), 'utf8')) as {
           calls: RecordedCall[];
@@ -47,7 +47,7 @@ const callsOf = (fixture: string) =>
     : loadNamespaceCase(fixture).calls;
 
 describe('receipt v2 spec vectors', () => {
-  it('has the cases the draft calls for', () => {
+  it('has the cases the specification calls for', () => {
     expect(doc.vectors.map((v) => v.name)).toEqual([
       'refuse-binding-conflict-from-recorded-reads',
       'accept-matched-caip2-recorded',
@@ -58,7 +58,7 @@ describe('receipt v2 spec vectors', () => {
       'accept-module-untrusted-flagged-by-record-policy',
       'accept-after-failover-from-closed-port',
       'accept-with-crosscheck-agreed',
-      // recorded from the live Stage 2 runs (pass 1: owner mandate, key rotation; pass 2: the card fields; pass 3: owner
+      // recorded from the live runs (the owner mandate and key rotation; the card fields; owner
       // attestations, with the presentation carried beside the body), carried unchanged
       'attestation-accept-valid-required',
       'attestation-record-failing-accepted-and-flagged',
@@ -77,7 +77,7 @@ describe('receipt v2 spec vectors', () => {
       'mandate-refuse-required-absent',
       'pin-continued-after-rotation',
       'refuse-key-revoked-old-key-after-rotation',
-      // recorded from the live Stage 3 runs of the native Concordium rail (those refused before any chain read pin no block and
+      // recorded from the live runs of the native Concordium rail (those refused before any chain read pin no block and
       // are live fixtures, not vectors)
       'evm-accept-payee-required-recorder-accountable',
       'native-accept-ccd-payee-required-recorder-accountable',

@@ -1,0 +1,3 @@
+files 2, tests 24, passed 22, failed 2, skipped 0
+FAIL test/agent-log.test.ts: the agent log survives restarts a log that has been altered is not written to, and the error says what went ahead
+FAIL test/receipt-log-store.test.ts: a log that does not verify is not appended to names the entry that breaks, and writes nothing

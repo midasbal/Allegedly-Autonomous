@@ -1,0 +1,9 @@
+{
+  "payer": "/path/to/a-key-bound-to-an-active-agent.key",
+  "revoked-key": "/path/to/a-key-whose-binding-was-revoked.key",
+  "unlinked-key": "/path/to/a-key-bound-with-no-agent-behind-it.key",
+  "revoked-agent-key": "/path/to/a-key-whose-agent-was-revoked.key",
+  "transferred-agent-key": "/path/to/a-key-whose-agent-was-transferred.key",
+  "other-owner-key": "/path/to/a-key-bound-to-another-owner-than-its-agent.key",
+  "thief-key": "/path/to/a-key-bound-to-another-owner-than-a-pin-expects.key"
+}

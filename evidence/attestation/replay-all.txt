@@ -1,0 +1,11 @@
+receipts-require/23f9271655a5cbdf12a5d3873e9810e5650f4e2a104cf60accf2e48a567d9581.json result: PASS
+receipts-require/26d92359965e7005af3018064d71b1f15be30d0909d16b59cd214de95a94d69b.json result: PASS
+receipts-require/53dc17f4088637024ddbda3d86bd9fa6da976babc9fb173fce69294d775e00e7.json result: PASS
+receipts-require/7e94a1123d04b53eab7fff4fe0dd520e4068ef2428fe517fca639c74a9cd9b1e.json result: PASS
+receipts-require/8eed010ba860172fa7a7dcd761c5e2ecf447249b58120ccbb6ec040c45fe5557.json result: PASS
+receipts-record/697ed4d1d070d7cdf52c6c615b59d1d7cbbce4efeb7bd175f60cbc9900f9f31f.json result: PASS
+receipts-record/db10645035ff313ce0a4961824e23fd7bf7350384d70596c872c37e2cfa8e2b0.json result: PASS
+verdicts/record-country-excludes-receipt.json result: PASS
+verdicts/require-country-excludes-receipt.json result: PASS
+verdicts/require-max-age-60-receipt.json result: PASS
+verdicts/require-valid-control-receipt.json result: PASS

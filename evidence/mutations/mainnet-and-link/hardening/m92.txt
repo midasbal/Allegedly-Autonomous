@@ -1,0 +1,5 @@
+      Tests  2 failed | 39 passed (41)
+ Test Files  1 failed | 2 passed (3)
+packages/core/test/link.test.ts > the link check never passes by accident > every single change to the setup that breaks a side makes the link fail
+packages/core/test/link.test.ts > the two-way link, failing > fails a binding conflict the gate would refuse: the same key held by another owner under the other accepted namespace
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯

@@ -1,0 +1,4 @@
+      Tests  1 failed | 10 passed (11)
+ Test Files  1 failed (1)
+packages/mcp/test/provenance.test.ts > replay_receipt and a chain this server does not know > refuses a receipt whose genesis hash is neither testnet nor mainnet, as invalid_input with unknown_network
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

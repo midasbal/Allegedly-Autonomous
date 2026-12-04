@@ -1,0 +1,13 @@
+{
+  "v": 2,
+  "concordiumAccount": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+  "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+  "keyRegistry": {
+    "index": "12801",
+    "subindex": "0"
+  },
+  "namespace": "eip155:84532",
+  "scheme": "ethereum-personal-sign",
+  "label": "demo-seller",
+  "createdAt": "2026-12-03T09:45:27Z"
+}

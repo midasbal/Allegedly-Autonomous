@@ -36,7 +36,7 @@
       "expectFailing": []
     },
     {
-      "name": "valid-accepted-by-testnet-in-m0c",
+      "name": "valid-accepted-by-testnet",
       "note": "A proof the Concordium testnet CIS-8 key registry accepted (M0c), converted to the v1 file format. The signature and the canonical bytes are the ones the registry verified.",
       "proof": {
         "v": 1,

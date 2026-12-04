@@ -1,5 +1,5 @@
 // Records receipts the gate made in live checks, on EITHER rail, with the node responses their replay reads, as fixtures under
-// test/fixtures/live-stage3. Each receipt is replayed against the LIVE testnet through a recording reader; the fixture is written
+// test/fixtures/live-native-rail. Each receipt is replayed against the LIVE testnet through a recording reader; the fixture is written
 // only if that replay has no failing check. The replay resolves the recorder's own key too (recorder.accountable), so the fixture
 // holds those reads and a test can replay the recorder check offline; pass --no-recorder-check to leave it out (a receipt from a
 // recorder that is not bound would only warn). Read only on chain. The settlement check of an EVM receipt needs an EVM endpoint
@@ -18,7 +18,7 @@ import { RecordingChainReader } from '../test/support/recorded-reader.js';
 const args = process.argv.slice(2);
 const recorderCheck = !args.includes('--no-recorder-check');
 const specs = args.filter((a) => a !== '--no-recorder-check');
-const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../test/fixtures/live-stage3');
+const dir = resolve(dirname(fileURLToPath(import.meta.url)), '../test/fixtures/live-native-rail');
 mkdirSync(dir, { recursive: true });
 for (const spec of specs) {
   const [name, file, ...note] = spec.split('=');

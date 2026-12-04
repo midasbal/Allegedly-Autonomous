@@ -1,6 +1,7 @@
 {
   "name": "allegedly-autonomous",
   "private": true,
+  "license": "MIT",
   "version": "0.0.0",
   "type": "module",
   "packageManager": "pnpm@12.25.1",

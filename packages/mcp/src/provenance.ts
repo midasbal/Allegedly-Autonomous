@@ -133,7 +133,6 @@ export const PAYEE_REASONS: ReadonlySet<string> = new Set(CORE_PAYEE_REASONS);
 export const RAILS: ReadonlySet<string> = new Set(PAYEE_RAILS);
 export const AGENT_STATUSES: ReadonlySet<string> = new Set([...REGISTRY_STATUSES, 'not found']);
 export const NETWORKS: ReadonlySet<string> = new Set(CONFIGURED_NETWORK_NAMES);
-export const CHAIN_READ_KINDS: ReadonlySet<string> = new Set(CHAIN_READ_FAILURE_DETAILS);
 /** Every code that can stand as the detail of a verdict. */
 export const DETAIL_CODES: ReadonlySet<string> = new Set([
   ...PRECHECK_DETAILS,

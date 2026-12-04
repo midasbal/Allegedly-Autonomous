@@ -211,7 +211,7 @@ describe('what the seller asked for', () => {
   });
 
   it('refuses a signed execution energy above the cap for its kind, and takes what the SDK signs and the cap itself', async () => {
-    // the SDK signs 300 for a CCD transfer and 400 for a token transfer (measured, scripts/energy-probe.ts)
+    // the SDK signs 300 for a CCD transfer and 400 for a token transfer (measured offline with the SDK's own signing code)
     const withEnergy = (tx: Record<string, any>, energy: number) => ({
       ...tx,
       header: { ...tx['header'], executionEnergyAmount: energy },

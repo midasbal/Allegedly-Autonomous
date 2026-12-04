@@ -1,0 +1,7 @@
+files 4, tests 124, passed 118, failed 6, skipped 0
+FAIL test/evidence.test.ts: allegedly log verify names the first anchor that does not match, and does not ask the node about it
+FAIL test/receipt-log.test.ts: the receipt log chain a whole log rebuilt after a deletion verifies on its own: what an anchor is for
+FAIL test/receipt-log.test.ts: the anchors file and the anchors against the log offline: an anchor whose head is the hash of the log entry at its seq passes, and the first that is not is named
+FAIL test/receipt-log.test.ts: the anchors file and the anchors against the log online: an anchor that does not match the log is refused before the node is asked
+FAIL test/spec-log-vectors.test.ts: receipt log vectors anchors anchor-wrong-head
+FAIL test/spec-log-vectors.test.ts: receipt log vectors anchors anchors-against-rebuilt

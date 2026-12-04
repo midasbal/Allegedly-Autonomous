@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://allegedly-autonomous.invalid/spec/receipt-v2.schema.json",
-  "title": "Allegedly Autonomous resolution receipt, version 2 (draft)",
-  "description": "DRAFT: this version will be extended by later passes and frozen before submission. A resolution receipt records what a counterparty resolved for an x402 EVM payment at one finalized Concordium block, over every namespace its policy accepts. It is not proof of payment. The id is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of body. If a recorder is present in the body, recorderSignature is an EIP-191 personal_sign signature by that address over the UTF-8 string 'allegedly-autonomous/receipt/v2:' followed by the id (version 1 used the prefix 'allegedly-autonomous/receipt/v1:', so a signature cannot move between versions). The settlement addendum is outside the hashed body and is unsigned. Receipt version 1 is frozen and unchanged: its schema is receipt-v1.schema.json, and a verifier picks the schema, the recorder prefix and the decision rules from `v`. Differences from version 1: reads[] is a union on kind (only contract exists) with a registered id set and a namespace on the key lookups; payment.payloadKind names the payment rail and the old structural kind moves to payloadForm; `recovered` is replaced by `payer`; `binding` records the accepted and the matched namespace; `decoded` holds one match per accepted namespace plus the selection; the policy carries acceptNamespaces; and the reasons binding_conflict and module_untrusted exist. Added since: policy.modules (refuse or record); chain.untrustedModules (modules accepted under record); chain.nodes (INFORMATIONAL: the nodes that served the resolution, which is in the hashed body but which a replay does not use for the verdict); and a chain_read_failed detail that names two nodes when a cross-check failed.",
+  "title": "Allegedly Autonomous resolution receipt, version 2",
+  "description": "Version 2 is frozen: its fields, their meaning, the id rule and the recorder signature rule do not change, and any change is a new version with its own schema file (a verifier picks the schema from \"v\"). A resolution receipt records what a counterparty resolved for an x402 EVM payment at one finalized Concordium block, over every namespace its policy accepts. It is not proof of payment. The id is the lowercase hex SHA-256 of the RFC 8785 canonical UTF-8 form of body. If a recorder is present in the body, recorderSignature is an EIP-191 personal_sign signature by that address over the UTF-8 string 'allegedly-autonomous/receipt/v2:' followed by the id (version 1 used the prefix 'allegedly-autonomous/receipt/v1:', so a signature cannot move between versions). The settlement addendum is outside the hashed body and is unsigned. Receipt version 1 is frozen and unchanged: its schema is receipt-v1.schema.json, and a verifier picks the schema, the recorder prefix and the decision rules from `v`. Differences from version 1: reads[] is a union on kind (only contract exists) with a registered id set and a namespace on the key lookups; payment.payloadKind names the payment rail and the old structural kind moves to payloadForm; `recovered` is replaced by `payer`; `binding` records the accepted and the matched namespace; `decoded` holds one match per accepted namespace plus the selection; the policy carries acceptNamespaces; and the reasons binding_conflict and module_untrusted exist. Added since: policy.modules (refuse or record); chain.untrustedModules (modules accepted under record); chain.nodes (INFORMATIONAL: the nodes that served the resolution, which is in the hashed body but which a replay does not use for the verdict); and a chain_read_failed detail that names two nodes when a cross-check failed.",
   "type": "object",
   "additionalProperties": false,
   "required": ["v", "id", "body"],
@@ -185,11 +185,11 @@
           "uniqueItems": true
         },
         "modules": {
-          "description": "What the gate does when a registry runs a module outside its trusted set: refuse (module_untrusted) or record (accept and flag it in chain.untrustedModules). Written by every receipt made since module pinning; absent only in an earlier v2 draft receipt.",
+          "description": "What the gate does when a registry runs a module outside its trusted set: refuse (module_untrusted) or record (accept and flag it in chain.untrustedModules). Written by every receipt made since module pinning; a receipt made before it has no such field.",
           "enum": ["refuse", "record"]
         },
         "mandate": {
-          "description": "The owner mandate: off reads nothing; enforce reads the aa/mandate entry of the selected agent and refuses a payment that breaks it, or an entry that is malformed or expired; require also refuses an agent with no mandate or one that names another owner. Written by every receipt made since the mandate; absent only in an earlier v2 draft receipt.",
+          "description": "The owner mandate: off reads nothing; enforce reads the aa/mandate entry of the selected agent and refuses a payment that breaks it, or an entry that is malformed or expired; require also refuses an agent with no mandate or one that names another owner. Written by every receipt made since the mandate; a receipt made before it has no such field.",
           "enum": ["off", "enforce", "require"]
         },
         "attestation": {
@@ -1172,7 +1172,7 @@
           "properties": {
             "address": { "$ref": "#/$defs/address" },
             "namespaces": {
-              "description": "The EVM namespaces the recorder says its key is bound under; a replay resolves the recorder in these, whatever the rail of the payment. Added in Stage 3 pass 2.",
+              "description": "The EVM namespaces the recorder says its key is bound under; a replay resolves the recorder in these, whatever the rail of the payment.",
               "type": "array",
               "minItems": 1,
               "uniqueItems": true,

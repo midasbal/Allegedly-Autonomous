@@ -1,9 +1,9 @@
-// Stage 2, pass 3, part A, last question. After the takeover (account C holds K's binding and an agent of its own on it), what
+// The last question of the takeover experiment. After the takeover (account C holds K's binding and an agent of its own on it), what
 // does a seller that pinned K to its ORIGINAL owner A say? The gate runs over the live state with a pin book that holds K
 // pinned to A, and over the same state with no pin. Nothing is sent: a signed authorization goes to the gate's verify hook only.
 //
 //   tsx scripts/displacement-pin-check.ts
-// Environment: AA_K_KEY_FILE, AA_STAGE0_ACCOUNTS, AA_SELLER_PAY_TO, AA_EVIDENCE_DIR.
+// Environment: AA_K_KEY_FILE, AA_ACCOUNTS_FILE, AA_SELLER_PAY_TO, AA_EVIDENCE_DIR.
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,7 +18,7 @@ const env = (name: string): string => {
 };
 const kKeyFile = env('AA_K_KEY_FILE');
 const k = privateKeyToAccount(readFileSync(kKeyFile, 'utf8').trim() as Hex);
-const accounts = JSON.parse(readFileSync(env('AA_STAGE0_ACCOUNTS'), 'utf8')) as Record<
+const accounts = JSON.parse(readFileSync(env('AA_ACCOUNTS_FILE'), 'utf8')) as Record<
   string,
   { address: string }
 >;

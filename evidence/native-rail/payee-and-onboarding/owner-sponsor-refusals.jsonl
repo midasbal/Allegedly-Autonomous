@@ -1,0 +1,4 @@
+{"case":"a plain CCD transfer to the sponsor own account","status":400,"body":{"error":"refused","reason":"malformed_transaction"}}
+{"case":"a contract outside the trusted registries (index 4242)","status":403,"body":{"error":"refused","reason":"contract_not_trusted"}}
+{"case":"an entrypoint outside the allow-list, on the agent registry (CIS-8004.revoke)","status":403,"body":{"error":"refused","reason":"entrypoint_not_allowed"}}
+{"case":"an allowed call signed with far more energy than it may use (1,000,000)","status":403,"body":{"error":"refused","reason":"energy_too_high"}}

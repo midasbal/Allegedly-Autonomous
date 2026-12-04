@@ -1,0 +1,74 @@
+{
+  "status": 200,
+  "ok": true,
+  "receiptId": "ba41d93b4437a6393ef82a5791e93323697fd960aa3f35b5ddf6c8962652c694",
+  "settlement": {
+    "transaction": "dc0830b22007cf5ff4a31eb1ccd337a0856c8cafd2c7ec699f4c3e6603ba8378",
+    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27",
+    "payer": "3u12KdH1m37Nko6aiocMJ9L6uwMJNNoN4Eag1dd3m6GsdXS8id"
+  },
+  "body": {
+    "pong": true,
+    "at": "2026-12-03T11:07:29.197Z"
+  },
+  "preflight": {
+    "mode": "auto",
+    "advertised": true,
+    "ran": true,
+    "refused": false,
+    "verdict": {
+      "decision": "accept",
+      "reason": "accountable"
+    },
+    "block": {
+      "height": "51618461",
+      "hash": "ccd38b62c69688c146a0f7f913371f353666b43958f18fcbf3c5d48feae1efcb"
+    }
+  },
+  "payee": {
+    "policy": "require",
+    "checked": true,
+    "accountable": true,
+    "reason": "accountable",
+    "rail": "native",
+    "payTo": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+    "owner": "3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C",
+    "token": "9a06000000000000",
+    "namespace": null,
+    "block": {
+      "height": "51618460",
+      "hash": "1f22b34e7cb7aa580407182e1b6b80885b58379d9b7bfbdbcefd024fdb0fd25a"
+    },
+    "reads": [
+      {
+        "id": "agentOf",
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "agentOf",
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "parameterHex": "089a06000000000000",
+        "returnHex": "01089a060000000000008a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea57738400000101320000000000000000000000000000000c0000006569703135353a383435333216000000736563703235366b312d756e636f6d7072657373656441000000044c569eba55954daef0c41efbe1f6a4b1d0997751022f6dce01b1e3f961d422ffbf03ee686747513c4e2a934b36cb16b32bc9b0e9113365b994741cbd9c9db201018a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea57738400bded4d3ba2010000000000000000"
+      },
+      {
+        "id": "getAgentWallet",
+        "contract": {
+          "index": "12802",
+          "subindex": "0"
+        },
+        "contractName": "CIS-8004",
+        "entrypoint": "getAgentWallet",
+        "moduleRef": "0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb",
+        "parameterHex": "089a06000000000000",
+        "returnHex": "018a2d66e6501ea76b0cd813167bfc0a286c70a9dd17e9af32e18b2a5cea577384"
+      }
+    ],
+    "refused": false
+  },
+  "attestation": {
+    "sha256": null,
+    "sent": false
+  }
+}

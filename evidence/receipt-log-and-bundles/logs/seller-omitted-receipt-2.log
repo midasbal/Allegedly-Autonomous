@@ -1,0 +1,8 @@
+{"t":"2026-12-03T11:10:37.617Z","level":"info","msg":"receipt_log","entries":8,"head":"563f8612cbe4d8317e1179943f8131fa782c366db435b46592d9f584e755dde4","recoveredOnOpen":0}
+{"t":"2026-12-03T11:10:37.684Z","level":"info","msg":"listening","host":"127.0.0.1","port":4025,"network":"eip155:84532","recorder":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","payTo":"0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f","ccdNetwork":"ccd:4221332d34e1694168c2a0c0b3fd0f27","ccdPayTo":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","ccdOffers":"CCD:1000,EUDemo:10000","tofu":"owner","mandate":"enforce","attestation":"off","advertise":true,"facilitator":"self","facilitatorUrl":"http://127.0.0.1:4022","nodes":"tls://grpc.testnet.concordium.com:20000","crossCheck":false,"modules":"refuse","trustedModulesFile":false,"skippedReceiptLines":0}
+{"t":"2026-12-03T11:10:38.906Z","level":"info","msg":"recorder","address":"0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6","accountable":true,"reason":"accountable","namespace":"eip155","owner":"3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs","token":"5d06000000000000"}
+{"t":"2026-12-03T11:10:39.011Z","level":"info","msg":"warmup","ms":1385}
+{"t":"2026-12-03T11:10:39.011Z","level":"info","msg":"facilitator","ready":true,"attempts":1}
+{"t":"2026-12-03T11:10:39.204Z","level":"info","msg":"payee","rail":"evm","accountable":true,"reason":"accountable","owner":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","token":"9a06000000000000"}
+{"t":"2026-12-03T11:10:39.899Z","level":"info","msg":"payee","rail":"native","accountable":true,"reason":"accountable","owner":"3zbjRRhfm5EEGNMQS6CcVDDZPbuqb3fBbr16HUq1f17XNis49C","token":"9a06000000000000"}
+{"t":"2026-12-03T11:11:48.363Z","level":"info","msg":"shutdown","signal":"SIGTERM"}

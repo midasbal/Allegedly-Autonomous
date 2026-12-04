@@ -4,7 +4,7 @@ import { loadMainnetFixture, recordedFetcher } from '../../core/test/support/mai
 import { RecordedChainReader } from '../../core/test/support/recorded-reader.js';
 
 // `allegedly key status` and `allegedly card check` with --network mainnet, over the reads RECORDED from the live mainnet (see
-// packages/core/test/fixtures/mainnet/stage5-reads.json). Offline: the reader and the card fetcher play back the recording.
+// packages/core/test/fixtures/mainnet/reads.json). Offline: the reader and the card fetcher play back the recording.
 const fixture = loadMainnetFixture();
 const networksAsked: (string | undefined)[] = [];
 

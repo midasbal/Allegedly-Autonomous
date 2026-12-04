@@ -1,0 +1,2 @@
+files 4, tests 124, passed 123, failed 1, skipped 0
+FAIL test/receipt-log.test.ts: the anchors file and the anchors against the log online: a transaction sent by another account is named

@@ -1,0 +1,4 @@
+{"case":"no-token","status":402,"receiptId":"5cb79c86a330fd226ce3a72b559668a08ab2d99e3c67184897851d215532632e","body":"{\"error\":\"aa_not_accountable:token_claim_missing\"}"}
+{"case":"not-the-wallet","status":402,"receiptId":"69923ed33df47e77d2f62a816cae1f91d86546f7adbe0fa088a0510fb9e79c29","body":"{\"error\":\"aa_not_accountable:wallet_mismatch\"}"}
+{"case":"tampered-amount","status":402,"receiptId":"202076f6593e7dcd3782241a7be013b5459ec4b7d8fd2742826e1889f7354f75","body":"{\"error\":\"aa_not_accountable:precheck_failed:amount_mismatch\"}"}
+{"case":"tampered-nonce","status":402,"receiptId":"5e0dfcb7f07d1fc9bce2134b046f5754a8fa001519530c76ade5cdad90ec0c6d","body":"{\"error\":\"aa_not_accountable:signature_mismatch\"}"}

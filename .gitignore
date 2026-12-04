@@ -31,5 +31,14 @@ playwright/.cache/
 
 # gate data (receipts and pins), when a data directory is placed inside the repository
 data/
-.aa-data/
+.allegedly-data/
 __pycache__/
+
+# working output of the operator scripts (ledgers, request logs), and the key map of record-fixtures
+evidence-out/
+packages/core/scripts/fixture-keys.json
+
+# the evidence folder holds the receipt stores (data/) and the logs of live runs: they are kept
+!evidence/**/data/
+!evidence/**/data/**
+!evidence/**/*.log

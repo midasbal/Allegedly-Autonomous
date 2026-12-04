@@ -1,0 +1,36 @@
+{
+  "label": "c4-payee-outside",
+  "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+  "ms": 1108,
+  "outcome": {
+    "abort": true,
+    "reason": "aa_not_accountable:mandate_violation:payee",
+    "message": "The payer is not accountable (mandate_violation). Receipt 717c9b8ed64cceabf84c58799047662cc3b25a628b7f37c9ed74ab63cda27c79."
+  },
+  "verdict": {
+    "decision": "refuse",
+    "reason": "mandate_violation",
+    "detail": {
+      "field": "payee"
+    }
+  },
+  "mandatePolicy": "enforce",
+  "mandate": "valid",
+  "matched": "eip155:84532",
+  "modulesPolicy": "refuse",
+  "nodes": [
+    {
+      "endpoint": "grpc.testnet.concordium.com:20000",
+      "transport": "tls",
+      "role": "primary"
+    }
+  ],
+  "block": {
+    "hash": "20b8a25f81f370ed7a28b0f9a3f0d116cffc5ff5294a63a2f19dc7ef9b7cd551",
+    "height": "51596177",
+    "slotTime": "2026-12-02T22:44:36.605Z"
+  },
+  "readCount": 5,
+  "receiptId": "717c9b8ed64cceabf84c58799047662cc3b25a628b7f37c9ed74ab63cda27c79",
+  "signedByRecorder": true
+}

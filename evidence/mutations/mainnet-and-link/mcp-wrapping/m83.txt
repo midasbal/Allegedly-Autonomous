@@ -1,0 +1,5 @@
+      Tests  2 failed | 19 passed (21)
+ FAIL  |main| packages/core/test/link.test.ts > the link check never passes by accident > property: of every single change to the setup, only the changes that keep every side linked still pass
+ FAIL  |main| packages/core/test/link.test.ts > the two-way link, failing > fails when the ERC-8004 wallet is another key than the one bound in CIS-8
+ Test Files  1 failed (1)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯

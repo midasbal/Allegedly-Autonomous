@@ -1,11 +1,11 @@
-// Stage 3, pass 1, fix A3. Makes ONE presentation, offline (no transaction), whose nonce is the right one for an agent token and
+// Makes ONE presentation, offline (no transaction), whose nonce is the right one for an agent token and
 // its owner but whose resource id is another string, and saves it as a public fixture. It is the presentation the resource-id
 // check exists to refuse, and the real proof can only be made with the identity's secrets, which no test holds.
 //
 // It is made for the same agent token, owner, context block and statements as the recorded presentation in
 // test/fixtures/attestation/fixture.json, so the chain-level test can run it over the same recorded answers of the node.
 //
-//   AA_SEED_FILE=... AA_IDENTITY_FILE=... AA_STAGE0_ACCOUNTS=... AA_ACCOUNT_LABEL=D tsx scripts/record-attestation-wrong-resource.ts
+//   AA_SEED_FILE=... AA_IDENTITY_FILE=... AA_ACCOUNTS_FILE=... AA_ACCOUNT_LABEL=D tsx scripts/record-attestation-wrong-resource.ts
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +25,7 @@ const env = (name: string): string => {
 };
 const here = dirname(fileURLToPath(import.meta.url));
 const fx = loadAttestationFixture();
-const accounts = JSON.parse(readFileSync(env('AA_STAGE0_ACCOUNTS'), 'utf8')) as Record<
+const accounts = JSON.parse(readFileSync(env('AA_ACCOUNTS_FILE'), 'utf8')) as Record<
   string,
   { credId: string; cred: number; identityIndex: number }
 >;

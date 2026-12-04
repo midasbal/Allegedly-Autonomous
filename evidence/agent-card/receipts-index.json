@@ -1,0 +1,12 @@
+[
+  {
+    "name": "card-recorded-after-owner-set-it",
+    "file": "B-paid-receipt.json",
+    "note": "The demo agent after its owner set its card with one setAgentURI transaction (f6406258...0c20): the receipt records decoded.agentUri (a public gist) and decoded.metadataHash, the SHA-256 of the card bytes the gist serves. Accepted, and settled in 0xfeea04e8.... Settle-phase receipt. The card itself is off chain evidence and is not part of the receipt."
+  },
+  {
+    "name": "card-recorded-with-extension-and-preflight",
+    "file": "C-paid-receipt.json",
+    "note": "A payment through a seller that advertised its accountability requirements as the x402 extension allegedly-autonomous, from an agent whose preflight passed before it signed: accepted, and settled in 0x3a9848fc.... The extension is not recorded in the receipt, which is a function of the chain reads only. Settle-phase receipt."
+  }
+]

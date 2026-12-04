@@ -1,0 +1,36 @@
+{
+  "label": "c3-above-max",
+  "payer": "0x999cC0E436d368FA77126eb5c956996FF060eDC0",
+  "ms": 1111,
+  "outcome": {
+    "abort": true,
+    "reason": "aa_not_accountable:mandate_violation:max",
+    "message": "The payer is not accountable (mandate_violation). Receipt 9f8e7186b1c6d3b9272d3626f704311ebe760d2199a3379dca060ed4135b63f4."
+  },
+  "verdict": {
+    "decision": "refuse",
+    "reason": "mandate_violation",
+    "detail": {
+      "field": "max"
+    }
+  },
+  "mandatePolicy": "enforce",
+  "mandate": "valid",
+  "matched": "eip155:84532",
+  "modulesPolicy": "refuse",
+  "nodes": [
+    {
+      "endpoint": "grpc.testnet.concordium.com:20000",
+      "transport": "tls",
+      "role": "primary"
+    }
+  ],
+  "block": {
+    "hash": "d3207a4fae0a5f7b241bd9296552b59bab483134cf21de6f5e5ef16d105e35c5",
+    "height": "51596175",
+    "slotTime": "2026-12-02T22:44:32.605Z"
+  },
+  "readCount": 5,
+  "receiptId": "9f8e7186b1c6d3b9272d3626f704311ebe760d2199a3379dca060ed4135b63f4",
+  "signedByRecorder": true
+}

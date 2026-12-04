@@ -1,0 +1,5 @@
+files 3, tests 75, passed 71, failed 4, skipped 0
+FAIL test/owner-sponsor.test.ts: what the sponsor refuses without signing an entrypoint outside the allow-list, on a trusted registry
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs an entrypoint the sponsor does not know
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs another entrypoint of the right registry (a revoke)
+FAIL fuzz/owner-tx.fuzz.test.ts: the owner sponsor policy, over every combination of what a client may write co-signs exactly when the call, its registry, the amount, the energy, the expiry, the sponsor and the metadata key are all allowed

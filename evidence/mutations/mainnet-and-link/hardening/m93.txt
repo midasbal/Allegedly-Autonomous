@@ -1,0 +1,25 @@
+      Tests  22 failed | 19 passed (41)
+ Test Files  3 failed (3)
+packages/core/test/fuzz/link.fuzz.test.ts > the link check, fuzzed > property: the unbroken setup is linked, however often it is asked
+packages/core/test/link-live.test.ts > the recorded live link > does not link when the ERC-8004 wallet is another address
+packages/core/test/link-live.test.ts > the recorded live link > replays to exactly the report the live run made
+packages/core/test/link-live.test.ts > the recorded live link > shows the key as the ERC-8004 wallet and as the CIS-8 key of the CIS-8004 owner
+packages/core/test/link-live.test.ts > the recorded live link > shows who owns the ERC-8004 agent, the facilitator account, and says the link proves nothing about it
+packages/core/test/link.test.ts > the link check never passes by accident > every single change to the setup that breaks a side makes the link fail
+packages/core/test/link.test.ts > the two-way link, failing > compares the wallet as an address, not as text: a lower case wallet still passes
+packages/core/test/link.test.ts > the two-way link, failing > fails when the CIS-8004 agent stands behind no key
+packages/core/test/link.test.ts > the two-way link, failing > fails when the ERC-8004 agent has no wallet set
+packages/core/test/link.test.ts > the two-way link, failing > fails when the ERC-8004 wallet is another key than the one bound in CIS-8
+packages/core/test/link.test.ts > the two-way link, failing > fails when the document at the ERC-8004 tokenURI does not name the CIS-8004 agent
+packages/core/test/link.test.ts > the two-way link, failing > fails when the document at the tokenURI names another CIS-8004 token
+packages/core/test/link.test.ts > the two-way link, failing > fails when the pinned bytes do not name the CIS-8004 agent, even if a later request would show a document that does
+packages/core/test/link.test.ts > the two-way link, failing > fails when the tokenURI is neither https nor a JSON data URI
+packages/core/test/link.test.ts > the two-way link, failing > holds a data URI to the byte cap of a fetched card
+packages/core/test/link.test.ts > the two-way link, failing > holds a fetched document at another URL to the same byte cap
+packages/core/test/link.test.ts > the two-way link, failing > uses the pinned bytes when the tokenURI is the agent_uri, and does not fetch the card a second time (a host that answers differently the s
+packages/core/test/link.test.ts > the two-way link, passing > accepts a tokenURI that is a data URI holding the card
+packages/core/test/link.test.ts > the two-way link, passing > passes when the same key is the wallet of the ERC-8004 agent and is bound in CIS-8 to the owner, and each card names the other
+packages/core/test/link.test.ts > the two-way link, passing > reads every EVM call at the one pinned block, naming it by its hash
+packages/core/test/link.test.ts > the two-way link, passing > says the ERC-8004 owner proves nothing, as a warning, and shows who it is
+packages/core/test/link.test.ts > the two-way link, passing > warns, and still passes, when the tokenURI is another URL than the agent_uri: that side is not pinned
+⎯⎯⎯⎯⎯⎯ Failed Tests 22 ⎯⎯⎯⎯⎯⎯⎯

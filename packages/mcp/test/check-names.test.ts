@@ -22,7 +22,7 @@ const note = (checks: { name: string }[]): void => checks.forEach((c) => names.a
 
 describe('the check names of real reports are accepted by the check-name rule', () => {
   it('replays of the live recorded receipts, with the recorder check on and off', async () => {
-    const dir = resolve(FIXTURES, 'live-stage3');
+    const dir = resolve(FIXTURES, 'live-native-rail');
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
       const fixture = JSON.parse(readFileSync(resolve(dir, file), 'utf8')) as {
         receipt?: { body: never; recorderSignature?: `0x${string}` };

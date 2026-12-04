@@ -1,7 +1,7 @@
 // The seller warms the chain reader before it reports ready, so the first paid request is not a cold read. These tests
 // run the real seller and the real x402 middleware against the RECORDED /supported document (see support.ts). The
 // warm-up function here is a plain function the test controls: what it must do (read both registries) is tested in
-// packages/core/test/warmup.test.ts, and measured against the live testnet by scripts/warmup-latency.ts.
+// packages/core/test/warmup.test.ts, and measured against the live testnet by `scripts/latency.ts warmup`.
 import { afterEach, describe, expect, it } from 'vitest';
 import type { AccountabilityGate } from '@allegedly-autonomous/gate';
 import { loadRecordedCase } from '../../../packages/core/test/support/fixtures.js';

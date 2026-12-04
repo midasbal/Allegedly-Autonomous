@@ -66,7 +66,7 @@ const trusted = { genesisHash: GENESIS, keyRegistry: REGISTRY };
 describe('the published vectors, checked by the TypeScript implementation', () => {
   it('has the vectors the Python verifier also reads', () => {
     expect(vectors.length).toBeGreaterThanOrEqual(16);
-    expect(vectors.map((v) => v.name)).toContain('valid-accepted-by-testnet-in-m0c');
+    expect(vectors.map((v) => v.name)).toContain('valid-accepted-by-testnet');
   });
 
   describe.each(vectors)('$name', (vector) => {
@@ -93,8 +93,7 @@ describe('the published vectors, checked by the TypeScript implementation', () =
 });
 
 describe('golden: the proof the testnet key registry accepted in M0c', () => {
-  const accepted = vectors.find((v) => v.name === 'valid-accepted-by-testnet-in-m0c')!
-    .proof as BindingProofFile;
+  const accepted = vectors.find((v) => v.name === 'valid-accepted-by-testnet')!.proof as BindingProofFile;
 
   it('reproduces the canonical bytes, the sha256 and the signer, byte for byte', async () => {
     // RECORDED from the M0c run: these values are what the registry verified when it accepted the binding.

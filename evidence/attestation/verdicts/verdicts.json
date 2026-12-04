@@ -1,0 +1,70 @@
+{
+  "require-valid-control": {
+    "accepted": true,
+    "reason": "accepted",
+    "receiptId": "ab3b28e0c8b21dcc4ae64c1c2ccc12089159aae0b8ca2bd9300ee50c9f972bb9",
+    "status": "valid",
+    "checks": [
+      "hash:pass",
+      "proof:pass",
+      "status:pass",
+      "owner:pass",
+      "nonce:pass",
+      "context:pass",
+      "freshness:pass",
+      "statement:minAge:pass",
+      "statement:idNotExpired:pass",
+      "statement:countryIn:pass"
+    ]
+  },
+  "require-max-age-60": {
+    "accepted": false,
+    "reason": "aa_not_accountable:attestation_invalid:freshness",
+    "receiptId": "75f68569d9f07d129e897a263cd4da78b37df3dd1bbe7cc55ec2e583a90287b7",
+    "status": "invalid",
+    "checks": [
+      "hash:pass",
+      "proof:pass",
+      "status:pass",
+      "owner:pass",
+      "nonce:pass",
+      "context:pass",
+      "freshness:fail(too_old)",
+      "statement:minAge:pass",
+      "statement:idNotExpired:pass",
+      "statement:countryIn:pass"
+    ]
+  },
+  "require-country-excludes": {
+    "accepted": false,
+    "reason": "aa_not_accountable:attestation_invalid:statement:countryIn",
+    "receiptId": "39b6b669ab4356ade0550e0a560ef512313f7fb703b7a2131e8b2d8e93b71304",
+    "status": "invalid",
+    "checks": [
+      "hash:pass",
+      "proof:pass",
+      "status:pass",
+      "owner:pass",
+      "nonce:pass",
+      "context:pass",
+      "freshness:pass",
+      "statement:countryIn:fail(bound)"
+    ]
+  },
+  "record-country-excludes": {
+    "accepted": true,
+    "reason": "accepted",
+    "receiptId": "8d9509a3f86547ffe5cb294a1ec784c14dc235948523046d61735b669c32d7c9",
+    "status": "invalid",
+    "checks": [
+      "hash:pass",
+      "proof:pass",
+      "status:pass",
+      "owner:pass",
+      "nonce:pass",
+      "context:pass",
+      "freshness:pass",
+      "statement:countryIn:fail(bound)"
+    ]
+  }
+}

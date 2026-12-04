@@ -1,0 +1,4 @@
+      Tests  1 failed | 5 passed (6)
+ Test Files  1 failed (1)
+packages/core/test/link-evm.test.ts > createEvmCaller > makes every eth_call by block HASH with requireCanonical, and names no block number or tag
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯

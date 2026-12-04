@@ -1,0 +1,13 @@
+{
+  "v": 2,
+  "concordiumAccount": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+  "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+  "keyRegistry": {
+    "index": "12801",
+    "subindex": "0"
+  },
+  "namespace": "eip155:84532",
+  "scheme": "ethereum-personal-sign",
+  "label": "demo payer, CAIP-2 migration",
+  "createdAt": "2026-12-02T20:34:14Z"
+}

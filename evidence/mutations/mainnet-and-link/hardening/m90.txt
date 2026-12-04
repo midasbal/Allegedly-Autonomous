@@ -1,0 +1,12 @@
+      Tests  9 failed | 17 passed (26)
+ Test Files  2 failed (2)
+packages/cli/test/terminal.test.ts > allegedly key status > prints no hidden or escape character, in text or in JSON, when the registry says the key is owned by hostile text
+packages/cli/test/terminal.test.ts > allegedly link check > prints no hidden or escape character, in text, from a registry whose owner string carries them
+packages/cli/test/terminal.test.ts > allegedly link check > prints no raw hidden or escape character in JSON either, and the data is still the same
+packages/cli/test/terminal.test.ts > the guard > printable() replaces every hidden code point, the tag block and the variation selectors included, and cuts
+packages/cli/test/terminal.test.ts > the guard > safeJson() writes a hidden code point as a JSON escape, so the data is the same and nothing raw is left
+packages/cli/test/terminal.test.ts > the guard > safeLines() keeps the line feed and replaces everything else that is hidden
+packages/mcp/test/untrusted.test.ts > untrusted() > replaces every hidden character, one for one: the whole table, both ends of every range
+packages/mcp/test/untrusted.test.ts > untrusted() > replaces the Unicode tag block, which can hide a whole sentence
+packages/mcp/test/untrusted.test.ts > wrapBySpec: wrapping is the default > property: text inside an untrusted field has no hidden or bidirectional character, drawn from every range, and is within the
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯

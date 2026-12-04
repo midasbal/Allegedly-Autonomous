@@ -1,0 +1,20 @@
+  PASS  bundle.shape         the bundle has the form of a bundle
+  PASS  manifest.signature   the manifest is signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6, the recorder it names
+  PASS  parts.hashes         all 10 parts are the parts the manifest hashes, and nothing else is in the bundle
+  PASS  receipts             7 receipts: each is what its id says, is signed by its recorder, is safe to publish and is of the relationship
+  PASS  receipts.recorder    the receipts and the manifest are signed by the same recorder
+  PASS  log.segment          entries 1 to 10 form an unbroken chain from the prev the manifest names
+  PASS  log.contains         every receipt in the bundle, and every settlement it carries, is in the log segment
+  WARN  log.anchors          the anchors cover entries 1 to 7; entries 8 to 10 come after the last anchor in the bundle: they are a chain, and nothing says when they existed
+  PASS  agentLog.segment     agent entries 1 to 3 form an unbroken chain
+  PASS  agentLog.agrees      3 agent entries agree with the receipts they name
+  PASS  replay:5e0e49cd6ba7  receipt/5e0e49cd6ba76db9df6e19ff4ab2b5a792ac3e8d6f933d6454df295bdcc5c5b9 replays against the chain
+  PASS  replay:da95a72c06b2  receipt/da95a72c06b2f370ec8a04023d5c796fbd9892af94e62abad0fb2079e631fa9e replays against the chain
+  PASS  replay:c9e0bddfb42f  receipt/c9e0bddfb42fff18ad3f60b44cc02fe927336b8084d3e74b87580f4d050e4e5e replays against the chain
+  PASS  replay:e41b019f8afa  receipt/e41b019f8afac04bf312ab409394068c6ca3e90c0027a308ebcd7b3489829511 replays against the chain
+  PASS  replay:ba41d93b4437  receipt/ba41d93b4437a6393ef82a5791e93323697fd960aa3f35b5ddf6c8962652c694 replays against the chain
+  PASS  replay:a933d68c8943  receipt/a933d68c89431e8f546578590755a3320a3cfa4be9176efc0d54cb137fa32183 replays against the chain
+  PASS  replay:af0013a9bdba  receipt/af0013a9bdbac7b76c1659d9082bf286198510a2bae0f44e7b18810cf91a617b replays against the chain
+  PASS  anchors.online       2 anchor transactions are finalized, sent by the seller and carry the claimed seq and head
+scope: ONLINE: this also replayed every receipt against the chain and read every anchor transaction, through the node the verifier is configured to use. Node answers are not signed: the result is only as good as that node.
+result: PASS

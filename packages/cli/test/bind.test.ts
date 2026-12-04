@@ -747,12 +747,12 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
         .calls,
     );
   const output = (name: string): string => readFileSync(join(FIXTURES, `${name}.output.txt`), 'utf8');
-  const m0c = join(FIXTURES, 'm0c-proof.json');
+  const acceptedProof = join(FIXTURES, 'accepted-proof.json');
 
   it('verify --chain shows the key bound and Active under the named account', async () => {
-    const h = harness({ reader: recorded('m0c-verify-chain') });
-    expect(await run(['bind', 'verify', m0c, '--chain'], h.ctx)).toBe(EXIT.ok);
-    expect(h.out()).toBe(output('m0c-verify-chain'));
+    const h = harness({ reader: recorded('accepted-verify-chain') });
+    expect(await run(['bind', 'verify', acceptedProof, '--chain'], h.ctx)).toBe(EXIT.ok);
+    expect(h.out()).toBe(output('accepted-verify-chain'));
     expect(h.out()).toMatch(
       /PASS\s+chain\.binding\s+under eip155 the key is bound and Active under the named account/,
     );
@@ -760,9 +760,9 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
   });
 
   it('status reports every namespace it checked, the binding in each, and the verdict', async () => {
-    const h = harness({ reader: recorded('m0c-status') });
-    expect(await run(['bind', 'status', '--proof', m0c], h.ctx)).toBe(EXIT.ok);
-    expect(h.out()).toBe(output('m0c-status'));
+    const h = harness({ reader: recorded('accepted-status') });
+    expect(await run(['bind', 'status', '--proof', acceptedProof], h.ctx)).toBe(EXIT.ok);
+    expect(h.out()).toBe(output('accepted-status'));
     expect(h.out()).toContain('checked      2 namespaces, most specific first');
     expect(h.out()).toMatch(/eip155:84532\s+not bound; no agent linked/);
     expect(h.out()).toMatch(new RegExp(`eip155\\s+Active, owned by ${ACCOUNT}; no agent linked`));
@@ -771,8 +771,8 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
   });
 
   it('status with --json lists the namespaces and one match for each, in order', async () => {
-    const h = harness({ reader: recorded('m0c-status') });
-    expect(await run(['bind', 'status', '--proof', m0c, '--json'], h.ctx)).toBe(EXIT.ok);
+    const h = harness({ reader: recorded('accepted-status') });
+    expect(await run(['bind', 'status', '--proof', acceptedProof, '--json'], h.ctx)).toBe(EXIT.ok);
     const json = JSON.parse(h.out()) as {
       namespaces: string[];
       matches: { namespace: string; keyOwner: string | null }[];
@@ -783,10 +783,10 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
   });
 
   it('status from a public key, in either form, gives the same answer as from the proof', async () => {
-    const uncompressed = (JSON.parse(readFileSync(m0c, 'utf8')) as { publicKey: string }).publicKey;
+    const uncompressed = (JSON.parse(readFileSync(acceptedProof, 'utf8')) as { publicKey: string }).publicKey;
     const compressed = `02${uncompressed.slice(2, 66)}`;
     for (const key of [uncompressed, `0x${uncompressed}`, compressed]) {
-      const h = harness({ reader: recorded('m0c-status') });
+      const h = harness({ reader: recorded('accepted-status') });
       expect(await run(['bind', 'status', '--public-key', key, '--json'], h.ctx)).toBe(EXIT.ok);
       const json = JSON.parse(h.out()) as {
         matches: { namespace: string; keyOwner: string | null; keyStatus: string | null }[];
@@ -808,7 +808,7 @@ describe('bind verify --chain and bind status, replaying recorded testnet reads'
 
   it('status reports a registry that cannot be read as a failure, not a guess', async () => {
     const h = harness({ reader: new RecordedChainReader([]) });
-    expect(await run(['bind', 'status', '--proof', m0c], h.ctx)).toBe(EXIT.refused);
+    expect(await run(['bind', 'status', '--proof', acceptedProof], h.ctx)).toBe(EXIT.refused);
     expect(h.err()).toContain('could not be read');
   });
 });

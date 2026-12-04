@@ -1,0 +1,54 @@
+     × accepts an Active agent whose registered wallet is the sender, selecting the agent owner, with null key fields 21ms
+     × refuses a revoked agent 4ms
+     × refuses a sender that is not the wallet 2ms
+     × refuses an agent with no wallet 1ms
+     × refuses a wallet that was not read for an Active agent 2ms
+     × accepts exactly when there is an Active agent whose wallet is the sender, and never records a key 12ms
+     × accepts the agent wallet: a signed receipt, replayable from the chain alone 181ms
+     × flags a weak attribution when the agent wallet is its owner own account, and only then 31ms
+     × refuses a payment that is signed by an account that is not the agent wallet, in beforeVerify, with a receipt 47ms
+     × settles: the verify receipt is reused, and the Concordium transaction hash is attached to it 20ms
+     × trust on first use pins the account as it is (a base58 address is not lowercased), and a later payment keeps the pin 26ms
+     × payments that name the wallet as sender but are signed with another key are throttled by their client, and the wallet pays no allowance 201ms
+     × not while the transaction could still be submitted, yes once it expired or settled 29ms
+     × is accountable: the signature verifies, the agent is Active, the sender is its registered wallet 139ms
+     × records a weak attribution when the agent wallet is its owner own account 42ms
+     × is accepted for a protocol-level token transfer too, and the receipt records the decoded operation 34ms
+     × records the token decimals it read at the pinned block, by response hash, and replays them 26ms
+     × a signed payment from an account that is not the agent wallet: wallet_mismatch, and the payer is still the verified account 21ms
+     × an agent with no registered wallet is a wallet_mismatch for every sender 19ms
+     × an agent whose token is revoked refuses before the wallet is read, and its match is still a null-key binding 15ms
+     × a revoked agent: key_bound_no_active_agent 11ms
+     × a pin: another owner than the pinned one refuses pin_mismatch 28ms
+     × a pin on the token that is the agent is a pass 17ms
+     × refuses a transfer written with other decimals, as token_invalid, after the signature and the agent were accepted 21ms
+     × refuses a transfer of a token the chain does not know at that block 33ms
+     × refuses when the chain says the token has other decimals than the transfer was written with 21ms
+     × a replay catches a token read that no longer reproduces, and a verdict edited past the decimals check 23ms
+     × a mandate for an eip155 network refuses a native payment under enforce, by design 23ms
+     × require with no mandate: mandate_required 22ms
+     × an owner attestation in record mode is checked after the wallet, and its absence is recorded, not refused 27ms
+     × an owner attestation in require mode refuses a native payment of an owner with none: attestation_required 12ms
+     × a receipt whose body was edited no longer has its id 17ms
+     × an agent whose wallet changed since is not what the receipt recorded: the wallet read differs 65ms
+     × account keys that changed since: the recorded response hash no longer matches 10ms
+     × passes when the transaction is finalized and is the payment: sender, recipient, amount, asset, sponsor 11ms
+     × fails for another recipient 9ms
+     × fails for another amount 24ms
+     × fails for another asset 19ms
+     × fails for another sender 19ms
+     × fails for another sponsor 19ms
+     × fails for no sponsor 8ms
+     × fails for not finalized 8ms
+     × fails for rejected by the chain 14ms
+     × fails when the node does not know the transaction 34ms
+     × a settlement on another network than the payment fails 22ms
+     × every vector replays offline against its own recorded reads with every check passing 545ms
+     × is accepted for the agent wallet, sponsored and settled, with a receipt that replays including the settlement 197ms
+     × is accepted in a protocol-level token too (the second native entry) 98ms
+     × a payment from an account that is not the agent wallet 60ms
+     × every refusal has a receipt that the schema accepts and that replays 98ms
+     × stops the third settlement when the budget allows two, without the facilitator submitting anything 86ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 51 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  5 failed | 3 passed (8)
+      Tests  51 failed | 253 passed (304)

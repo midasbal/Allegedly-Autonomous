@@ -1,0 +1,7 @@
+     × a sponsor that is not the advertised fee payer: { tx: [Object] } 31ms
+     × a sponsor other than the facilitator fee payer 89ms
+     × refuses a sponsor that is not the advertised fee payer 15ms
+     × refuses no fee payer advertised at all 5ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  3 failed | 4 passed (7)
+      Tests  4 failed | 295 passed (299)

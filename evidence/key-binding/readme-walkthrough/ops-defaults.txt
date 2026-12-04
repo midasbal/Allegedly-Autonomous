@@ -1,0 +1,21 @@
+$ ops status
+  "namespace": "eip155:84532",
+    "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+    "status": "Active"
+    "tokenId": "6b06000000000000",
+    "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+    "status": "Active",
+$ ops status --namespace eip155
+    throw new Error(
+Error: --namespace eip155 is the legacy bare namespace: new work uses eip155:<chain id>. Add --legacy-namespace if you really mean it
+$ ops status --legacy-namespace
+note: using the legacy bare namespace eip155 (--legacy-namespace)
+  "namespace": "eip155",
+    "owner": "4AT18jNHmozqpapX5xrbxWnhxrhnmEwfJPckwHtuu2wg9VuwAR",
+    "status": "Revoked"
+  "agent": null
+$ ops status --namespace eip155 --legacy-namespace
+  "namespace": "eip155",
+$ ops set-reference --namespace eip155:84532
+    if (!config.ownerAccount) throw new Error('this operation needs the owner account');
+Error: this operation needs the owner account

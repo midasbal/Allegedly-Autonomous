@@ -3,12 +3,11 @@ import { COMMANDS } from './commands/index.js';
 import { guardContext, nodeContext, type CliContext } from './context.js';
 
 export { EXIT, LIMITS, UsageError, type Command } from './command.js';
-export { COMMANDS } from './commands/index.js';
 export { decodePaymentText, resolveCommand } from './commands/resolve.js';
-export { formatReport, replayCommand } from './commands/replay.js';
-export { bindCommand, formatChecks } from './commands/bind.js';
+export { replayCommand } from './commands/replay.js';
+export { bindCommand } from './commands/bind.js';
 export { mandateCommand } from './commands/mandate.js';
-export { cardCommand, formatCardEvidence } from './commands/card.js';
+export { cardCommand } from './commands/card.js';
 export { guardContext, nodeContext, readerFromEnv, type CliContext } from './context.js';
 export { guardedText, printable, safeJson, safeLines } from './printable.js';
 

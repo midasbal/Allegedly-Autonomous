@@ -1,0 +1,7 @@
+     × agree only when the token is known at the block and has the decimals the amount was written in 20ms
+     × refuses a transfer written with other decimals, as token_invalid, after the signature and the agent were accepted 48ms
+     × refuses when the chain says the token has other decimals than the transfer was written with 13ms
+     × a replay catches a token read that no longer reproduces, and a verdict edited past the decimals check 46ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+ Test Files  2 failed | 6 passed (8)
+      Tests  4 failed | 299 passed (303)

@@ -24,7 +24,7 @@ import type { CliContext } from '../context.js';
 const USAGE = `allegedly resolve <payment.json> --requirements <requirements.json> [--policy <policy.json>] [--out <receipt.json>] [--prior-token <hex>] [--now <unix seconds>] [--trusted-modules <file>] [--receipt-version 2|1]
 
 Resolves the accountable Concordium agent behind an x402 EVM payment and prints a receipt.
-The receipt is version 2 (a draft) unless --receipt-version 1 is given. Version 2 reads every namespace of the policy's
+The receipt is version 2 unless --receipt-version 1 is given. Version 2 reads every namespace of the policy's
 acceptNamespaces (default: eip155:<chain id> and the legacy eip155), checks that each registry runs a trusted module
 (policy.modules: "refuse" by default, or "record"), and records which node answered. --trusted-modules <file> replaces
 the built-in trusted set (see allegedly modules --help). Version 1 is the frozen legacy format: it reads the legacy

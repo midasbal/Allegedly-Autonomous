@@ -1,0 +1,33 @@
+{
+  "label": "c7-require-absent",
+  "payer": "0xE81625BE335770eC6bCEfe625bA1E1a44C8620a5",
+  "ms": 1082,
+  "outcome": {
+    "abort": true,
+    "reason": "aa_not_accountable:mandate_required",
+    "message": "The payer is not accountable (mandate_required). Receipt 87ec66775dcac5860322275735a2d90b04cfe309880e1788594c0cf3b44d0f64."
+  },
+  "verdict": {
+    "decision": "refuse",
+    "reason": "mandate_required"
+  },
+  "mandatePolicy": "require",
+  "mandate": "absent",
+  "matched": "eip155:84532",
+  "modulesPolicy": "refuse",
+  "nodes": [
+    {
+      "endpoint": "grpc.testnet.concordium.com:20000",
+      "transport": "tls",
+      "role": "primary"
+    }
+  ],
+  "block": {
+    "hash": "6ce0cad68bce8ba70b0baafe2d36bab81a352c7698afd4e7b69db13f99cf969b",
+    "height": "51596630",
+    "slotTime": "2026-12-02T22:59:42.605Z"
+  },
+  "readCount": 5,
+  "receiptId": "87ec66775dcac5860322275735a2d90b04cfe309880e1788594c0cf3b44d0f64",
+  "signedByRecorder": true
+}

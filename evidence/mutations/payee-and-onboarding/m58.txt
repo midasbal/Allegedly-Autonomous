@@ -1,0 +1,8 @@
+files 3, tests 75, passed 68, failed 7, skipped 0
+FAIL test/owner-sponsor.test.ts: what the sponsor refuses without signing a contract outside the trusted registries
+FAIL test/owner-sponsor.test.ts: what the sponsor refuses without signing an allowed entrypoint on the wrong registry
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs a contract that is not one of the two registries
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs an allowed entrypoint name on the other registry
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs a CIS-8 name on the agent registry
+FAIL test/owner-tx.test.ts: what the sponsor refuses, before any chain read and before it signs a registry whose instance has another subindex
+FAIL fuzz/owner-tx.fuzz.test.ts: the owner sponsor policy, over every combination of what a client may write co-signs exactly when the call, its registry, the amount, the energy, the expiry, the sponsor and the metadata key are all allowed

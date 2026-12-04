@@ -1,0 +1,10 @@
+{
+  "transaction": "4e6f65d872a601c1b4ae9a72f5b99a26cd6991c830a0bce9e22f048ea00426a7",
+  "block": "4fdf65c1edee45ad181e1a2c08d8520bca3cd16fb92d78e7d9bf19300fd1473e",
+  "submitToFinalizedMs": 4352,
+  "submittedAtMs": 1796373172623,
+  "finalizedSeenAtMs": 1796373176975,
+  "token": "6b06000000000000",
+  "uri": "https://gist.githubusercontent.com/midasbal/e69f5494fe333efc8249287db3546a0f/raw/c704bd97341acc36ece43b91e774e5130c0a39a4/demo-card.json",
+  "metadataHash": "392599119dc42c7342e8b6e0d87c8c1cc72c13de9b45cc3bf65d7788d2050afc"
+}

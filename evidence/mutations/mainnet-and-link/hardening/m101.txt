@@ -1,0 +1,5 @@
+      Tests  2 failed | 29 passed (31)
+ Test Files  1 failed | 1 passed (2)
+packages/mcp/test/untrusted.test.ts > a __proto__ key > is an own property even at a position the spec lists (no tool lists one, but the output must never depend on that)
+packages/mcp/test/untrusted.test.ts > a __proto__ key > stays an own property of the output and does not change its prototype, so its value does not vanish
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
