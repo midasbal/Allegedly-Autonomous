@@ -1,5 +1,6 @@
+import Link from 'next/link';
 import { baseTxUrl } from '@/lib/app/config';
-import { railName, receiptFields } from '@/lib/app/receipt-fields';
+import { keyOwnerLine, railName, receiptFields, ringTextOf, verdictMeaning } from '@/lib/app/receipt-fields';
 import { mrzFor } from '@/lib/mrz';
 import { SealMark } from '../SealMark';
 
@@ -16,14 +17,19 @@ export function ReceiptView({
   receipt,
   replay,
   title = 'RECEIPT',
+  openLink = true,
 }: {
   receipt: unknown;
   replay?: 'pass' | 'fail';
   title?: string;
+  /** the "Open in the verifier" link: on every card of the app, but not on the verifier's own result */
+  openLink?: boolean;
 }) {
   const f = receiptFields(receipt);
   if (f === null) return <p className="mono">This is not a receipt this page can read.</p>;
   const none = <span className="receipt__none">none</span>;
+  const keyOwner = keyOwnerLine(f);
+  const meaning = verdictMeaning(f);
   const [mrz1, mrz2] = mrzFor({
     id: f.id,
     blockHeight: f.blockHeight,
@@ -37,7 +43,9 @@ export function ReceiptView({
     { label: 'Rail', value: f.network ?? none },
     { label: 'Amount', value: f.amountDisplay ?? none },
     { label: 'Payer key', value: f.payer ? short(f.payer, 6, 4) : none },
-    { label: 'Owner', value: f.owner ? `${short(f.owner, 8, 5)} (Concordium)` : none },
+    f.owner || keyOwner === null
+      ? { label: 'Owner', value: f.owner ? `${short(f.owner, 8, 5)} (Concordium)` : none }
+      : { label: 'Key owner', value: keyOwner },
     { label: 'Agent token', value: f.agentToken ?? none },
     { label: 'Verdict', value: f.accountable ? 'accountable' : `${f.decision}: ${f.reason}` },
     { label: 'Finalized block', value: f.blockHeight ? Number(f.blockHeight).toLocaleString('en-US') : none },
@@ -49,7 +57,7 @@ export function ReceiptView({
       className="receipt receipt--view"
       aria-label={f.accountable ? 'Receipt of an accountable payment' : 'Receipt of a refusal'}
     >
-      <SealMark className="receipt__seal" size="21rem" mark="currentColor" />
+      <SealMark className="receipt__seal" size="21rem" mark="currentColor" text={ringTextOf(f)} />
       <header className="receipt__head mono">
         <span className="receipt__title">{title}</span>
         <span>{f.id.slice(0, 8).toUpperCase()}</span>
@@ -62,6 +70,7 @@ export function ReceiptView({
       >
         {(f.accountable ? 'accountable' : 'refused').toUpperCase()}
       </p>
+      {meaning ? <p className="receipt__meaning">{meaning}</p> : null}
       <dl className="receipt__grid">
         {pairs.map((pair) => (
           <div key={pair.label} className="receipt__cell">
@@ -115,6 +124,16 @@ export function ReceiptView({
           <span className="mono receipt__true-note">in this browser</span>
         </li>
       </ul>
+      {openLink ? (
+        <p className="receipt__open">
+          <Link href={`/app/verify?receipt=${f.id}`} className="receipt__open-link mono">
+            Open in the verifier
+            <span className="btn__arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
+        </p>
+      ) : null}
       <p className="receipt__mrz mono" aria-label="Machine-readable line">
         <span>{mrz1}</span>
         <span>{mrz2}</span>

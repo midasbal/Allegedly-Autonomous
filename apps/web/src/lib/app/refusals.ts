@@ -292,6 +292,98 @@ const PAYEE: Record<string, Message> = {
   payee_other_network: m('The claim is about a different Concordium network.', 'Do not pay on this claim.'),
 };
 
+/** The seller's own edge: bad requests to its endpoints, its own limits, and what the gate says when it cannot decide. */
+const SELLER: Record<string, Message> = {
+  method_not_allowed: m(
+    'That call used a method the service does not take.',
+    'Reload the page and try again.',
+  ),
+  payment_header_too_large: m(
+    'The payment header was too large.',
+    'Start the payment again. If it repeats, tell us.',
+  ),
+  facilitator_unavailable: m(
+    'The seller could not reach its payment facilitator.',
+    'Nothing was charged. Wait a few seconds and try again.',
+  ),
+  response_too_large: m(
+    'The answer was larger than this page accepts.',
+    'Nothing was charged. Reload and try again.',
+  ),
+  bad_request: m('That request was not in the form the service takes.', 'Reload the page and try again.'),
+  bad_cursor: m('That page of the receipt list does not exist.', 'Go back to the first page of the list.'),
+  bad_from: m(
+    'That starting point in the receipt list is not valid.',
+    'Go back to the first page of the list.',
+  ),
+  bad_id: m(
+    'That is not a receipt id.',
+    'A receipt id is 64 characters of 0 to 9 and a to f. Check it and try again.',
+  ),
+  bad_token: m(
+    'That is not an agent token.',
+    'An agent token is 16 characters of 0 to 9 and a to f. Check it and try again.',
+  ),
+  not_json: m('That was not valid JSON.', 'Check what you pasted and try again.'),
+  not_a_presentation: m(
+    'That is not a credential presentation.',
+    'Paste the presentation exactly as the wallet produced it.',
+  ),
+  no_anchor: m(
+    'No attestation is anchored on chain for that agent.',
+    'Anchor the presentation’s hash on chain first. Not needed in this demo.',
+  ),
+  anchor_mismatch: m(
+    'The presentation does not match the one anchored on chain.',
+    'Use the presentation whose hash was anchored. Not needed in this demo.',
+  ),
+  store_full: m('The service cannot keep more of these right now.', 'Try again later.'),
+  unauthorized: m(
+    'The service did not accept the credentials of that call.',
+    'This is a setup problem on our side, not yours. Try again later.',
+  ),
+  refused: m('The service refused that call.', 'The reason it gave is shown with this message.'),
+  payee_refused: m(
+    'The agent would not pay that address, because nobody stands behind it.',
+    'The payee check failed, so nothing was paid.',
+  ),
+  preflight_refused: m(
+    'The agent would not pay, because the seller would refuse it.',
+    'The agent asked the gate first and was told no, so nothing was paid.',
+  ),
+  sponsor_fee_unknown: m(
+    'The sponsor could not tell what the payment cost.',
+    'Nothing more is charged to you. Try again in a minute.',
+  ),
+  unavailable_internal: m(
+    'The seller could not check the payer just now, so it did not accept the payment.',
+    'Nothing was charged. Wait a minute and try again.',
+  ),
+  unavailable_requirements: m(
+    'The seller’s payment terms were not usable.',
+    'This is a problem on our side. Nothing was charged. Try again later.',
+  ),
+  unavailable_store: m(
+    'The seller could not record a receipt, so it did not take the payment.',
+    'Nothing was charged. Wait a minute and try again.',
+  ),
+  unavailable_state: m(
+    'The seller could not keep the state of the check, so it did not take the payment.',
+    'Nothing was charged. Start the payment again.',
+  ),
+  unavailable_pins: m(
+    'The seller could not record the key it saw, so it did not take the payment.',
+    'Nothing was charged. Wait a minute and try again.',
+  ),
+  unavailable_no_verify_record: m(
+    'The seller had no record of checking this payment, so it did not settle it.',
+    'Nothing was charged. Start the payment again.',
+  ),
+  throttled_client: m('The seller is limiting requests from you.', 'Wait a minute and try again.'),
+  throttled_capacity: m('The seller is busy.', 'Wait a few seconds and try again.'),
+  throttled_payer: m('This key has paid too often just now.', 'Wait a minute and try again.'),
+};
+
 /** What the page itself meets: the wallets and the network. */
 export const APP: Record<string, Message> = {
   concordium_wallet_missing: m(
@@ -384,15 +476,47 @@ export const APP: Record<string, Message> = {
   ),
 };
 
-const ALL: Record<string, Message> = { ...TRANSPORT, ...SPONSOR, ...PAYMENT, ...VERDICT, ...PAYEE, ...APP };
+const ALL: Record<string, Message> = {
+  ...TRANSPORT,
+  ...SPONSOR,
+  ...PAYMENT,
+  ...VERDICT,
+  ...PAYEE,
+  ...SELLER,
+  ...APP,
+};
 
 export const KNOWN_REASONS: readonly string[] = Object.keys(ALL);
 
-/** The message for a reason code; a code this table does not know is shown as itself, honestly. */
+/**
+ * The key of the message for a code as the service sends it. The gate's abort reasons carry a family and a detail:
+ * "aa_not_accountable:key_bound_no_active_agent", "aa_not_accountable:chain_read_failed:crosscheck", "aa_throttled:client",
+ * "aa_unavailable:store"; the agent's payee check says "payee_not_accountable:<reason>". The message is the one of the
+ * reason inside; the detail after it is for the receipt. Null when nothing here explains the code.
+ */
+export function reasonKey(code: string): string | null {
+  if (ALL[code] !== undefined) return code;
+  const family =
+    /^(aa_not_accountable|payee_not_accountable|aa_throttled|aa_unavailable):([a-z_0-9]+)(?::.*)?$/.exec(
+      code,
+    );
+  if (family === null) return null;
+  const [, prefix, inner] = family;
+  const key =
+    prefix === 'aa_throttled'
+      ? `throttled_${inner}`
+      : prefix === 'aa_unavailable'
+        ? `unavailable_${inner}`
+        : inner;
+  return key !== undefined && ALL[key] !== undefined ? key : null;
+}
+
+/** The message for a reason code; a code that is truly unknown is shown as itself, honestly. */
 export function messageFor(reason: string | undefined): Message {
   if (reason === undefined) return m('Something went wrong.', 'Try the step again.');
+  const key = reasonKey(reason);
   return (
-    ALL[reason] ??
+    (key === null ? undefined : ALL[key]) ??
     m(
       `The service refused this with the code “${reason}”, which this page has no explanation for.`,
       'Try again, and tell us the code if it repeats.',

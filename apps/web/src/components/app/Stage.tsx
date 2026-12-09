@@ -15,6 +15,7 @@ import {
   noticeAction,
   noticeKind,
   phaseOf,
+  isExpectedRefusal,
   refusalOutcome,
   type ActionId,
   type StepCopy,
@@ -539,6 +540,7 @@ function Closed() {
   const refusalBusy = c.busy?.step === 'refusal';
   const reason = j.refusal?.reason ?? null;
   const message = messageFor(reason ?? undefined);
+  const expected = isExpectedRefusal(reason);
   const error = c.errors.refusal;
   return (
     <>
@@ -569,12 +571,21 @@ function Closed() {
         </p>
       </div>
       <div className="rise" style={rise(2)}>
-        <Notice
-          kind="refusal"
-          title={message.title}
-          body={message.next}
-          code={`${reason ?? 'no reason given'} (HTTP ${j.refusal?.status ?? '?'})`}
-        />
+        {expected ? (
+          <Notice
+            kind="success"
+            title="Refused, as it should be."
+            body={`${message.title} That is the result this step was after: the owner ended the agent, and the seller noticed.`}
+            code={`${reason ?? ''} (HTTP ${j.refusal?.status ?? '?'})`}
+          />
+        ) : (
+          <Notice
+            kind="refusal"
+            title={message.title}
+            body={message.next}
+            code={`${reason ?? 'no reason given'} (HTTP ${j.refusal?.status ?? '?'})`}
+          />
+        )}
       </div>
       {error ? (
         <div className="rise" style={rise(3)}>

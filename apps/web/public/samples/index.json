@@ -22,5 +22,19 @@
     "title": "A dispute bundle: receipts, the seller's log and its anchors",
     "kind": "bundle",
     "source": "evidence/receipt-log-and-bundles/bundle-9806.json"
+  },
+  {
+    "file": "live-run-payment.json",
+    "title": "From the live run on 9 December: an accountable payment, with its Base Sepolia settlement",
+    "kind": "receipt",
+    "source": "evidence/live-run-2026-12-09/live-payment-receipt.json",
+    "origin": "live run, 9 December 2026"
+  },
+  {
+    "file": "live-run-refusal.json",
+    "title": "From the live run on 9 December: the same key refused after its agent was revoked",
+    "kind": "receipt",
+    "source": "evidence/live-run-2026-12-09/live-refusal-receipt.json",
+    "origin": "live run, 9 December 2026"
   }
 ]

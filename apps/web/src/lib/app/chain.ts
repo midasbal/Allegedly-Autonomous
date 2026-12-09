@@ -41,7 +41,19 @@ export function relayBase(): string | null {
   return typeof window === 'undefined' ? null : `${window.location.origin}/api/${RELAY_NAME}`;
 }
 
-const asNetworkError = (error: unknown): never => {
+/** What the relay says when a client is over its limit (HTTP 429, which the transport reports as RESOURCE_EXHAUSTED). */
+const RELAY_LIMITED = /429|RESOURCE_EXHAUSTED|too many requests|rate limit/i;
+export const RELAY_LIMITED_MESSAGE =
+  'the node did not answer: this site’s relay is limiting requests from this browser. Wait a minute and try again';
+
+const asNetworkError = (error: unknown, viaRelay = false): never => {
+  // the relay's own limit is not a verdict about anything: it is the node not answering, said in plain words
+  if (
+    viaRelay &&
+    ((error instanceof ChainReadError && error.kind === 'rate_limited') ||
+      RELAY_LIMITED.test(error instanceof Error ? error.message : String(error)))
+  )
+    throw new ChainReadError('network', RELAY_LIMITED_MESSAGE, { cause: error });
   // the core classifies Node's "fetch failed" as a network error, but not a browser's "Failed to fetch": tell it
   if (
     error instanceof ChainReadError &&
@@ -53,7 +65,7 @@ const asNetworkError = (error: unknown): never => {
 };
 
 /** A reader whose browser fetch failures are network errors (so the failover moves on), and which counts the reads it answered. */
-function wrap<T extends object>(reader: T, onAnswered?: () => void): T {
+function wrap<T extends object>(reader: T, onAnswered?: () => void, viaRelay = false): T {
   // the reads that check the network's identity before a node is used are not counted: the count is of the reads whose answers
   // the page used
   return new Proxy(reader, {
@@ -64,12 +76,15 @@ function wrap<T extends object>(reader: T, onAnswered?: () => void): T {
         try {
           const result: unknown = value.apply(target, args);
           if (!(result instanceof Promise)) return result;
-          return result.then((answer: unknown) => {
-            if (property !== 'genesisHash') onAnswered?.();
-            return answer;
-          }, asNetworkError);
+          return result.then(
+            (answer: unknown) => {
+              if (property !== 'genesisHash') onAnswered?.();
+              return answer;
+            },
+            (error: unknown) => asNetworkError(error, viaRelay),
+          );
         } catch (error) {
-          return asNetworkError(error);
+          return asNetworkError(error, viaRelay);
         }
       };
     },
@@ -98,7 +113,7 @@ export function assembleReader(
     deadlineMs: DEADLINE_MS,
     makeReader: (config, deadline) => {
       const viaRelay = config.host === RELAY.host;
-      return wrap(make(viaRelay, deadline), viaRelay ? () => void (counter.reads += 1) : undefined);
+      return wrap(make(viaRelay, deadline), viaRelay ? () => void (counter.reads += 1) : undefined, viaRelay);
     },
   });
   relayReads.set(reader, counter);
@@ -153,17 +168,28 @@ async function withFallback<T>(
 ): Promise<T> {
   const order = [clients.direct, clients.relay ?? clients.direct, clients.direct];
   let last: unknown;
+  let relayLimited = false;
   for (const [attempt, client] of order.entries()) {
     try {
       return await work(client);
     } catch (error) {
       last = error;
+      // the relay's own limit is told apart from the node's: only an answer of the relay's counts
+      if (
+        client === clients.relay &&
+        RELAY_LIMITED.test(error instanceof Error ? error.message : String(error))
+      )
+        relayLimited = true;
       await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
     }
   }
   throw new AppError(
     'node_unreachable',
-    last instanceof Error ? `${last.name}: ${last.message}`.slice(0, 200) : undefined,
+    relayLimited
+      ? RELAY_LIMITED_MESSAGE
+      : last instanceof Error
+        ? `${last.name}: ${last.message}`.slice(0, 200)
+        : undefined,
   );
 }
 

@@ -73,6 +73,16 @@
 .lh {
   --lh-pill: 22.5rem;
   --lh-ease: var(--ease-inout);
+  /*
+   * The capsule's insets. One gap, --lh-g, on every side of its content: above and below the button, to the right of it, and to
+   * the left of the wordmark. The button is --lh-btn tall, so the capsule is --lh-btn + 2 * --lh-g tall and its radius is half of
+   * that, in lengths (not 999px, so the radius animates in step with the rest). The button's radius is the capsule's radius
+   * minus the gap, which makes its curve concentric with the capsule's: it never runs into the border.
+   */
+  --lh-g: 0.7rem;
+  --lh-btn: 2.3rem;
+  --lh-r: calc(var(--lh-btn) / 2 + var(--lh-g));
+  --lh-r-btn: calc(var(--lh-r) - var(--lh-g));
   position: fixed;
   inset: 0 0 auto 0;
   z-index: 100;
@@ -103,6 +113,7 @@
     width 0.6s var(--lh-ease),
     margin-top 0.6s var(--lh-ease),
     padding 0.6s var(--lh-ease),
+    gap 0.6s var(--lh-ease),
     border-radius 0.6s var(--lh-ease),
     background-color 0.45s var(--ease-out),
     border-color 0.45s var(--ease-out),
@@ -112,9 +123,11 @@
 .lh[data-compact='true'] .lh__bar {
   width: var(--lh-pill);
   margin-top: 0.75rem;
-  padding: 0.4rem 0.4rem 0.4rem 1.15rem;
+  padding: var(--lh-g);
+  /* the links are collapsed to nothing, and the gaps around them would still count: the button's right gap must be the gap */
+  gap: 0;
   border-color: var(--line);
-  border-radius: 999px;
+  border-radius: var(--lh-r);
   background-color: rgb(13 13 11 / 0.94);
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
@@ -197,6 +210,22 @@
 
 .lh__cta {
   flex: 0 0 auto;
+  min-height: var(--lh-btn);
+  height: var(--lh-btn);
+  padding-block: 0;
+}
+
+/* the button's corners follow the header's change in the same time and on the same curve: square in the open bar, concentric with the capsule once it is one */
+.lh[data-ready='true'] .lh__cta {
+  transition:
+    border-radius 0.6s var(--lh-ease),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.lh[data-compact='true'] .lh__cta {
+  border-radius: var(--lh-r-btn);
 }
 
 /* the menu button: phones only */
@@ -285,13 +314,17 @@
   .lh .lh__bar {
     width: var(--lh-pill);
     margin-top: 0.75rem;
-    padding: 0.4rem 0.4rem 0.4rem 1.15rem;
+    padding: var(--lh-g);
     gap: 0.6rem;
     border-color: var(--line);
-    border-radius: 999px;
+    border-radius: var(--lh-r);
     background-color: rgb(13 13 11 / 0.94);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
+  }
+
+  .lh .lh__cta {
+    border-radius: var(--lh-r-btn);
   }
 
   .lh .lh__nav {
@@ -307,7 +340,6 @@
 @media (max-width: 430px) {
   .lh .lh__bar {
     gap: 0.4rem;
-    padding-left: 0.95rem;
   }
 
   .lh__brand .wm {

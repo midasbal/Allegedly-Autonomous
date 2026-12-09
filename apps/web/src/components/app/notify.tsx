@@ -12,7 +12,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { NoticeKind } from '@/lib/app/case-model';
+import { createAnnouncer, type NoticeKind } from '@/lib/app/case-model';
 
 // One notification system for the whole app. Toasts say what happened (submitted, finalized, issued, copied) and leave by
 // themselves; inline notices (below) sit in the stage and say what the visitor must do. Both have a type (info, success,
@@ -30,6 +30,8 @@ export interface ToastInput {
   title: string;
   body: string;
   action?: NoticeAction;
+  /** a key that identifies what the toast says (for example "submitted:<hash>"): a second toast with the same key is not shown */
+  key?: string;
 }
 
 interface ToastItem extends ToastInput {
@@ -57,17 +59,24 @@ export function NotifyProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const next = useRef(1);
 
+  const [announce] = useState(createAnnouncer);
+
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
-  const push = useCallback((toast: ToastInput) => {
-    const id = next.current++;
-    // the same toast twice in a row (a double press) is shown once
-    setToasts((all) => {
-      const top = all[0];
-      if (top !== undefined && top.title === toast.title && top.body === toast.body) return all;
-      return [{ ...toast, id }, ...all].slice(0, MAX_TOASTS);
-    });
-    return id;
-  }, []);
+  const push = useCallback(
+    (toast: ToastInput) => {
+      // a toast with a key (the hash of a transaction) is shown once for the life of the page, whatever calls push and how often
+      if (!announce(toast.key)) return 0;
+      const id = next.current++;
+      // the same toast twice in a row (a double press) is shown once
+      setToasts((all) => {
+        const top = all[0];
+        if (top !== undefined && top.title === toast.title && top.body === toast.body) return all;
+        return [{ ...toast, id }, ...all].slice(0, MAX_TOASTS);
+      });
+      return id;
+    },
+    [announce],
+  );
 
   const value = useMemo(() => ({ push, dismiss }), [push, dismiss]);
   const calm = toasts.filter((t) => t.kind === 'info' || t.kind === 'success');

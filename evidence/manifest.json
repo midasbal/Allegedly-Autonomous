@@ -1,8 +1,8 @@
 [
  {
   "file": "README.md",
-  "bytes": 33768,
-  "sha256": "18d02b6012a95476c2e8ef691621e0b359e0f16c9e9783f31991857382f9c8a6"
+  "bytes": 39623,
+  "sha256": "e6d2e8ba1a6301b7798e026187d114ae45859d4668f7aa70ff9b82b7c09014fc"
  },
  {
   "file": "agent-card/card-set-dryrun.json",
@@ -528,6 +528,41 @@
   "file": "key-rotation/rotate-stderr.txt",
   "bytes": 0,
   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+ },
+ {
+  "file": "live-run-2026-12-09/README.md",
+  "bytes": 5704,
+  "sha256": "6e1ef0ddd57b92233167fe9180d7028ba3a654499c5bcc26de0770e9e96c423a"
+ },
+ {
+  "file": "live-run-2026-12-09/live-offline-verify.txt",
+  "bytes": 1479,
+  "sha256": "2525326385bc60093130cc11e89f25be1e4ea82e9c715eb08a6ab9b6ae39e6ec"
+ },
+ {
+  "file": "live-run-2026-12-09/live-payment-receipt.json",
+  "bytes": 6428,
+  "sha256": "285bac837334ba63615fbe74c8a6539d690246a8a6188bbde3c39a6f20352277"
+ },
+ {
+  "file": "live-run-2026-12-09/live-payment-replay-online.txt",
+  "bytes": 4446,
+  "sha256": "d683e91a33e5d679387734443a60c0f0d60cc2628f8a86029162c5c8bbb240cf"
+ },
+ {
+  "file": "live-run-2026-12-09/live-refusal-receipt.json",
+  "bytes": 5733,
+  "sha256": "b4e4fc876e408fafe04bb22d5f53ecdd1ad93ae2acce40ca8da61e3269ab769f"
+ },
+ {
+  "file": "live-run-2026-12-09/live-refusal-replay-online-first-attempt-node-timeout.txt",
+  "bytes": 4335,
+  "sha256": "ee4c6afb79440bc36fff67bf4c9c903fb7b429b5f87fb458a7054da086bf96f0"
+ },
+ {
+  "file": "live-run-2026-12-09/live-refusal-replay-online.txt",
+  "bytes": 4400,
+  "sha256": "637635b9bbbf8610d3512e3584f1996ce366d0731a336cb5f59134bdb6872d68"
  },
  {
   "file": "mainnet-and-conformance/comparison-summary.md",

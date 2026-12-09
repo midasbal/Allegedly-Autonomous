@@ -1,0 +1,51 @@
+{
+ "file": "live-payment-receipt.json",
+ "bytes": 6428,
+ "sha256": "285bac837334ba63615fbe74c8a6539d690246a8a6188bbde3c39a6f20352277",
+ "v": "2",
+ "id": "4777cac78b25fc89c2d24f0bcdfe5360c55a28a2d52e77b261947db7391d1142",
+ "idMatchesBody": true,
+ "signature": {
+  "present": true,
+  "ok": true,
+  "detail": "signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
+ },
+ "verdict": {
+  "decision": "accept",
+  "reason": "accountable"
+ },
+ "block": {
+  "hash": "75342df7eb54648d6a2c7ca15f19a0c558795b520fe1f543260218abac880add",
+  "height": "51885182",
+  "slotTime": "2026-12-09T15:23:52.361Z"
+ },
+ "recorder": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6",
+ "settlement": {
+  "network": "eip155:84532",
+  "transactionHash": "0xd63abdbb2567840a8667305950c727a64c6c4145a3a678a999964eb03fd6e25f"
+ }
+}
+{
+ "file": "live-refusal-receipt.json",
+ "bytes": 5733,
+ "sha256": "b4e4fc876e408fafe04bb22d5f53ecdd1ad93ae2acce40ca8da61e3269ab769f",
+ "v": "2",
+ "id": "655f0d33d6672ee33ed0525486bef2ee399bbf271c8468498593681d044e826f",
+ "idMatchesBody": true,
+ "signature": {
+  "present": true,
+  "ok": true,
+  "detail": "signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6"
+ },
+ "verdict": {
+  "decision": "refuse",
+  "reason": "key_bound_no_active_agent"
+ },
+ "block": {
+  "hash": "6dcbc9b57cd85dd513b9757ae47c211a24094c6c60cf3794d208fbfe92fc16bf",
+  "height": "51885280",
+  "slotTime": "2026-12-09T15:27:08.361Z"
+ },
+ "recorder": "0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6",
+ "settlement": null
+}

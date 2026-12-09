@@ -143,9 +143,29 @@ Base Sepolia transactions link to BaseScan (`https://sepolia.basescan.org/tx/<ha
 |---|---|
 | The Python verifiers (receipt v1 and v2, binding proofs v1 and v2) agree with the TypeScript on every vector | `verifiers/` |
 
+### The live run of 9 December 2026
+
+| Claim | Files |
+|---|---|
+| A complete manual run on the live site with real wallets (bind, register, pay, replay, revoke, pay again) produced an accountable receipt, with its settlement on Base Sepolia, and a refusal receipt after the revocation. Both are the files the service sent, unchanged; their ids and signatures verify offline, and both replay live against Concordium testnet (the payment receipt with its settlement). They are the verifier's samples S5 and S6 | [README.md](live-run-2026-12-09/README.md), [`live-payment-receipt.json`](live-run-2026-12-09/live-payment-receipt.json), [`live-refusal-receipt.json`](live-run-2026-12-09/live-refusal-receipt.json), [`live-offline-verify.txt`](live-run-2026-12-09/live-offline-verify.txt), [`live-payment-replay-online.txt`](live-run-2026-12-09/live-payment-replay-online.txt), [`live-refusal-replay-online.txt`](live-run-2026-12-09/live-refusal-replay-online.txt), [`live-refusal-replay-online-first-attempt-node-timeout.txt`](live-run-2026-12-09/live-refusal-replay-online-first-attempt-node-timeout.txt) |
+
+### Receipts recorded before the version 2 freeze
+
+Receipt version 2 was frozen on 2026-12-04 (see [spec/receipt-v2-history.md](../spec/receipt-v2-history.md)). Some of the receipts in this folder were recorded while it was still being built, and the receipt schema they were recorded under is not the frozen one. They are real files of real runs and they are **not edited**: a receipt is signed and its id is the hash of its body, so changing a field would make them something else. Each still has the id its body hashes to and a valid recorder signature (a test checks it), but a replay of one of them under the frozen schema stops at its first check, `receipt.structure`, before any chain read. This is a statement about the format of the file, not a finding about the chain or the verdict.
+
+A test (`packages/core/test/evidence.test.ts`, "every receipt validates against the current schema") checks every receipt of this folder against the frozen schema, and names the ones that are known not to pass, with the reason for each. It fails if any other receipt does not pass, and it fails if a file on its list starts to pass (so the list cannot go stale). In all, 18 of the 143 receipts of this folder do not pass, in three groups.
+
+| Files | What differs from the frozen schema | Why |
+|---|---|---|
+| `native-rail/native-payments/receipt-ccd-accept.json`, `native-rail/native-payments/receipt-refuse-not-the-wallet.json` and lines 2, 5, 6 and 7 of `native-rail/native-payments/data/receipts/receipts.jsonl` | The native rail's decoded match: `decoded.selected` has `keyOwner` where the frozen schema has `owner` (a native payment binds no key, so the owner is the agent's), the match lacks `via: "agent-wallet"`, and the key fields of the match are set where the frozen schema has them `null` | Recorded on 2026-12-03 (the date of the native rail's transactions in the table below), the day before the freeze, when the shape of a native receipt was still changing; the frozen schema came after and the files were not re-recorded, because that would make them different files. The current native example is [`receipt-eudemo-accept.json`](native-rail/native-payments/receipt-eudemo-accept.json), which has the frozen form. The history in `spec/receipt-v2-history.md` names the native rail as a feature but does not list this change of shape |
+| The 9 receipts of `attestation/` listed in the test whose body records an attestation (`accept-receipt.json`, two in `receipts-record/`, two in `receipts-require/`, and four in `verdicts/`) | `body.policy.attestationRequirement.maxAgeSeconds` is a number (3600) where the frozen schema has a decimal string, and `body.decoded.attestation.contextBlock.ageSeconds` is a number where the frozen schema has a decimal string | Recorded on 2026-12-03 (the date of the attestation transactions in the table below), the day before the freeze. The frozen schema writes these two integers as decimal strings; these files, recorded earlier, have them as numbers. They were not re-recorded, because that would make them different files |
+| The 3 other receipts of `attestation/receipts-require/` | Only `body.policy.attestationRequirement.maxAgeSeconds`, as above | The same |
+
+No other receipt of the folder fails. The live run of 9 December is in the frozen form.
+
 ## Transactions
 
-31 Concordium testnet transactions and 16 Base Sepolia transactions are recorded in the files above; the 16 of the first investigation are in [foundations/transactions.md](foundations/transactions.md). Dates are those of the records.
+31 Concordium testnet transactions and 16 Base Sepolia transactions are recorded in the files above; the 16 of the first investigation are in [foundations/transactions.md](foundations/transactions.md). The live run of 9 December 2026 adds 3 Concordium testnet transactions and 1 Base Sepolia transaction, at the end of the table (34 and 17 in all). Dates are those of the records.
 
 | Date | Network | What | Transaction | Recorded in |
 |---|---|---|---|---|
@@ -196,3 +216,7 @@ Base Sepolia transactions link to BaseScan (`https://sepolia.basescan.org/tx/<ha
 | 2026-12-04 | Base Sepolia | ERC-8004 `setAgentURI` (the demo card) | [`0xd78e282ba5a61f0e5d8e421a291f91b712c6f25349e4407c09b0e796ba2c9194`](https://sepolia.basescan.org/tx/0xd78e282ba5a61f0e5d8e421a291f91b712c6f25349e4407c09b0e796ba2c9194) | [base-sepolia-txs.jsonl](erc8004-link/base-sepolia-txs.jsonl) |
 | 2026-12-04 | Base Sepolia | ERC-8004 `setAgentWallet` (the demo agent's key) | [`0x933899e0390138b68e8f4246f79839b232e47255bb7188d4f73341476b97b11d`](https://sepolia.basescan.org/tx/0x933899e0390138b68e8f4246f79839b232e47255bb7188d4f73341476b97b11d) | [base-sepolia-txs.jsonl](erc8004-link/base-sepolia-txs.jsonl) |
 | 2026-12-04 | Concordium testnet | Set the demo agent's card URI and hash for the ERC-8004 link | [`4e6f65d872a601c1b4ae9a72f5b99a26cd6991c830a0bce9e22f048ea00426a7`](https://ccdexplorer.io/testnet/transaction/4e6f65d872a601c1b4ae9a72f5b99a26cd6991c830a0bce9e22f048ea00426a7) | [card-set-tx.json](erc8004-link/card-set-tx.json) |
+| 2026-12-09 | Base Sepolia | Settlement of the payment of the live run (0.001 USDC) | [`0xd63abdbb2567840a8667305950c727a64c6c4145a3a678a999964eb03fd6e25f`](https://sepolia.basescan.org/tx/0xd63abdbb2567840a8667305950c727a64c6c4145a3a678a999964eb03fd6e25f) | [live-payment-receipt.json](live-run-2026-12-09/live-payment-receipt.json) |
+| 2026-12-09 | Concordium testnet | Live run: bind the agent's key to the owner, fee paid by the sponsor | [`4d999a9420dddce63c631500ba2581a8b1bfcb93132d6ca9b91c6272e3a86cc1`](https://ccdexplorer.io/testnet/transaction/4d999a9420dddce63c631500ba2581a8b1bfcb93132d6ca9b91c6272e3a86cc1) | [README.md](live-run-2026-12-09/README.md) |
+| 2026-12-09 | Concordium testnet | Live run: register the agent, fee paid by the sponsor | [`3999cb085b012791126f57584ea79377360aa4d2c5031b7bbb560e08ecfca81b`](https://ccdexplorer.io/testnet/transaction/3999cb085b012791126f57584ea79377360aa4d2c5031b7bbb560e08ecfca81b) | [README.md](live-run-2026-12-09/README.md) |
+| 2026-12-09 | Concordium testnet | Live run: revoke the agent, fee paid by the sponsor | [`1abc187c8010a68a6dfbb6772908e1e779b887312d9b6d7cef95448049f9a525`](https://ccdexplorer.io/testnet/transaction/1abc187c8010a68a6dfbb6772908e1e779b887312d9b6d7cef95448049f9a525) | [README.md](live-run-2026-12-09/README.md) |

@@ -25,6 +25,7 @@ import {
 } from '@/lib/app/journey';
 import {
   activeStep,
+  createSingleFlight,
   phaseOf,
   toastForPatch,
   toastForStage,
@@ -193,17 +194,26 @@ export function CaseProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const run = useCallback(async (step: StepId, first: string, work: () => Promise<void>) => {
-    setBusy({ step, text: first, since: Date.now() });
-    setErrors((e) => ({ ...e, [step]: undefined }));
-    try {
-      await work();
-    } catch (error) {
-      setErrors((e) => ({ ...e, [step]: toAppError(error, 'page_error') }));
-    } finally {
-      setBusy(null);
-    }
-  }, []);
+  // One step runs at a time. The button of a step is disabled while one runs, but a double press (or an Enter held down) reaches the
+  // handler twice in one task, before the page has rendered the disabled button: without this, each press started the step, so a
+  // sponsored call was made twice (two wallet prompts, two sponsor reservations, two reports and two "Transaction submitted" toasts).
+  const [singleFlight] = useState(createSingleFlight);
+  const run = useCallback(
+    async (step: StepId, first: string, work: () => Promise<void>): Promise<void> => {
+      await singleFlight(async () => {
+        setBusy({ step, text: first, since: Date.now() });
+        setErrors((e) => ({ ...e, [step]: undefined }));
+        try {
+          await work();
+        } catch (error) {
+          setErrors((e) => ({ ...e, [step]: toAppError(error, 'page_error') }));
+        } finally {
+          setBusy(null);
+        }
+      });
+    },
+    [singleFlight],
+  );
 
   const connected = ccd !== null && evm !== null && evm.chainId === BASE_SEPOLIA.chainId;
   const done = doneSteps(journey, connected);
@@ -360,6 +370,7 @@ export function CaseProvider({ children }: { children: ReactNode }) {
           title: toast.title,
           body: toast.body,
           ...(toast.link ? { action: { ...toast.link, external: true } } : {}),
+          ...(toast.key ? { key: toast.key } : {}),
         });
     };
 
@@ -469,7 +480,7 @@ export function CaseProvider({ children }: { children: ReactNode }) {
     notify.push({
       kind: 'info',
       title: 'Going on without a named owner',
-      body: 'You chose to pay an address that no registry stands behind. The receipt will say so.',
+      body: 'You chose to pay an address that no registry stands behind. The receipt records who paid, not who was paid, so it will not mention this choice.',
     });
   };
 

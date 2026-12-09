@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ACCENT_BOOT_SCRIPT, ACCENTS } from '../src/lib/accent';
 import { PAYMENT, RECEIPT, RECEIPT_SOURCE } from '../src/lib/facts';
 import { MRZ_LENGTH, mrzCharValue, mrzCheckDigit, receiptMrz } from '../src/lib/mrz';
 import {
@@ -130,23 +129,23 @@ const varsOf = (block: string) =>
       (m[2] ?? '').toLowerCase(),
     ]),
   );
-const root = varsOf(tokens.slice(tokens.indexOf(':root {'), tokens.indexOf(':root[data-accent')));
-const accentVars = (name: string) => {
-  if (name === 'yellow') return root;
-  const start = tokens.indexOf(`:root[data-accent='${name}']`);
-  return { ...root, ...varsOf(tokens.slice(start, tokens.indexOf('}', start))) };
-};
+const root = varsOf(tokens.slice(tokens.indexOf(':root {')));
+const accentVars = (_name: string) => root;
+const ACCENTS = ['yellow'] as const;
 
-describe('the accent theme', () => {
-  it('offers exactly the four candidates, in tokens.css and in the boot script', () => {
-    expect([...ACCENTS]).toEqual(['yellow', 'ochre', 'ultramarine', 'verdigris']);
-    for (const name of ACCENTS.filter((a) => a !== 'yellow'))
-      expect(tokens).toContain(`:root[data-accent='${name}']`);
-    expect(ACCENT_BOOT_SCRIPT).toContain(JSON.stringify(ACCENTS));
-    expect(ACCENT_BOOT_SCRIPT).toContain('accent');
+describe('the accent', () => {
+  it('is yellow only: no other accent in the tokens, no switcher, no /brand page, no accent script', () => {
+    expect(tokens).not.toContain('data-accent');
+    expect(existsSync(join(webRoot, 'src/app/brand'))).toBe(false);
+    expect(existsSync(join(webRoot, 'src/components/AccentSwitcher.tsx'))).toBe(false);
+    expect(existsSync(join(webRoot, 'src/lib/accent.ts'))).toBe(false);
+    const layout = readWeb('src/app/layout.tsx');
+    expect(layout).not.toMatch(/accent|ACCENT|dangerouslySetInnerHTML/);
+    for (const css of ['base', 'header', 'hero', 'how', 'sections', 'footer', 'app', 'brand'])
+      expect(readWeb(`src/styles/${css}.css`), css).not.toContain('data-accent');
   });
 
-  it('yellow is the default, with the colour of the brief (about #E8B931)', () => {
+  it('yellow is the colour of the brief (about #E8B931)', () => {
     expect(root['accent']).toBe('#e8b931');
   });
 
@@ -179,8 +178,8 @@ describe('the accent theme', () => {
     }
   });
 
-  it('refused is used only for refusals: the diagram revoke marks and the brand page', () => {
-    const files = ['src/styles/how.css', 'src/styles/brand.css'];
+  it('refused is used only for refusals: the diagram revoke marks and the app', () => {
+    const files = ['src/styles/how.css', 'src/styles/app.css'];
     const others = ['base.css', 'header.css', 'hero.css', 'sections.css', 'footer.css'].map((f) =>
       readWeb(`src/styles/${f}`),
     );

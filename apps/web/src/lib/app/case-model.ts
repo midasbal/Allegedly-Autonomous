@@ -1,5 +1,6 @@
 import { ccdTxUrl } from './config';
 import { STEPS, type Journey, type StepId } from './journey';
+import { messageFor, reasonKey } from './refusals';
 
 // The case file's pure logic: what state each step is in, which evidence cards exist, and what kind of notice a reason code
 // makes. No React and no SDK here: the components render what these functions say, and tests pin them.
@@ -182,6 +183,32 @@ export function activeStep(done: Record<StepId, boolean>): StepId {
 /** How many of the eight steps are done: the rail's line fills by this, and nothing else. */
 export const doneCount = (done: Record<StepId, boolean>): number => STEPS.filter((s) => done[s.id]).length;
 
+/**
+ * The refusal this case is built to end in: the key is bound, and the agent behind it was revoked. When the seller says exactly
+ * that, the refusal is the success of step H, and is shown as one (a result, not an error). Any other refusal, or an
+ * acceptance, is not what the step was after and is shown as it is.
+ */
+export function isExpectedRefusal(reason: string | null | undefined): boolean {
+  return typeof reason === 'string' && reasonKey(reason) === 'key_bound_no_active_agent';
+}
+
+/**
+ * What the rail and the strip show for a step. The last step, when it ended in the refusal it was built to end in, is a seal
+ * impression in the verdict colour ("refused, as expected"), not a cross: a cross reads as failed. A refusal for any other
+ * reason is a refusal ("Refused", the cross). Every other step shows its status.
+ */
+export function railMark(
+  step: StepId,
+  status: UiStatus,
+  journey: Journey,
+): { status: UiStatus; stamp: boolean } {
+  if (step !== 'refusal' || status !== 'done' || refusalOutcome(journey) !== 'refused')
+    return { status, stamp: false };
+  return isExpectedRefusal(journey.refusal?.reason)
+    ? { status: 'done', stamp: true }
+    : { status: 'refused', stamp: false };
+}
+
 /** What the last payment attempt after the revocation came to. */
 export function refusalOutcome(journey: Journey): 'refused' | 'accepted' | 'none' {
   if (journey.refusal === undefined) return 'none';
@@ -340,6 +367,8 @@ export interface ToastSpec {
   body: string;
   /** an external link the toast offers (an explorer page) */
   link?: { label: string; href: string };
+  /** what the toast is about, when it is about one thing (a transaction): the same key is announced once */
+  key?: string;
 }
 
 const hashShort = (hash: string): string => `${hash.slice(0, 8)}…${hash.slice(-6)}`;
@@ -384,13 +413,52 @@ export function toastForPatch(patch: Partial<Journey>): ToastSpec | null {
           title: 'The seller accepted the payment',
           body: 'The revocation may not be visible to the seller yet. Wait a minute and try again.',
         }
-      : {
-          kind: 'refusal',
-          title: 'Refused, as it should be',
-          body: 'The seller no longer resolves this key to an active agent. The refusal receipt is filed.',
-        };
+      : isExpectedRefusal(patch.refusal.reason)
+        ? {
+            kind: 'success',
+            title: 'Refused, as it should be',
+            body: 'The seller no longer finds an active agent behind this key. The refusal receipt is filed.',
+          }
+        : {
+            kind: 'refusal',
+            title: 'The seller refused the payment',
+            body: messageFor(patch.refusal.reason ?? undefined).title,
+          };
   if (patch.refusalReplay !== undefined) return replayToast('Refusal replay', patch.refusalReplay);
   return null;
+}
+
+/**
+ * One step at a time. A second call while one is running does nothing and says so (false); the next one, after it has ended
+ * (however it ended), runs. The page's step buttons are disabled while a step runs, but a double press reaches the handler
+ * twice before the page has rendered the disabled button.
+ */
+export function createSingleFlight(): (work: () => Promise<void>) => Promise<boolean> {
+  let running = false;
+  return async (work) => {
+    if (running) return false;
+    running = true;
+    try {
+      await work();
+    } finally {
+      running = false;
+    }
+    return true;
+  };
+}
+
+/**
+ * Decides whether a toast is shown. A toast with a key (what it is about, for example "submitted:<transaction hash>") is shown
+ * once for the life of the announcer, however many times, and from wherever, it is raised; one without a key always is.
+ */
+export function createAnnouncer(): (key: string | undefined) => boolean {
+  const seen = new Set<string>();
+  return (key) => {
+    if (key === undefined) return true;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
 }
 
 /** The toast for a stage of a sponsored call that the visitor should know happened, or null. */
@@ -403,6 +471,7 @@ export function toastForStage(stage: string, detail?: string): ToastSpec | null 
       title: 'Transaction submitted',
       body: `${hashShort(detail)} is on its way to Concordium. This page waits for it to finalize.`,
       link: { label: 'View on the explorer', href: ccdTxUrl(detail) },
+      key: `submitted:${detail}`,
     };
   return {
     kind: 'info',

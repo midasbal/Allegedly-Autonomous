@@ -606,9 +606,17 @@
 
 /* below 1024 px: the rail is a horizontal strip under the bar. Only the bar stays sticky: the strip scrolls away with the page. */
 @media (max-width: 1023px) {
+  :root {
+    /* the strip's height from 1023 px down. It used to be set only below 900 px, so from 900 to 1023 the strip had no height,
+       and its step label ("H · Try to pay again") fell onto the case header under it */
+    --strip-h: 4.4rem;
+  }
+
   .rail {
     position: static;
-    height: var(--strip-h);
+    /* never shorter than the strip and never shorter than its content: whatever is in it stays inside it */
+    height: auto;
+    min-height: var(--strip-h);
     box-sizing: border-box;
     margin: 0 calc(-1 * var(--gutter));
     padding: 0.55rem var(--gutter) 0.5rem;
@@ -698,7 +706,8 @@
   pointer-events: none;
 }
 
-@media (max-width: 1023px) {
+/* below 1280 px the stage is narrower than the seal, which would cross the text and the buttons: it is left out there */
+@media (max-width: 1279px) {
   .stage__watermark {
     display: none;
   }
@@ -1648,12 +1657,23 @@
   overflow-wrap: anywhere;
 }
 
+/* the plain line under a warning or a skip: it sits under the technical line, in the paper colour, with a hairline on its left */
+.check__plain {
+  grid-column: 2 / -1;
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--line);
+  font-size: var(--step--1);
+  line-height: 1.55;
+  color: var(--paper);
+}
+
 @media (max-width: 719px) {
   .check {
     grid-template-columns: 3.2rem minmax(0, 1fr);
   }
 
-  .check__detail {
+  .check__detail,
+  .check__plain {
     grid-column: 1 / -1;
   }
 }
@@ -1662,7 +1682,8 @@
   grid-template-columns: 3rem minmax(0, 1fr);
 }
 
-.xc .check__detail {
+.xc .check__detail,
+.xc .check__plain {
   grid-column: 1 / -1;
 }
 
@@ -1687,6 +1708,30 @@
 
 .receipt--view {
   max-width: 40rem;
+}
+
+.receipt__meaning {
+  margin: 0.2rem 0 0.9rem;
+  font-size: var(--step--1);
+  line-height: 1.55;
+  color: var(--graphite-soft);
+  max-width: 34rem;
+}
+
+.receipt__open {
+  margin: 0.9rem 0 0.2rem;
+}
+
+.receipt__open-link {
+  font-size: var(--step--1);
+  letter-spacing: 0.08em;
+  color: var(--accent-text);
+  text-decoration: none;
+  border-bottom: 1px solid var(--accent);
+}
+
+.receipt__open-link:hover {
+  color: var(--paper);
 }
 
 @container (max-width: 30rem) {
@@ -1839,6 +1884,13 @@
   font-size: var(--step--2);
   color: var(--graphite);
   overflow-wrap: anywhere;
+}
+
+/* a sample from a run on the live site says so, in the accent: it is the only thing on the card that is not from the repository's tests */
+.sample__origin {
+  font-size: var(--step--2);
+  letter-spacing: 0.12em;
+  color: var(--accent-text);
 }
 
 .vf__out {

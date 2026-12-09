@@ -13,6 +13,13 @@ export interface ReceiptFields {
   amountDisplay: string | null;
   payer: string | null;
   owner: string | null;
+  /**
+   * What the receipt records of the key's owner, read from decoded.matches (the namespace the binding matched, else the first
+   * match that has a key owner). A refusal can still name the owner of a key that no active agent stands behind.
+   */
+  keyOwner: string | null;
+  keyStatus: string | null;
+  agentStatus: string | null;
   agentToken: string | null;
   blockHeight: string | null;
   blockTime: string | null;
@@ -51,6 +58,14 @@ export function receiptFields(receipt: unknown): ReceiptFields | null {
         ? `${usdc(amountRaw)} USDC`
         : `${amountRaw} (${asset ?? 'unknown asset'}, atomic units)`;
   const reason = str(verdict['reason']) ?? 'unknown';
+  const matches = Array.isArray(rec(body['decoded'])['matches'])
+    ? (rec(body['decoded'])['matches'] as unknown[]).map(rec)
+    : [];
+  const matched = str(rec(body['binding'])['matched']);
+  const match =
+    matches.find((x) => matched !== null && x['namespace'] === matched) ??
+    matches.find((x) => str(x['keyOwner']) !== null) ??
+    {};
   return {
     id,
     decision: str(verdict['decision']) ?? 'unknown',
@@ -62,6 +77,9 @@ export function receiptFields(receipt: unknown): ReceiptFields | null {
     amountDisplay,
     payer: str(rec(body['payer'])['address']),
     owner: str(selected['keyOwner']) ?? str(selected['owner']),
+    keyOwner: str(match['keyOwner']),
+    keyStatus: str(match['keyStatus']),
+    agentStatus: str(match['agentStatus']),
     agentToken: str(selected['tokenId']),
     blockHeight: str(block['height']),
     blockTime: str(block['slotTime']),
@@ -70,6 +88,49 @@ export function receiptFields(receipt: unknown): ReceiptFields | null {
     recorderSigned:
       typeof r['recorderSignature'] === 'string' && (r['recorderSignature'] as string).length > 0,
   };
+}
+
+/** The text set around the seal on a receipt card: it follows the verdict, so a refusal never says it is bound to an owner. */
+export const RING_ACCOUNTABLE = 'ALLEGEDLY · BOUND TO AN OWNER · ON THE RECORD · ';
+export const RING_REFUSED = 'ALLEGEDLY · REFUSED · ON THE RECORD · ';
+export const ringTextOf = (f: Pick<ReceiptFields, 'accountable'>): string =>
+  f.accountable ? RING_ACCOUNTABLE : RING_REFUSED;
+
+const short = (value: string, head: number, tail: number): string =>
+  value.length > head + tail + 1 ? `${value.slice(0, head)}…${value.slice(-tail)}` : value;
+
+/**
+ * What a refusal receipt records about the owner, for the card: the key's owner when the receipt names one, with the status of
+ * the key and of the agent as the receipt has them. Null when the receipt names no owner (nothing is invented).
+ */
+export function keyOwnerLine(
+  f: Pick<ReceiptFields, 'accountable' | 'reason' | 'keyOwner' | 'keyStatus' | 'agentStatus'>,
+): string | null {
+  if (f.accountable || f.keyOwner === null) return null;
+  const parts = [short(f.keyOwner, 4, 3)];
+  if (f.keyStatus !== null) parts.push(`key ${f.keyStatus.toLowerCase()}`);
+  if (f.agentStatus !== null) parts.push(`agent ${f.agentStatus.toLowerCase()}`);
+  else if (f.reason === 'key_bound_no_active_agent') parts.push('no active agent');
+  return parts.join(', ');
+}
+
+/** One plain line, under the verdict, on what a refusal means for the card's reader. Null for an accountable receipt. */
+export function verdictMeaning(f: Pick<ReceiptFields, 'accountable' | 'reason' | 'keyOwner'>): string | null {
+  if (f.accountable) return null;
+  switch (f.reason) {
+    case 'key_bound_no_active_agent':
+      return f.keyOwner === null
+        ? 'The key is bound to an owner, but no active agent stands behind it, so the seller refused the payment.'
+        : 'The key is bound to the owner shown, but no active agent stands behind it now, so the seller refused the payment. The owner is on the record; nobody was accountable for this payment.';
+    case 'key_not_bound':
+      return 'No owner is recorded for this key, so the seller refused the payment.';
+    case 'key_revoked':
+      return 'The binding of this key to its owner was revoked, so the seller refused the payment.';
+    case 'owner_mismatch':
+      return 'The key’s owner and the agent’s owner are different accounts, so the seller refused the payment.';
+    default:
+      return 'The seller refused this payment. The reason is recorded in the verdict above.';
+  }
 }
 
 export const railName = (network: string | null): string =>

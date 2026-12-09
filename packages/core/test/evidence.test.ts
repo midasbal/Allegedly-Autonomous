@@ -7,7 +7,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { receiptId, verifyBundleOffline, verifyRecorderSignature } from '../src/index.js';
+import { receiptId, validateReceipt, verifyBundleOffline, verifyRecorderSignature } from '../src/index.js';
 
 const root = resolve(new URL('../../..', import.meta.url).pathname);
 const evidence = resolve(root, 'evidence');
@@ -52,8 +52,8 @@ describe('the manifest', () => {
 
   it('is of the size the plan gives: the files, and their total', () => {
     // 412 files copied from the runs, and six written for this folder: the README, the three summaries, the findings and their
-    // transactions
-    expect(manifest.length).toBe(418);
+    // transactions; and the seven of the live run of 2026-12-09 (two receipts, four outputs and their README)
+    expect(manifest.length).toBe(425);
     expect(manifest.reduce((a, m) => a + m.bytes, 0)).toBeGreaterThan(1_500_000);
     expect(Math.max(...manifest.map((m) => m.bytes))).toBeLessThan(1_000_000); // nothing over 1 MB
   });
@@ -141,6 +141,93 @@ describe('every receipt and bundle in the folder verifies on its own', () => {
     expect(signed).toBeGreaterThan(50);
   });
 
+  // Receipts recorded while version 2 was still being built (2026-12-03), before its schema was frozen (2026-12-04). They are real,
+  // signed files and are not edited, so they do not pass the frozen schema; each is named here with what differs and why, and
+  // the evidence README says the same. A receipt that is not on this list must pass; one on it must still fail in the way
+  // named, so the list cannot go stale. (A replay of one of them stops at `receipt.structure`, before any chain read.)
+  const NATIVE_OLDER = {
+    why: 'recorded 2026-12-03, before the freeze: a native match with keyOwner in selected, no "via", key fields set',
+    problem:
+      /^body\.decoded\.(?:matches\[\d+\](?:\.via| a native payment binds no key)|selected(?: has an unknown property keyOwner| is missing owner|\.owner is malformed))/,
+  };
+  const ATTESTATION_OLDER = {
+    why: 'recorded 2026-12-03, before the freeze: maxAgeSeconds and ageSeconds are numbers, the frozen schema has decimal strings',
+    problem:
+      /^(?:body\.decoded\.attestation\.contextBlock\.ageSeconds is malformed|body\.policy is invalid: policy\.attestationRequirement: maxAgeSeconds is not a decimal string)$/,
+  };
+  const KNOWN_OLDER_FORMAT: Record<string, { why: string; problem: RegExp }> = {
+    'native-rail/native-payments/receipt-ccd-accept.json': NATIVE_OLDER,
+    'native-rail/native-payments/receipt-refuse-not-the-wallet.json': NATIVE_OLDER,
+    'native-rail/native-payments/data/receipts/receipts.jsonl:2': NATIVE_OLDER,
+    'native-rail/native-payments/data/receipts/receipts.jsonl:5': NATIVE_OLDER,
+    'native-rail/native-payments/data/receipts/receipts.jsonl:6': NATIVE_OLDER,
+    'native-rail/native-payments/data/receipts/receipts.jsonl:7': NATIVE_OLDER,
+    'attestation/accept-receipt.json': ATTESTATION_OLDER,
+    'attestation/receipts-record/697ed4d1d070d7cdf52c6c615b59d1d7cbbce4efeb7bd175f60cbc9900f9f31f.json':
+      ATTESTATION_OLDER,
+    'attestation/receipts-record/db10645035ff313ce0a4961824e23fd7bf7350384d70596c872c37e2cfa8e2b0.json':
+      ATTESTATION_OLDER,
+    'attestation/receipts-require/23f9271655a5cbdf12a5d3873e9810e5650f4e2a104cf60accf2e48a567d9581.json':
+      ATTESTATION_OLDER,
+    'attestation/receipts-require/26d92359965e7005af3018064d71b1f15be30d0909d16b59cd214de95a94d69b.json':
+      ATTESTATION_OLDER,
+    'attestation/receipts-require/53dc17f4088637024ddbda3d86bd9fa6da976babc9fb173fce69294d775e00e7.json':
+      ATTESTATION_OLDER,
+    'attestation/receipts-require/7e94a1123d04b53eab7fff4fe0dd520e4068ef2428fe517fca639c74a9cd9b1e.json':
+      ATTESTATION_OLDER,
+    'attestation/receipts-require/8eed010ba860172fa7a7dcd761c5e2ecf447249b58120ccbb6ec040c45fe5557.json':
+      ATTESTATION_OLDER,
+    'attestation/verdicts/record-country-excludes-receipt.json': ATTESTATION_OLDER,
+    'attestation/verdicts/require-country-excludes-receipt.json': ATTESTATION_OLDER,
+    'attestation/verdicts/require-max-age-60-receipt.json': ATTESTATION_OLDER,
+    'attestation/verdicts/require-valid-control-receipt.json': ATTESTATION_OLDER,
+  };
+
+  it('every receipt validates against the current schema, except the ones known to be in an older format, each with its reason', () => {
+    const unexpected: string[] = [];
+    const stale: string[] = [];
+    const seen = new Set<string>();
+    for (const c of candidates) {
+      const problems = validateReceipt(c.value);
+      const known = KNOWN_OLDER_FORMAT[c.where];
+      if (known === undefined) {
+        if (problems.length > 0) unexpected.push(`${c.where}: ${problems.slice(0, 3).join('; ')}`);
+        continue;
+      }
+      seen.add(c.where);
+      if (problems.length === 0) stale.push(`${c.where}: now passes, take it off the list`);
+      const other = problems.filter((p) => !known.problem.test(p));
+      if (other.length > 0)
+        unexpected.push(`${c.where}: a problem other than the one named: ${other.join('; ')}`);
+    }
+    expect(unexpected).toEqual([]);
+    expect(stale).toEqual([]);
+    // every file on the list was found (so a file that is renamed or removed leaves the list stale and fails here)
+    expect(Object.keys(KNOWN_OLDER_FORMAT).filter((w) => !seen.has(w))).toEqual([]);
+    expect(Object.keys(KNOWN_OLDER_FORMAT)).toHaveLength(18);
+    for (const k of Object.values(KNOWN_OLDER_FORMAT)) expect(k.why.length).toBeGreaterThan(20);
+  });
+
+  it('the receipts of the live run and the current native example are in the current format', () => {
+    for (const where of [
+      'live-run-2026-12-09/live-payment-receipt.json',
+      'live-run-2026-12-09/live-refusal-receipt.json',
+      'native-rail/native-payments/receipt-eudemo-accept.json',
+    ]) {
+      const c = candidates.find((x) => x.where === where);
+      expect(c, where).toBeDefined();
+      expect(validateReceipt(c!.value), where).toEqual([]);
+    }
+  });
+
+  it('the older-format receipts still have the id their body hashes to (the list is about the format, not about tampering)', () => {
+    for (const where of Object.keys(KNOWN_OLDER_FORMAT)) {
+      const c = candidates.find((x) => x.where === where);
+      expect(c, where).toBeDefined();
+      expect(receiptId(c!.value.body as never), where).toBe(c!.value.id);
+    }
+  });
+
   it('the dispute bundle verifies offline and the tampered one does not', async () => {
     const ok = await verifyBundleOffline(
       JSON.parse(readFileSync(resolve(evidence, 'receipt-log-and-bundles/bundle-9806.json'), 'utf8')),
@@ -218,7 +305,8 @@ describe('links and citations', () => {
     const concordiumLinks = [...readme.matchAll(/\[`([0-9a-f]{64})`\]\(([^)]+)\)/g)];
     for (const m of concordiumLinks)
       expect(m[2], m[1]).toBe(`https://ccdexplorer.io/testnet/transaction/${m[1]}`);
-    expect(concordiumLinks).toHaveLength(31);
+    // 31 before the live run of 2026-12-09, and its three (bind, register, revoke)
+    expect(concordiumLinks).toHaveLength(31 + 3);
     expect(found.size).toBeGreaterThan(40);
   });
 
@@ -243,7 +331,8 @@ describe('links and citations', () => {
       expect(text, name).not.toMatch(/\/\/[a-z0-9-]+\.ccdexplorer\.io/);
     }
     expect(wrong).toEqual([]);
-    expect(exact).toBe(31 + 16);
+    // the README's 31 and 16 before the live run, the README's three rows for it and the three of its own README
+    expect(exact).toBe(31 + 16 + 3 + 3);
   });
 
   it('the form check can fail: a subdomain link, a link without a hash, and a mainnet link for a testnet transaction are not the form', () => {
@@ -257,4 +346,4 @@ describe('links and citations', () => {
 });
 
 // pinned after the first run (see the test above)
-const EXPECTED_RECEIPTS = 141;
+const EXPECTED_RECEIPTS = 143; // 141, and the two of the live run of 2026-12-09

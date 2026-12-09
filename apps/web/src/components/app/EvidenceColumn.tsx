@@ -3,7 +3,13 @@
 import * as m from 'motion/react-m';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { baseTxUrl } from '@/lib/app/config';
-import { copyOf, evidenceItems, type EvidenceId, type EvidenceItem } from '@/lib/app/case-model';
+import {
+  copyOf,
+  evidenceItems,
+  isExpectedRefusal,
+  type EvidenceId,
+  type EvidenceItem,
+} from '@/lib/app/case-model';
 import type { Journey } from '@/lib/app/journey';
 import { messageFor } from '@/lib/app/refusals';
 import { SealMark } from '../SealMark';
@@ -196,8 +202,8 @@ export function CardBody({ id, journey }: { id: EvidenceId; journey: Journey }) 
             </p>
           ) : (
             <>
-              <p className="xc__verdict mono" data-ok="false">
-                REFUSED · HTTP {r.status}
+              <p className="xc__verdict mono" data-ok={isExpectedRefusal(r.reason) ? 'true' : 'false'}>
+                {isExpectedRefusal(r.reason) ? 'REFUSED, AS EXPECTED' : 'REFUSED'} · HTTP {r.status}
               </p>
               <p className="xc__note">
                 <strong>{message.title}</strong> {message.next}

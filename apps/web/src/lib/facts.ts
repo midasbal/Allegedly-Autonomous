@@ -52,14 +52,14 @@ export type Fact = {
 
 export const FACTS: readonly Fact[] = [
   {
-    value: '141',
+    value: '143',
     label: 'receipts in evidence/, each one replayed offline',
     source: 'evidence/ and packages/core/test/evidence.test.ts',
     note: 'The test recomputes every id and checks every recorder signature.',
   },
   {
-    value: '47',
-    label: 'recorded transactions: 16 on Base Sepolia, 31 on Concordium testnet',
+    value: '51',
+    label: 'recorded transactions: 17 on Base Sepolia, 34 on Concordium testnet',
     source: 'evidence/README.md, Transactions',
     note: 'Each row has an explorer link. None is on mainnet.',
   },

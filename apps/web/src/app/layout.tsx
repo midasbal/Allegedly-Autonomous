@@ -4,7 +4,6 @@ import { BackToTop } from '@/components/BackToTop';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { MotionProvider } from '@/components/MotionProvider';
-import { ACCENT_BOOT_SCRIPT } from '@/lib/accent';
 import { dot, grotesk, mono, serif } from './fonts';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -45,11 +44,7 @@ const NOSCRIPT_STYLE =
 export default function RootLayout({ children }: { children: ReactNode }) {
   const faces = [grotesk, serif, mono, dot].map((face) => face.variable).join(' ');
   return (
-    // suppressHydrationWarning: the boot script below may set data-accent on <html> before React hydrates
-    <html lang="en" className={faces} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />
-      </head>
+    <html lang="en" className={faces}>
       <body>
         <noscript>
           <style>{NOSCRIPT_STYLE}</style>

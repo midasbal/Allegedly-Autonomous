@@ -6,15 +6,11 @@
  *   paper on ink 15.78 | graphite on ink 5.44 | graphite on panel 5.07 | graphite-soft on line 6.36
  *   verdict on ink 8.78, on panel 8.18 | refused on ink 5.34, on panel 4.98
  *
- * The accent is a theme. Three tokens per accent:
+ * The accent is yellow, and only yellow. Three tokens:
  *   --accent       fills, borders and marks (buttons, the footer block, hairline highlights, canvas dots)
- *   --accent-text  the accent used as TEXT on ink or on a panel (equal to --accent unless it is too dark for that)
+ *   --accent-text  the accent used as TEXT on ink or on a panel
  *   --on-accent    the label colour that goes ON an accent fill
- *   yellow       fill #E8B931: ink on it 10.57; as text on ink 10.57, on panel 9.85
- *   ochre        fill #C99A2E: ink on it 7.55;  as text on ink 7.55,  on panel 7.03
- *   ultramarine  fill #3B5BDB: paper on it 4.60 (ink would be 3.43); text #8BA0F5 on ink 7.82, on panel 7.29
- *   verdigris    fill #4FA3A0: ink on it 6.56;  as text on ink 6.56,  on panel 6.11
- * The accent is chosen with ?accent=yellow|ochre|ultramarine|verdigris (see app/layout.tsx) and on /brand.
+ *   yellow fill #E8B931: ink on it 10.57; as text on ink 10.57, on panel 9.85
  */
 :root {
   /* colour */
@@ -63,22 +59,4 @@
   --dur-slow: 900ms;
 
   color-scheme: dark;
-}
-
-:root[data-accent='ochre'] {
-  --accent: #c99a2e;
-  --accent-text: #c99a2e;
-  --on-accent: #0d0d0b;
-}
-
-:root[data-accent='ultramarine'] {
-  --accent: #3b5bdb;
-  --accent-text: #8ba0f5;
-  --on-accent: #ece7dc;
-}
-
-:root[data-accent='verdigris'] {
-  --accent: #4fa3a0;
-  --accent-text: #4fa3a0;
-  --on-accent: #0d0d0b;
 }

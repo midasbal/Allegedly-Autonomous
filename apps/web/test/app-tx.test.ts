@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { sendSponsored, signMessageAs } from '../src/lib/app/concordium-wallet';
 import { strictWallet, type StrictWallet } from './helpers/strict-concordium';
 import { AppError } from '../src/lib/app/errors';
+import { createAnnouncer, toastForStage } from '../src/lib/app/case-model';
 import {
   REPORT_ATTEMPTS,
   REPORT_BACKOFF_MS,
@@ -344,6 +345,42 @@ describe('a sponsored call, in the backend’s order', () => {
     expect(stages.filter(([s]) => s !== 'report' && s !== 'finalize').every(([, d]) => d === undefined)).toBe(
       true,
     );
+  });
+
+  it('raises the report stage once per transaction, however often the report or the wait is repeated, and once a toast says so', async () => {
+    // the report is retried (503, then a pending answer) inside the wait for finalization: none of that raises the stage again
+    const h = harness({
+      finalAfterMs: 20_000,
+      report: (n: number) =>
+        n === 1 ? new AppError('chain_unavailable', undefined, 503) : n === 2 ? 202 : 200,
+    });
+    const stages: [string, string | undefined][] = [];
+    const announce = createAnnouncer();
+    const shown: string[] = [];
+    h.deps.onStage = (s, d) => {
+      stages.push([s, d]);
+      const toast = toastForStage(s, d);
+      if (toast !== null && announce(toast.key)) shown.push(`${toast.title} ${d ?? ''}`.trim());
+    };
+    await runSponsoredCall(h.deps, REVOKE);
+    expect(h.reportTimes.length).toBeGreaterThan(1);
+    expect(stages.filter(([s]) => s === 'report')).toHaveLength(1);
+    expect(shown).toEqual([`Transaction submitted ${'1'.repeat(64)}`]);
+  });
+
+  it('shows "Transaction submitted" once for a hash, however many times it is raised, and once for each of two transactions', () => {
+    const announce = createAnnouncer();
+    const hash = (c: string) => c.repeat(64);
+    const shown: string[] = [];
+    for (const d of [hash('a'), hash('a'), hash('b'), hash('a'), hash('b')]) {
+      const toast = toastForStage('report', d);
+      if (toast !== null && announce(toast.key)) shown.push(d.slice(0, 1));
+    }
+    expect(shown).toEqual(['a', 'b']);
+    // a toast with no key is always shown, and the wait's other stages make none
+    expect(announce(undefined)).toBe(true);
+    expect(announce(undefined)).toBe(true);
+    expect(toastForStage('finalize', '3')).toBeNull();
   });
 
   it('reports the hash with the reservation', async () => {

@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { baseTxUrl, ccdTxUrl } from '@/lib/app/config';
 import type { CheckLine, TxEvidence } from '@/lib/app/journey';
 import { replayVerdict } from '@/lib/app/case-model';
+import { explainCheck } from '@/lib/app/check-notes';
 import { useCase } from './case-context';
 import { Notice } from './notify';
 
@@ -93,6 +94,9 @@ const RESULT_TEXT: Record<CheckLine['result'], string> = {
   skip: 'SKIP',
 };
 
+/** The plain-language line under a warning or a skip, or null (a pass and a fail need none). */
+const plain = (c: CheckLine): string | null => explainCheck(c.name, c.result, c.detail);
+
 export function countsOf(checks: readonly CheckLine[]): string {
   return (['pass', 'warn', 'skip', 'fail'] as const)
     .map((r) => `${checks.filter((c) => c.result === r).length} ${r}`)
@@ -136,6 +140,7 @@ export function Checks({
             <span className="check__result mono">{RESULT_TEXT[c.result]}</span>
             <span className="check__name mono">{c.name}</span>
             <span className="check__detail">{c.detail}</span>
+            {plain(c) ? <span className="check__plain">{plain(c)}</span> : null}
           </li>
         ))}
       </ul>

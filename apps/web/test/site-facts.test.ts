@@ -57,20 +57,20 @@ describe('the receipt card', () => {
 describe('the numbers', () => {
   const byValue = (value: string) => FACTS.find((fact) => fact.value === value);
 
-  it('141 receipts: the evidence test replays exactly this many', () => {
-    expect(byValue('141')).toBeDefined();
-    expect(read('packages/core/test/evidence.test.ts')).toContain('const EXPECTED_RECEIPTS = 141;');
+  it('143 receipts: the evidence test replays exactly this many (141, and the two of the live run of 9 December)', () => {
+    expect(byValue('143')).toBeDefined();
+    expect(read('packages/core/test/evidence.test.ts')).toContain('const EXPECTED_RECEIPTS = 143;');
   });
 
-  it('47 recorded transactions: 16 on Base Sepolia and 31 on Concordium testnet, none on mainnet', () => {
-    expect(byValue('47')?.label).toContain('16 on Base Sepolia, 31 on Concordium testnet');
+  it('51 recorded transactions: 17 on Base Sepolia and 34 on Concordium testnet, none on mainnet', () => {
+    expect(byValue('51')?.label).toContain('17 on Base Sepolia, 34 on Concordium testnet');
     const readme = read('evidence/README.md');
     const rows = (network: string) =>
       readme.split('\n').filter((l) => l.startsWith('| 20') && l.includes(`| ${network} |`));
-    expect(rows('Base Sepolia')).toHaveLength(16);
-    expect(rows('Concordium testnet')).toHaveLength(31);
+    expect(rows('Base Sepolia')).toHaveLength(17);
+    expect(rows('Concordium testnet')).toHaveLength(34);
     expect(rows('Concordium mainnet')).toHaveLength(0);
-    expect(16 + 31).toBe(47);
+    expect(17 + 34).toBe(51);
   });
 
   it('2,924 tests: the last full run recorded, 0 failing, 7 skipped', () => {
@@ -221,7 +221,7 @@ describe('hygiene of the web app', () => {
   });
 
   it('every font file named in the font modules exists in node_modules', () => {
-    for (const module of ['src/app/fonts.ts', 'src/app/brand/alternatives.ts']) {
+    for (const module of ['src/app/fonts.ts']) {
       const text = readFileSync(join(webRoot, module), 'utf8');
       const paths = [...text.matchAll(/path: '([^']+)'/g)].map((m) => m[1] ?? '');
       expect(paths.length).toBeGreaterThan(0);

@@ -377,9 +377,17 @@ describe('the headers', () => {
 
   it('on a phone only the bar is sticky: the progress strip scrolls away', () => {
     const css = read('src/styles/app.css');
-    const phone = /@media \(max-width: 1023px\) \{\s*\.rail \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    // the media block opens with the strip's height variable (round 6), then the rail
+    const phone =
+      /@media \(max-width: 1023px\) \{\s*:root \{[^}]*\}\s*\.rail \{([^}]*)\}/.exec(css)?.[1] ?? '';
     expect(phone).toContain('position: static');
     expect(phone).not.toContain('sticky');
+    // the strip has its height from 1023 px down (it had none from 900 to 1023, where its step label fell on the case header),
+    // and it grows with its content instead of letting it spill
+    const root = /@media \(max-width: 1023px\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(root).toContain('--strip-h: 4.4rem');
+    expect(phone).toContain('height: auto');
+    expect(phone).toContain('min-height: var(--strip-h)');
     // and the toasts sit under the bar alone, since the strip is no longer fixed under it
     expect(/\.toasts \{[^}]*top: calc\(var\(--ab-h\) \+ 0\.75rem\)/.test(css)).toBe(true);
   });

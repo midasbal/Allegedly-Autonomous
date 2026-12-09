@@ -21,7 +21,11 @@ interface Sample {
   title: string;
   kind: 'receipt' | 'bundle';
   source: string;
+  /** set on a sample from a run on the live site, and says which: shown on its card */
+  origin?: string;
 }
+
+const RECEIPT_ID = /^[0-9a-f]{64}$/;
 
 type Outcome =
   | { kind: 'receipt'; receipt: unknown; ok: boolean; checks: CheckLine[]; relayed: number }
@@ -82,16 +86,16 @@ export function VerifierApp() {
     setSource(file.name);
   };
 
-  const replay = async () => {
+  const replay = async (input: string = text) => {
     clear();
-    if (text.length > MAX_BYTES) {
+    if (input.length > MAX_BYTES) {
       setProblem('That is larger than 2 MB.');
       return;
     }
     setBusy({ since: Date.now() });
     try {
       const [rep, chain] = await Promise.all([import('@/lib/app/replay'), import('@/lib/app/chain')]);
-      const parsed = rep.classify(text);
+      const parsed = rep.classify(input);
       if (parsed.kind === 'unknown') {
         setProblem(parsed.why);
         return;
@@ -124,6 +128,44 @@ export function VerifierApp() {
       setBusy(null);
     }
   };
+
+  /** Loads the receipt the service keeps under this id (the forwarder's allowed GET /receipts/<id>) and replays it. */
+  const loadById = async (wanted: string) => {
+    clear();
+    const id = wanted.trim().toLowerCase();
+    if (!RECEIPT_ID.test(id)) {
+      setProblem('That is not a receipt id. A receipt id is 64 characters: 0 to 9 and a to f.');
+      return;
+    }
+    setBusy({ since: Date.now() });
+    try {
+      const pay = await import('@/lib/app/pay');
+      const receipt = await pay.fetchReceipt(id);
+      if (typeof receipt !== 'object' || receipt === null || (receipt as { id?: unknown }).id !== id) {
+        setBusy(null);
+        setProblem('The service sent something that is not the receipt with that id, so it was not used.');
+        return;
+      }
+      const json = JSON.stringify(receipt, null, 2);
+      setText(json);
+      setSource(`receipt ${id.slice(0, 12)}… from the service`);
+      await replay(json);
+    } catch (e) {
+      setBusy(null);
+      setError(toAppError(e, 'receipt_unavailable'));
+    }
+  };
+
+  // A link such as /app/verify?receipt=<id> (the "Open in the verifier" of a receipt card) loads that receipt and replays it, once
+  // on arrival. The work starts in a timer, not in the effect itself: a timer cleared by the cleanup runs once whether or not the
+  // effect is run twice (as React does in development).
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('receipt');
+    if (id === null) return;
+    const timer = setTimeout(() => void loadById(id), 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on arrival
+  }, []);
 
   const seconds = busy === null ? 0 : Math.round((now - busy.since) / 1000);
   const message = error ? messageFor(error.reason) : null;
@@ -170,7 +212,7 @@ export function VerifierApp() {
             <button
               type="button"
               className="btn btn--accent stage__button"
-              onClick={() => void replay()}
+              onClick={() => void replay(text)}
               disabled={busy !== null || text.trim() === ''}
             >
               Replay live from a Concordium node
@@ -214,6 +256,9 @@ export function VerifierApp() {
                         <span>{s.kind === 'bundle' ? 'BUNDLE' : 'RECEIPT'}</span>
                       </span>
                       <span className="sample__title">{s.title}</span>
+                      {s.origin ? (
+                        <span className="sample__origin mono">{s.origin.toUpperCase()}</span>
+                      ) : null}
                       <span className="sample__source mono">{s.source}</span>
                     </button>
                   </li>
@@ -248,7 +293,11 @@ export function VerifierApp() {
           {outcome ? (
             <div className="vf__result">
               {outcome.kind === 'receipt' ? (
-                <ReceiptView receipt={outcome.receipt} replay={outcome.ok ? 'pass' : 'fail'} />
+                <ReceiptView
+                  receipt={outcome.receipt}
+                  replay={outcome.ok ? 'pass' : 'fail'}
+                  openLink={false}
+                />
               ) : (
                 <p className="vf__scope">{outcome.scope}</p>
               )}
