@@ -1,0 +1,49 @@
+/*
+ * Design tokens. Every colour, face, size and timing the site uses is defined here, so the look can change in one place.
+ * Contrast (WCAG 2.x, computed from these values):
+ *   paper on ink 15.78 | graphite on ink 5.44 | graphite on panel 5.07 | graphite-soft on line 6.36
+ *   stamp on ink 4.76 (text on ink only, never on a panel) | ink on stamp 4.76 (button label) | verdict on ink 8.78
+ * No gradients anywhere: every fill is a flat colour.
+ */
+:root {
+  /* colour */
+  --ink: #0d0d0b;
+  --paper: #ece7dc;
+  --graphite: #8c877c; /* secondary text, on ink or panel only */
+  --graphite-soft: #b0ab9f; /* secondary text on a line-coloured surface */
+  --line: #2a2925; /* hairlines and small surfaces */
+  --panel: #161614; /* large quiet surface, one step above ink */
+  --stamp: #e0482f; /* the only accent: logo detail, active states, refusals */
+  --verdict: #8fb98b; /* only for an accountable verdict, never decoration */
+
+  /* faces (set on <html> by next/font in app/fonts.ts) */
+  --face-display: var(--font-grotesk), 'Arial', system-ui, sans-serif;
+  --face-hedge: var(--font-serif), 'Times New Roman', serif;
+  --face-data: var(--font-mono), ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  --face-dot: var(--font-dot), ui-monospace, Menlo, monospace;
+
+  /* type scale (fluid) */
+  --step--2: clamp(0.72rem, 0.7rem + 0.1vw, 0.78rem);
+  --step--1: clamp(0.8rem, 0.78rem + 0.12vw, 0.875rem);
+  --step-0: clamp(1rem, 0.96rem + 0.18vw, 1.0625rem);
+  --step-1: clamp(1.15rem, 1.08rem + 0.35vw, 1.35rem);
+  --step-2: clamp(1.4rem, 1.2rem + 0.9vw, 1.9rem);
+  --step-3: clamp(1.9rem, 1.4rem + 2.2vw, 3rem);
+  --step-4: clamp(2.4rem, 1.5rem + 4vw, 4.6rem);
+  --step-5: clamp(3rem, 1.2rem + 8vw, 8.5rem);
+
+  /* space and layout */
+  --gutter: clamp(1.25rem, 4vw, 3rem);
+  --measure: 62ch;
+  --page: 1280px;
+  --radius: 2px; /* forensic, not friendly: nearly square corners */
+
+  /* motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-snap: cubic-bezier(0.2, 0.9, 0.25, 1.08);
+  --dur-fast: 160ms;
+  --dur: 420ms;
+  --dur-slow: 900ms;
+
+  color-scheme: dark;
+}

@@ -1,6 +1,9 @@
 # dependencies and build output
 node_modules/
 dist/
+.next/
+.vercel/
+next-env.d.ts
 coverage/
 .vitest/
 .pnpm-store/
