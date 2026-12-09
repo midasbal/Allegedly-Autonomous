@@ -1,0 +1,514 @@
+/* The app: the case file and the verifier. A working tool: calm, dense where it shows evidence, spacious where it guides.
+   Same tokens as the landing; the accent marks what is active; --verdict and --refused are used only for verdicts and refusals. */
+
+.app {
+  padding-top: clamp(7rem, 14vh, 9rem);
+  min-height: 100svh;
+}
+
+.app__wrap {
+  max-width: 62rem;
+}
+
+.app__title {
+  font-size: var(--step-4);
+}
+
+.app__lede {
+  margin-top: 1.2rem;
+}
+
+.muted {
+  color: var(--graphite);
+  font-size: var(--step--1);
+}
+
+/* ---- the case file ---- */
+.case {
+  display: grid;
+  gap: 1rem;
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+
+.case__bar {
+  position: sticky;
+  top: 5.2rem;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: rgb(13 13 11 / 0.92);
+  backdrop-filter: blur(10px);
+}
+
+.case__who {
+  font-size: var(--step--2);
+  letter-spacing: 0.04em;
+  color: var(--graphite);
+}
+
+.case__who span {
+  color: var(--paper);
+}
+
+.case__who em {
+  font-style: normal;
+  color: var(--graphite-soft);
+}
+
+.case__bar .btn {
+  margin-left: auto;
+}
+
+.case__end {
+  padding: 1rem 0 2rem;
+  font-size: var(--step--1);
+  color: var(--graphite-soft);
+}
+
+/* a step: an exhibit with a state */
+.step {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  transition: border-color var(--dur) var(--ease-out);
+}
+
+.step[data-status='active'] {
+  border-color: var(--accent);
+}
+
+.step[data-status='done'] {
+  border-color: var(--graphite);
+}
+
+.step[data-status='refused'] {
+  border-color: var(--refused);
+}
+
+.step[data-status='todo'] .step__body {
+  opacity: 0.55;
+}
+
+.step__head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.step__letter {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid var(--graphite);
+  font-size: var(--step--1);
+  color: var(--paper);
+}
+
+.step__title {
+  font-size: var(--step-1);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.step__body {
+  display: grid;
+  gap: 1rem;
+  padding: 1.25rem;
+  line-height: 1.65;
+  color: var(--graphite-soft);
+}
+
+.step__body > p {
+  max-width: 54rem;
+}
+
+.step__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.step__evidence {
+  display: grid;
+  gap: 0.6rem;
+  padding-top: 1rem;
+  border-top: 1px dashed var(--line);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line);
+  font-size: var(--step--2);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--graphite-soft);
+}
+
+.chip__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+}
+
+.chip[data-status='active'] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.chip[data-status='active'] .chip__dot {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.chip[data-status='done'] {
+  color: var(--verdict);
+  border-color: var(--verdict);
+}
+
+.chip[data-status='done'] .chip__dot {
+  background: var(--verdict);
+}
+
+.chip[data-status='refused'] {
+  color: var(--refused);
+  border-color: var(--refused);
+}
+
+.chip[data-status='refused'] .chip__dot {
+  background: var(--refused);
+}
+
+.evidence-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+  color: var(--paper);
+}
+
+.evidence-line__label {
+  min-width: 9rem;
+  color: var(--graphite);
+}
+
+.evidence-line__note {
+  color: var(--graphite);
+}
+
+.evidence-line a {
+  color: var(--paper);
+}
+
+/* waiting, honestly: what it is waiting for and how long it has waited, no percentage */
+.progress {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: var(--step--1);
+  color: var(--accent-text);
+}
+
+.progress__dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: progress-pulse 1.4s var(--ease-inout) infinite;
+}
+
+.progress__time {
+  margin-left: auto;
+  color: var(--graphite);
+}
+
+@keyframes progress-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progress__dot {
+    animation: none;
+  }
+}
+
+.note {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--ink);
+  font-size: var(--step--1);
+  line-height: 1.6;
+}
+
+.note__title {
+  font-weight: 700;
+  color: var(--paper);
+}
+
+.note__next {
+  margin-top: 0.3rem;
+  color: var(--graphite-soft);
+}
+
+.note__code {
+  margin-top: 0.5rem;
+  font-size: var(--step--2);
+  color: var(--graphite);
+  overflow-wrap: anywhere;
+}
+
+.note--refused {
+  border-color: var(--refused);
+}
+
+.note--refused .note__title {
+  color: var(--refused);
+}
+
+.note--ok {
+  border-color: var(--verdict);
+  color: var(--verdict);
+}
+
+.banner {
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: var(--step--1);
+}
+
+.banner--refused {
+  border-color: var(--refused);
+}
+
+.banner a {
+  color: var(--paper);
+}
+
+/* the checks of a replay */
+.checks {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.checks__summary {
+  font-size: var(--step--1);
+  letter-spacing: 0.1em;
+  color: var(--verdict);
+}
+
+.checks__summary[data-ok='false'] {
+  color: var(--refused);
+}
+
+.checks__list {
+  display: grid;
+  border: 1px solid var(--line);
+}
+
+.check {
+  display: grid;
+  grid-template-columns: 3.2rem minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.2rem 1rem;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px dotted var(--line);
+  font-size: var(--step--1);
+}
+
+.check:last-child {
+  border-bottom: 0;
+}
+
+.check__result {
+  letter-spacing: 0.08em;
+}
+
+.check[data-result='pass'] .check__result {
+  color: var(--verdict);
+}
+
+.check[data-result='fail'] .check__result {
+  color: var(--refused);
+}
+
+.check[data-result='warn'] .check__result,
+.check[data-result='skip'] .check__result {
+  color: var(--graphite-soft);
+}
+
+.check__name {
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+.check__detail {
+  color: var(--graphite-soft);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 719px) {
+  .check {
+    grid-template-columns: 3.2rem 1fr;
+  }
+
+  .check__detail {
+    grid-column: 1 / -1;
+  }
+
+  /* on a phone the bar would take a quarter of the screen: it scrolls with the page */
+  .case__bar {
+    position: static;
+  }
+}
+
+/* receipt: states the landing card does not have */
+.receipt__stamp--refused {
+  border-color: var(--refused);
+  outline-color: var(--refused);
+  color: var(--refused);
+}
+
+.receipt__tick--no::before {
+  border-color: var(--graphite);
+  border-width: 0 0 2px;
+  transform: none;
+  inset: 45% 0 auto 0;
+}
+
+.receipt__none {
+  color: var(--graphite);
+}
+
+.receipt--view {
+  max-width: 40rem;
+}
+
+@container (max-width: 30rem) {
+  /* the app's verdict words (ACCOUNTABLE, REFUSED) are longer than the landing's: a smaller stamp, and the line beside it wraps earlier */
+  .receipt--view .receipt__stamp {
+    font-size: var(--step--2);
+    letter-spacing: 0.1em;
+    padding: 0.3rem 0.6rem;
+  }
+
+  .receipt--view .receipt__kind {
+    max-width: 44%;
+  }
+}
+
+.receipt__hash a {
+  color: inherit;
+}
+
+/* ---- the verifier ---- */
+.verify {
+  display: grid;
+  gap: 1.5rem;
+  margin-top: clamp(2rem, 5vw, 3.5rem);
+}
+
+.verify__input {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.verify__label {
+  font-size: var(--step--2);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+.verify__text {
+  width: 100%;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--paper);
+  font-size: var(--step--2);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.verify__text:focus-visible {
+  outline-offset: 1px;
+}
+
+.verify__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.verify__samples {
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.verify__samples legend {
+  padding-inline: 0.4rem;
+  font-size: var(--step--2);
+  letter-spacing: 0.08em;
+  color: var(--graphite);
+}
+
+.verify__samples ul {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.verify__sample {
+  display: grid;
+  width: 100%;
+  gap: 0.15rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.verify__sample:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.verify__sample span:last-child {
+  font-size: var(--step--2);
+  color: var(--graphite);
+}
+
+.verify__source {
+  font-size: var(--step--2);
+  color: var(--graphite);
+}
+
+.verify__result {
+  display: grid;
+  gap: 1.5rem;
+}
+
+/* Exhibit A's stamp is drawn at scale 1.5 before its animation: clip it to its card so it cannot widen the page at 390 px */
+.pay {
+  overflow: clip;
+}

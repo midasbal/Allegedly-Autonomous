@@ -27,14 +27,46 @@ export function mrzCheckDigit(field: string): number {
 }
 
 const pad = (text: string) => (text + '<'.repeat(MRZ_LENGTH)).slice(0, MRZ_LENGTH);
+/** Only A to Z and 0 to 9 survive; anything else becomes the filler. */
+const clean = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, '<');
 
-/** the two lines, built from the receipt's own fields */
-export function receiptMrz(): readonly [string, string] {
-  const id = RECEIPT.id.slice(0, 12).toUpperCase();
-  const block = RECEIPT.blockHeight;
-  const amount = RECEIPT.amountRaw.padStart(7, '0');
-  const payer = RECEIPT.payerAddress.slice(2, 10).toUpperCase();
-  const line1 = pad('R<BASESEPOLIA<<ACCOUNTABLE');
+export interface MrzFields {
+  /** The receipt id, hex. */
+  id: string;
+  /** The finalized block height, decimal digits, or null for a receipt that pinned none. */
+  blockHeight: string | null;
+  /** The amount as signed, in atomic units, decimal digits. */
+  amountRaw: string;
+  /** The payer's address; the first 8 hex characters after 0x are used. */
+  payerAddress: string;
+  /** "accountable", or the refusal reason. */
+  verdict: string;
+  /** "BASESEPOLIA" and the like. */
+  rail: string;
+}
+
+/** The two lines, built from a receipt's own fields. */
+export function mrzFor(fields: MrzFields): readonly [string, string] {
+  const id = clean(fields.id.slice(0, 12));
+  const block = (fields.blockHeight ?? '0').replace(/[^0-9]/g, '').slice(0, 8) || '0';
+  const amount = fields.amountRaw
+    .replace(/[^0-9]/g, '')
+    .slice(-7)
+    .padStart(7, '0');
+  const payer = clean(fields.payerAddress.replace(/^0x/i, '').slice(0, 8));
+  const line1 = pad(`R<${clean(fields.rail)}<<${clean(fields.verdict)}`);
   const line2 = pad([id, block, amount, payer].map((field) => `${field}${mrzCheckDigit(field)}`).join(''));
   return [line1, line2];
+}
+
+/** The landing page's receipt. */
+export function receiptMrz(): readonly [string, string] {
+  return mrzFor({
+    id: RECEIPT.id,
+    blockHeight: RECEIPT.blockHeight,
+    amountRaw: RECEIPT.amountRaw,
+    payerAddress: RECEIPT.payerAddress,
+    verdict: RECEIPT.verdict,
+    rail: 'BASESEPOLIA',
+  });
 }

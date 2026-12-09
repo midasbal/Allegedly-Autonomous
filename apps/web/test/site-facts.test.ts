@@ -173,18 +173,50 @@ describe('hygiene of the web app', () => {
       devDependencies: Record<string, string>;
     };
     for (const [name, version] of Object.entries({ ...pkg.dependencies, ...pkg.devDependencies })) {
-      expect(version, name).toMatch(/^\d+\.\d+\.\d+$/);
+      // the repository's own packages are linked from the workspace; everything else is an exact version
+      if (name.startsWith('@allegedly-autonomous/')) expect(version, name).toBe('workspace:*');
+      else expect(version, name).toMatch(/^\d+\.\d+\.\d+$/);
     }
   });
 
-  it('does not import the core packages (the landing page builds on its own)', () => {
-    const pkg = JSON.parse(readFileSync(join(webRoot, 'package.json'), 'utf8')) as {
-      dependencies: Record<string, string>;
-    };
-    expect(Object.keys(pkg.dependencies).filter((n) => n.startsWith('@allegedly-autonomous/'))).toEqual([]);
-    const sources = files.filter((p) => p.includes('/src/') && /\.tsx?$/.test(p));
-    const offenders = sources.filter((p) => /@allegedly-autonomous\//.test(readFileSync(p, 'utf8')));
+  // The landing page does not load the SDKs: only the app routes (and their libraries) may import the repository's packages, the
+  // Concordium SDK, viem and the x402 client. Everything else under src is the landing's, and is checked here.
+  const APP_PATHS = [
+    '/src/app/app/',
+    '/src/app/api/',
+    '/src/lib/app/',
+    '/src/components/app/',
+    '/src/lib/forward.ts',
+  ];
+  const isAppFile = (p: string) => APP_PATHS.some((a) => p.includes(a));
+  const HEAVY = /(?:from|import\(|require\()\s*['"](?:@allegedly-autonomous\/|@concordium\/|viem|@x402\/)/;
+
+  it('the landing page does not import the SDKs, the core packages, viem or x402', () => {
+    const landing = files.filter((p) => p.includes('/src/') && /\.tsx?$/.test(p) && !isAppFile(p));
+    expect(landing.length).toBeGreaterThan(20);
+    const offenders = landing.filter((p) => HEAVY.test(readFileSync(p, 'utf8')));
     expect(offenders).toEqual([]);
+  });
+
+  it('the landing does not import the app libraries either, so nothing reaches the SDKs through them', () => {
+    const landing = files.filter((p) => p.includes('/src/') && /\.tsx?$/.test(p) && !isAppFile(p));
+    const offenders = landing.filter((p) =>
+      /['"]@\/(?:lib\/app|components\/app)\//.test(readFileSync(p, 'utf8')),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it('the app routes do use the packages, and load them only when a button needs them (dynamic imports in the components)', () => {
+    const app = files.filter((p) => isAppFile(p) && /\.tsx?$/.test(p) && p.includes('/src/components/app/'));
+    expect(app.length).toBeGreaterThan(2);
+    for (const p of app) {
+      const text = readFileSync(p, 'utf8');
+      // a component imports the SDK stack only through import(), never at the top of the file
+      expect(
+        /^import .* from ['"](?:@allegedly-autonomous\/|@concordium\/|viem|@x402\/)/m.test(text),
+        p,
+      ).toBe(false);
+    }
   });
 
   it('every font file named in the font modules exists in node_modules', () => {

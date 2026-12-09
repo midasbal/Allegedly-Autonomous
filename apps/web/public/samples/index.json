@@ -1,0 +1,26 @@
+[
+  {
+    "file": "accountable-settled.json",
+    "title": "An accountable payment that settled (0.001 USDC, Base Sepolia)",
+    "kind": "receipt",
+    "source": "evidence/key-binding/caip2-binding/c-settle-receipt.json"
+  },
+  {
+    "file": "refused-after-revocation.json",
+    "title": "A payment refused after the agent was revoked",
+    "kind": "receipt",
+    "source": "evidence/displacement/revoke-original/after-bare-only-gate-receipt.json"
+  },
+  {
+    "file": "refused-above-mandate.json",
+    "title": "A payment refused because it was above the owner's mandate",
+    "kind": "receipt",
+    "source": "evidence/mandates/receipts/c3-above-max.json"
+  },
+  {
+    "file": "dispute-bundle.json",
+    "title": "A dispute bundle: receipts, the seller's log and its anchors",
+    "kind": "bundle",
+    "source": "evidence/receipt-log-and-bundles/bundle-9806.json"
+  }
+]

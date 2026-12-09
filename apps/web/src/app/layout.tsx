@@ -14,6 +14,7 @@ import '../styles/how.css';
 import '../styles/sections.css';
 import '../styles/footer.css';
 import '../styles/brand.css';
+import '../styles/app.css';
 
 const description =
   "Bind an AI agent's payment key to an identity-backed owner on Concordium, so every payment it makes resolves to someone accountable, with a receipt anyone can replay.";
