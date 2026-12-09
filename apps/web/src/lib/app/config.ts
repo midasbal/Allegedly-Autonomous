@@ -25,6 +25,9 @@ export const PAYMENT_AMOUNT = 1000n;
 /** The site's own forwarding to the service: the only address the browser calls for the backend. */
 export const API_BASE = '/api/aa';
 
+/** The first path segment of the same-origin relay to the Concordium node (the server side is lib/node-relay.ts). */
+export const RELAY_NAME = 'node-relay';
+
 export const ccdTxUrl = (hash: string): string => `https://ccdexplorer.io/testnet/transaction/${hash}`;
 export const baseTxUrl = (hash: string): string => `${BASE_SEPOLIA.explorer}/tx/${hash}`;
 export const CIRCLE_FAUCET = 'https://faucet.circle.com';

@@ -10,7 +10,8 @@ import { AppError, toAppError } from './errors';
 //   provider.getMostRecentlySelectedAccount()                -> Promise<string | undefined>
 //   provider.getSelectedChain()                              -> Promise<string | undefined>  (the genesis hash; undefined when locked)
 //   provider.signMessage(AccountAddress, string)             -> Promise<AccountTransactionSignature>
-//   provider.sendSponsoredTransaction(AccountAddress, Transaction.Signable)  -> Promise<string>  (the transaction hash; no schema)
+//   provider.sendSponsoredTransaction(Base58 string, Transaction.Signable)   -> Promise<string>  (the transaction hash; no schema;
+//                                                            a STRING account: an AccountAddress object is "not whitelisted", see sendSponsored)
 //   provider.on('accountChanged' | 'chainChanged' | 'accountDisconnected', listener)
 
 export type ConcordiumProvider = WalletApi;
@@ -104,7 +105,8 @@ export async function signMessageAs(
   try {
     signature = await provider.signMessage(AccountAddress.fromBase58(account), message);
   } catch (error) {
-    throw toAppError(error, 'signature_malformed');
+    // a wallet error is the wallet's own: it is never reported as a malformed signature
+    throw toAppError(error, 'wallet_sign_failed');
   }
   if (!isMessageSignature(signature))
     throw new AppError('signature_malformed', 'the wallet answered in an unknown form');
@@ -114,8 +116,14 @@ export async function signMessageAs(
 /**
  * Gives the sponsor-signed transaction to the wallet, which adds the sender's signature and submits it: the hash.
  * `transaction` is the JSON the sponsor returned. It is read with `Transaction.signableFromJSON` (the header numbers must be
- * integers, which the sponsor's JSON has), and the wallet gets the account as an AccountAddress and that signable transaction,
- * with no schema, as in Concordium's tutorial.
+ * integers, which the sponsor's JSON has), and the wallet gets that signable transaction, with no schema.
+ *
+ * The account goes in as its Base58 STRING here, not as an AccountAddress object (unlike signMessage, which takes either). Found
+ * in the first manual run with Concordium Wallet for Web 2.12.2: the wallet's background script checks
+ * `storedAllowlist[origin].includes(accountAddress)` against Base58 strings, and the API's sendSponsoredTransaction forwards its
+ * accountAddress argument without the normalization signMessage does, so an object never matches and the wallet answers "Site is
+ * not whitelisted" for a site that is connected and allowed. A string matches. (The tutorial passes an object; that does not work
+ * against this wallet version.)
  */
 export async function sendSponsored(
   provider: ConcordiumProvider,
@@ -133,7 +141,8 @@ export async function sendSponsored(
   }
   let hash: unknown;
   try {
-    hash = await provider.sendSponsoredTransaction(AccountAddress.fromBase58(account), signable);
+    // the canonical Base58 text of the account (fromBase58 refuses anything else), as a string: see the note above
+    hash = await provider.sendSponsoredTransaction(AccountAddress.fromBase58(account).address, signable);
   } catch (error) {
     throw toAppError(error, 'wallet_send_failed');
   }

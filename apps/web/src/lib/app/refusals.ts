@@ -334,6 +334,18 @@ export const APP: Record<string, Message> = {
     'MetaMask is not on Base Sepolia.',
     'Press switch network. MetaMask will offer to add Base Sepolia if it does not know it.',
   ),
+  metamask_unauthorized: m(
+    'MetaMask has not given this site permission for this account on this network.',
+    'MetaMask grants a site access per account and per network. In MetaMask, open the connected sites for this site, disconnect it, reload this page and connect again with the account you want to use on Base Sepolia. Then press the step again.',
+  ),
+  metamask_request_failed: m(
+    'MetaMask could not complete the request.',
+    'MetaMask’s own wording is shown below. Unlock MetaMask, check that it is on Base Sepolia with the account you connected, then press the step again.',
+  ),
+  wallet_sign_failed: m(
+    'The Concordium wallet could not sign the request.',
+    'The wallet’s own wording is shown below. Check that the wallet is unlocked and on testnet with the account you connected, then press the step again.',
+  ),
   user_rejected: m(
     'You declined in the wallet.',
     'Nothing was sent. Press the step again when you are ready.',

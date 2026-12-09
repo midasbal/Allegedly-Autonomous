@@ -283,7 +283,7 @@ describe('a sponsored call, in the backend’s order', () => {
     expect(h.stub.signed).toEqual([{ message: 'sign this' }]);
   });
 
-  it('hands the wallet Transaction.signableFromJSON of the sponsor’s JSON, with an AccountAddress and no schema', async () => {
+  it('hands the wallet Transaction.signableFromJSON of the sponsor’s JSON, with the account as a Base58 string and no schema', async () => {
     const h = harness();
     await runSponsoredCall(h.deps, REVOKE);
     // the page passed the sponsor's JSON through unchanged to the wallet module ...
@@ -291,8 +291,8 @@ describe('a sponsored call, in the backend’s order', () => {
     expect(Object.keys(sent.signatures.sponsor)).toEqual(['0']);
     // ... which gave the wallet the parsed signable transaction (the stand-in rejects raw JSON, a string account, a schema argument)
     expect(h.stub.received).toBeDefined();
-    expect(AccountAddress.instanceOf(h.stub.received?.account)).toBe(true);
-    expect(h.stub.received?.account.address).toBe(SENDER);
+    expect(typeof h.stub.received?.account).toBe('string');
+    expect(h.stub.received?.account).toBe(SENDER);
     const received = h.stub.received!.transaction;
     expect(received.version).toBe(1);
     expect(received.header.sender.address).toBe(SENDER);
@@ -304,6 +304,20 @@ describe('a sponsored call, in the backend’s order', () => {
     // the integer-header rule holds on what the sponsor returned, and on what the page sent to be signed
     for (const field of ['nonce', 'expiry', 'executionEnergyAmount', 'numSignatures'])
       expect(Number.isInteger(sent.header[field]), field).toBe(true);
+  });
+
+  it('passes the transaction hash with the report stage, so the page can name it while it waits', async () => {
+    const h = harness();
+    const stages: [string, string | undefined][] = [];
+    h.deps.onStage = (s, d) => void stages.push([s, d]);
+    await runSponsoredCall(h.deps, REVOKE);
+    const names = stages.map(([s]) => s);
+    expect(names.indexOf('report')).toBeGreaterThan(names.indexOf('wallet_approve'));
+    expect(stages.find(([s]) => s === 'report')?.[1]).toBe('1'.repeat(64));
+    // no stage before the wallet has submitted carries a hash
+    expect(stages.filter(([s]) => s !== 'report' && s !== 'finalize').every(([, d]) => d === undefined)).toBe(
+      true,
+    );
   });
 
   it('reports the hash with the reservation', async () => {

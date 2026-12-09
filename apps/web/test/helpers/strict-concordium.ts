@@ -5,7 +5,8 @@ import type { ConcordiumProvider } from '../../src/lib/app/concordium-wallet';
 // shapes of @concordium/browser-wallet-api-helpers 3.3.0 and of Concordium's sponsored-transaction tutorial. So a test that passes
 // through it proves the page's call shape, not only that something was called.
 //   signMessage(accountAddress: AccountAddress, message: string)          exactly two arguments
-//   sendSponsoredTransaction(accountAddress: AccountAddress, transaction: Transaction.Signable)   exactly two arguments, no schema
+//   sendSponsoredTransaction(accountAddress: Base58 string, transaction: Transaction.Signable)   exactly two arguments, no schema;
+//     an AccountAddress object is refused with the wallet's own "Site is not whitelisted" (the 2.12.2 bug found by the manual run)
 
 export interface StrictWalletOptions {
   /** The wallet's accounts, as base58 strings. */
@@ -23,7 +24,7 @@ export interface StrictWallet {
   provider: ConcordiumProvider;
   calls: string[];
   /** What the last sendSponsoredTransaction received, after the shape checks. */
-  received: { account: AccountAddress.Type; transaction: Transaction.Signable } | undefined;
+  received: { account: string; transaction: Transaction.Signable } | undefined;
   signed: { message: string }[];
 }
 
@@ -61,9 +62,17 @@ export function strictWallet(options: StrictWalletOptions = {}): StrictWallet {
           `stub: sendSponsoredTransaction takes (account, transaction), got ${args.length} arguments (no schema)`,
         );
       const [account, transaction] = args;
-      if (typeof account === 'string')
-        throw new Error('stub: the account must be an AccountAddress, not a string');
-      if (!AccountAddress.instanceOf(account)) throw new Error('stub: the account is not an AccountAddress');
+      // Concordium Wallet for Web 2.12.2 checks storedAllowlist[origin].includes(account) against Base58 STRINGS and does not
+      // normalize this argument as signMessage does: an AccountAddress object is answered with "Site is not whitelisted"
+      if (typeof account !== 'string')
+        throw new Error(
+          'Site is not whitelisted (stub of the wallet bug: sendSponsoredTransaction needs the account as a Base58 string, not an AccountAddress object)',
+        );
+      try {
+        AccountAddress.fromBase58(account);
+      } catch {
+        throw new Error('stub: the account string is not a Base58 account address');
+      }
       const t = transaction as Transaction.Signable | null;
       if (typeof t !== 'object' || t === null || !Transaction.isSignable(t))
         throw new Error('stub: the transaction is not a signable transaction');

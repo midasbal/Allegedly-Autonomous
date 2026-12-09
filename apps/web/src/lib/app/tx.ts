@@ -107,6 +107,7 @@ export interface SponsoredDeps {
   };
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
+  /** `detail` is the transaction hash with the `report` stage, and the seconds waited (as text) with `finalize`. */
   onStage?: (stage: Stage, detail?: string) => void;
   /** How long a transaction is valid for, in seconds (the sponsor allows up to ten minutes). Default 360. */
   validForSeconds?: number;
@@ -214,7 +215,8 @@ export async function runSponsoredCall(deps: SponsoredDeps, call: SponsoredCall)
   stage('wallet_approve');
   const hash = await deps.wallet.sendSponsored(deps.sender, sponsored.transaction);
 
-  stage('report');
+  // the report stage carries the transaction hash: the wallet has submitted it, and the page can name it and link the explorer
+  stage('report', hash);
   let reportNote: string | null = null;
   for (let attempt = 0; attempt < 6; attempt += 1) {
     try {

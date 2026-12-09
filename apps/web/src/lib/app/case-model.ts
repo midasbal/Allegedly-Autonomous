@@ -1,3 +1,4 @@
+import { ccdTxUrl } from './config';
 import { STEPS, type Journey, type StepId } from './journey';
 
 // The case file's pure logic: what state each step is in, which evidence cards exist, and what kind of notice a reason code
@@ -118,6 +119,7 @@ export const BLOCKING_REASONS: ReadonlySet<string> = new Set([
   'metamask_missing',
   'metamask_no_account',
   'metamask_wrong_network',
+  'metamask_unauthorized',
   'usdc_short',
   'node_unreachable',
   'base_unreachable',
@@ -237,6 +239,8 @@ export function noticeKind(reason: string): NoticeKind {
   if (
     reason === 'finalization_timeout' ||
     reason === 'wallet_send_failed' ||
+    reason === 'wallet_sign_failed' ||
+    reason === 'metamask_request_failed' ||
     reason === 'page_error' ||
     reason === 'transaction_failed_on_chain' ||
     reason === 'receipt_unavailable' ||
@@ -334,6 +338,8 @@ export interface ToastSpec {
   title: string;
   /** one sentence of what this means or what to do next */
   body: string;
+  /** an external link the toast offers (an explorer page) */
+  link?: { label: string; href: string };
 }
 
 const hashShort = (hash: string): string => `${hash.slice(0, 8)}…${hash.slice(-6)}`;
@@ -388,14 +394,21 @@ export function toastForPatch(patch: Partial<Journey>): ToastSpec | null {
 }
 
 /** The toast for a stage of a sponsored call that the visitor should know happened, or null. */
-export function toastForStage(stage: string): ToastSpec | null {
-  if (stage === 'report')
+export function toastForStage(stage: string, detail?: string): ToastSpec | null {
+  if (stage !== 'report') return null;
+  // the report stage carries the transaction hash: the toast names it and links the explorer
+  if (detail !== undefined && /^[0-9a-f]{64}$/.test(detail))
     return {
       kind: 'info',
       title: 'Transaction submitted',
-      body: 'The wallet sent it to Concordium. This page waits for it to finalize.',
+      body: `${hashShort(detail)} is on its way to Concordium. This page waits for it to finalize.`,
+      link: { label: 'View on the explorer', href: ccdTxUrl(detail) },
     };
-  return null;
+  return {
+    kind: 'info',
+    title: 'Transaction submitted',
+    body: 'The wallet sent it to Concordium. This page waits for it to finalize.',
+  };
 }
 
 // ---- the phases of a wait ----

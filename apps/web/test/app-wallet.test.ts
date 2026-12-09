@@ -167,12 +167,13 @@ describe('signMessage', () => {
 });
 
 describe('sendSponsoredTransaction', () => {
-  it('gives the wallet an AccountAddress and Transaction.signableFromJSON of the sponsor’s JSON, and no schema', async () => {
+  it('gives the wallet the account as a Base58 STRING and Transaction.signableFromJSON of the sponsor’s JSON, and no schema', async () => {
     const w = strictWallet({});
     const json = await sponsored();
     const hash = await sendSponsored(w.provider, SENDER, json);
     expect(hash).toBe('1'.repeat(64));
-    expect(w.received?.account.address).toBe(SENDER);
+    expect(typeof w.received?.account).toBe('string');
+    expect(w.received?.account).toBe(SENDER);
     expect(w.received?.transaction.version).toBe(1);
     expect(w.received?.transaction.header.sponsor?.account.address).toBe(SPONSOR);
   });
@@ -196,20 +197,45 @@ describe('sendSponsoredTransaction', () => {
     expect(w.calls).toEqual([]);
   });
 
-  it('the stand-in rejects a string account, raw JSON, a third argument and an unsponsored transaction', async () => {
+  it('the stand-in rejects an AccountAddress object (the wallet’s "Site is not whitelisted"), raw JSON, a third argument and an unsponsored transaction', async () => {
     const w = strictWallet({});
     const send = w.provider.sendSponsoredTransaction as unknown as (...a: unknown[]) => Promise<unknown>;
     const json = await sponsored();
     const signable = Transaction.signableFromJSON(json);
-    const account = AccountAddress.fromBase58(SENDER);
-    expect(() => send(SENDER, signable)).toThrow(/not a string/);
-    expect(() => send(account, json)).toThrow(/raw JSON/);
-    expect(() => send(account, signable, { type: 'ModuleSchema', value: 'AAAA' })).toThrow(/no schema/);
-    expect(() => send(account)).toThrow(/got 1 arguments/);
+    const object = AccountAddress.fromBase58(SENDER);
+    // the bug of Concordium Wallet for Web 2.12.2: an object never matches the allowlist of Base58 strings
+    expect(() => send(object, signable)).toThrow(/Site is not whitelisted/);
+    expect(() => send(SENDER, json)).toThrow(/raw JSON/);
+    expect(() => send(SENDER, signable, { type: 'ModuleSchema', value: 'AAAA' })).toThrow(/no schema/);
+    expect(() => send(SENDER)).toThrow(/got 1 arguments/);
+    expect(() => send('not an account', signable)).toThrow(/not a Base58/);
     const unsigned = Transaction.signableFromJSON({ ...json, signatures: { sender: {} } });
-    expect(() => send(account, unsigned)).toThrow(/sponsor has not signed/);
+    expect(() => send(SENDER, unsigned)).toThrow(/sponsor has not signed/);
     // and the right shape goes through
-    expect(await send(account, signable)).toBe('1'.repeat(64));
+    expect(await send(SENDER, signable)).toBe('1'.repeat(64));
+  });
+
+  it('the page never hands the wallet an object: if it did, the wallet’s refusal would show as a send failure', async () => {
+    // a wallet that, like 2.12.2, refuses anything but a string account
+    const w = strictWallet({});
+    const original = w.provider.sendSponsoredTransaction.bind(w.provider) as unknown as (
+      ...a: unknown[]
+    ) => Promise<string>;
+    const seen: unknown[] = [];
+    w.provider.sendSponsoredTransaction = ((account: unknown, tx: unknown) => {
+      seen.push(account);
+      return original(account, tx);
+    }) as never;
+    await sendSponsored(w.provider, SENDER, await sponsored());
+    expect(seen).toEqual([SENDER]);
+    expect(seen.every((a) => typeof a === 'string')).toBe(true);
+    // and the refusal, when it comes, is reported as the wallet's own message, never as something else
+    const refusing = strictWallet({});
+    refusing.provider.sendSponsoredTransaction = () => Promise.reject(new Error('Site is not whitelisted'));
+    await expect(sendSponsored(refusing.provider, SENDER, await sponsored())).rejects.toMatchObject({
+      reason: 'wallet_send_failed',
+      detail: 'Site is not whitelisted',
+    });
   });
 
   it('maps a decline to "you declined", other wallet errors to a send failure, and a missing hash to a send failure', async () => {

@@ -21,6 +21,8 @@ export interface ReplayResult {
   receiptId: string;
   ok: boolean;
   checks: CheckLine[];
+  /** How many of the replay's reads were answered through this site's relay to the node (absent when none were). */
+  relayed?: number;
 }
 
 export interface PayeeResult {

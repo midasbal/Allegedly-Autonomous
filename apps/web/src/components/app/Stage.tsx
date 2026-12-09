@@ -434,6 +434,7 @@ function ActiveStep({ step }: { step: StepId }) {
             text={c.busy.text}
             seconds={c.elapsed}
             {...(sponsored ? { phase: c.busy.phase ?? phaseOf('prepare') } : {})}
+            {...(c.busy.hash ? { hash: c.busy.hash } : {})}
             {...(step === 'register' ? { tag: j.bind ? 'TRANSACTION 2 OF 2' : 'TRANSACTION 1 OF 2' } : {})}
             {...(step === 'revoke' ? { tag: 'TRANSACTION 1 OF 1' } : {})}
           />
@@ -446,7 +447,7 @@ function ActiveStep({ step }: { step: StepId }) {
 
       {step === 'replay' && j.replay && !j.replay.ok && !busyHere ? (
         <div className="rise" style={rise(4)}>
-          <Checks checks={j.replay.checks} ok={j.replay.ok} />
+          <Checks checks={j.replay.checks} ok={j.replay.ok} relayed={j.replay.relayed ?? 0} />
         </div>
       ) : null}
     </>
@@ -511,7 +512,7 @@ function Review({ step }: { step: StepId }) {
 
       {step === 'replay' && j.replay ? (
         <div className="rise" style={rise(2)}>
-          <Checks checks={j.replay.checks} ok={j.replay.ok} />
+          <Checks checks={j.replay.checks} ok={j.replay.ok} relayed={j.replay.relayed ?? 0} />
         </div>
       ) : null}
 
@@ -600,7 +601,11 @@ function Closed() {
       ) : null}
       {j.refusalReplay && !refusalBusy ? (
         <div className="rise" style={rise(3)}>
-          <Checks checks={j.refusalReplay.checks} ok={j.refusalReplay.ok} />
+          <Checks
+            checks={j.refusalReplay.checks}
+            ok={j.refusalReplay.ok}
+            relayed={j.refusalReplay.relayed ?? 0}
+          />
         </div>
       ) : null}
       <div className="stage__actions stage__actions--end rise" style={rise(4)}>

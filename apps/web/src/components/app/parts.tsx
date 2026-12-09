@@ -103,12 +103,28 @@ export function countsOf(checks: readonly CheckLine[]): string {
  * Every check of a replay, with its result and what it compared. The checks are revealed one after another, a short stagger
  * from the top: the replay returns them all together, so this is how the finished list is shown, not a live stream.
  */
-export function Checks({ checks, ok }: { checks: readonly CheckLine[]; ok: boolean }) {
+export function Checks({
+  checks,
+  ok,
+  relayed = 0,
+}: {
+  checks: readonly CheckLine[];
+  ok: boolean;
+  /** how many of the replay's reads went through this site's relay to the node */
+  relayed?: number;
+}) {
   return (
     <div className="checks">
       <p className="checks__summary mono" data-ok={ok}>
         {ok ? 'REPLAY PASSED' : 'REPLAY FAILED'}: {countsOf(checks)}
       </p>
+      {relayed > 0 ? (
+        <p className="checks__relay mono">
+          Some reads ({relayed}) went through this site’s relay to the same Concordium node, because the node
+          did not answer your browser directly. The relay only passes the node’s answers on, and the page pins
+          the testnet genesis hash, so it cannot read another chain.
+        </p>
+      ) : null}
       <ul className="checks__list">
         {checks.map((c, i) => (
           <li

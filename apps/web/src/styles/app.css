@@ -604,11 +604,10 @@
   display: none;
 }
 
-/* below 1024 px: the rail is a horizontal strip in the same solid band as the bar */
+/* below 1024 px: the rail is a horizontal strip under the bar. Only the bar stays sticky: the strip scrolls away with the page. */
 @media (max-width: 1023px) {
   .rail {
-    top: var(--ab-h);
-    z-index: 80;
+    position: static;
     height: var(--strip-h);
     box-sizing: border-box;
     margin: 0 calc(-1 * var(--gutter));
@@ -664,12 +663,6 @@
   .reset--stage {
     display: block;
     margin-top: 3rem;
-  }
-}
-
-@media (max-width: 899px) {
-  .rail {
-    top: var(--ab-h);
   }
 }
 
@@ -1371,6 +1364,21 @@
   }
 }
 
+.wait__tx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.7rem;
+  margin-top: 0.9rem;
+  font-size: var(--step--1);
+  color: var(--graphite);
+}
+
+.wait__tx a {
+  color: var(--accent-text);
+  text-underline-offset: 0.25em;
+}
+
 .wait__phases {
   display: grid;
   gap: 0.4rem;
@@ -1515,7 +1523,7 @@
 
 .toasts {
   position: fixed;
-  top: calc(var(--ab-h) + var(--strip-h) + 0.75rem);
+  top: calc(var(--ab-h) + 0.75rem);
   right: 1rem;
   z-index: 120;
   display: grid;
@@ -1571,6 +1579,14 @@
   font-size: var(--step--1);
   letter-spacing: 0.1em;
   color: var(--verdict);
+}
+
+.checks__relay {
+  padding: 0.6rem 0.8rem;
+  border: 1px dashed var(--graphite);
+  font-size: var(--step--2);
+  line-height: 1.6;
+  color: var(--graphite-soft);
 }
 
 .checks__summary[data-ok='false'] {

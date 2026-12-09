@@ -49,6 +49,8 @@ export interface Busy {
   since: number;
   /** the phase of a sponsored call, when the step is one */
   phase?: SponsoredPhase;
+  /** the hash of the transaction the wallet has submitted, once it has */
+  hash?: string;
 }
 
 export interface ServiceState {
@@ -179,10 +181,15 @@ export function CaseProvider({ children }: { children: ReactNode }) {
   );
 
   const stage = useCallback(
-    (step: StepId, text: string, phase?: SponsoredPhase) =>
-      setBusy((b) =>
-        b !== null && b.step === step ? { ...b, text, ...(phase !== undefined ? { phase } : {}) } : b,
-      ),
+    (step: StepId, text: string, phase?: SponsoredPhase, hash?: string) =>
+      setBusy((b) => {
+        if (b === null || b.step !== step) return b;
+        const next: Busy = { ...b, text, ...(phase !== undefined ? { phase } : {}) };
+        // a new transaction starts at "reading the chain": the previous one's hash is not this one's
+        if (phase === 'prepare') delete next.hash;
+        if (hash !== undefined) next.hash = hash;
+        return next;
+      }),
     [],
   );
 
@@ -297,6 +304,9 @@ export function CaseProvider({ children }: { children: ReactNode }) {
       if (evm === null) throw new AppError('metamask_missing');
       await metamask.ensureBaseSepolia(evm.provider);
       setEvm({ ...evm, chainId: BASE_SEPOLIA.chainId });
+      // the site's permission is per account and per network: make sure it holds on Base Sepolia before anything is signed
+      stage('connect', 'Checking that MetaMask lets this site use the account on Base Sepolia');
+      await metamask.ensureSitePermission(evm.provider, evm.address);
     });
 
   // ---- b. the agent key ----
@@ -311,6 +321,9 @@ export function CaseProvider({ children }: { children: ReactNode }) {
           'sponsor/info',
         )
       ).body;
+      // MetaMask permits a site per account and per network: check it holds here before asking for a signature
+      const metamask = await import('@/lib/app/metamask');
+      await metamask.ensureSitePermission(evm.provider, evm.address);
       const key = await binding.revealAgentKey(evm.provider, evm.address);
       stage('agent', 'Waiting for you to sign the binding proof in MetaMask');
       const request = binding.bindingRequestFor({
@@ -334,9 +347,20 @@ export function CaseProvider({ children }: { children: ReactNode }) {
     (step: StepId, texts: Record<string, string>) =>
     (s: string, detail?: string): void => {
       const base = texts[s] ?? '';
-      stage(step, detail && s === 'finalize' ? `${base} (${detail}s)` : base, phaseOf(s, detail));
-      const toast = toastForStage(s);
-      if (toast !== null) notify.push(toast);
+      stage(
+        step,
+        detail && s === 'finalize' ? `${base} (${detail}s)` : base,
+        phaseOf(s, detail),
+        s === 'report' ? detail : undefined,
+      );
+      const toast = toastForStage(s, detail);
+      if (toast !== null)
+        notify.push({
+          kind: toast.kind,
+          title: toast.title,
+          body: toast.body,
+          ...(toast.link ? { action: { ...toast.link, external: true } } : {}),
+        });
     };
 
   // ---- c. register and bind ----
@@ -458,6 +482,7 @@ export function CaseProvider({ children }: { children: ReactNode }) {
       const balance = await pay.usdcBalance(evm.address);
       if (balance < 1000n) throw new AppError('usdc_short', `you hold ${pay.formatUsdc(balance)} USDC`);
       await metamask.ensureBaseSepolia(evm.provider);
+      await metamask.ensureSitePermission(evm.provider, evm.address);
       const outcome = await pay.pay({
         provider: evm.provider,
         address: evm.address,
@@ -489,9 +514,16 @@ export function CaseProvider({ children }: { children: ReactNode }) {
       'Reading each chain read the receipt recorded, again, from a Concordium node',
       async () => {
         const [rep, chain] = await Promise.all([import('@/lib/app/replay'), import('@/lib/app/chain')]);
-        const report = await rep.replayReceipt(receipt, chain.makeReader());
+        const reader = chain.makeReader();
+        const report = await rep.replayReceipt(receipt, reader);
+        const relayed = chain.relayReadsOf(reader);
         update({
-          [which]: { receiptId: report.receiptId, ok: report.ok, checks: report.checks as CheckLine[] },
+          [which]: {
+            receiptId: report.receiptId,
+            ok: report.ok,
+            checks: report.checks as CheckLine[],
+            ...(relayed > 0 ? { relayed } : {}),
+          },
         });
       },
     );
@@ -539,6 +571,8 @@ export function CaseProvider({ children }: { children: ReactNode }) {
     run('refusal', 'Asking the seller what it wants', async () => {
       if (evm === null) throw new AppError('metamask_missing');
       const pay = await import('@/lib/app/pay');
+      const metamask = await import('@/lib/app/metamask');
+      await metamask.ensureSitePermission(evm.provider, evm.address);
       const outcome = await pay.pay({
         provider: evm.provider,
         address: evm.address,

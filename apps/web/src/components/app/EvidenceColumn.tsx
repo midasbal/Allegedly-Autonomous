@@ -166,7 +166,11 @@ export function CardBody({ id, journey }: { id: EvidenceId; journey: Journey }) 
           <p className="xc__note mono">{countsOf(journey.replay.checks)}</p>
           <details className="xc__more">
             <summary className="mono">Every check</summary>
-            <Checks checks={journey.replay.checks} ok={journey.replay.ok} />
+            <Checks
+              checks={journey.replay.checks}
+              ok={journey.replay.ok}
+              relayed={journey.replay.relayed ?? 0}
+            />
           </details>
         </>
       ) : null;
@@ -217,7 +221,11 @@ export function CardBody({ id, journey }: { id: EvidenceId; journey: Journey }) 
               <summary className="mono">
                 Replay of the refusal receipt: {journey.refusalReplay.ok ? 'passed' : 'failed'}
               </summary>
-              <Checks checks={journey.refusalReplay.checks} ok={journey.refusalReplay.ok} />
+              <Checks
+                checks={journey.refusalReplay.checks}
+                ok={journey.refusalReplay.ok}
+                relayed={journey.refusalReplay.relayed ?? 0}
+              />
             </details>
           ) : null}
         </>

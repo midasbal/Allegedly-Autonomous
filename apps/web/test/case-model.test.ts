@@ -269,6 +269,12 @@ describe('toasts', () => {
     expect(toastForPatch({ account: 'x' })).toBeNull();
     expect(toastForStage('report')?.title).toBe('Transaction submitted');
     expect(toastForStage('sign_request')).toBeNull();
+    // with the hash the toast names the transaction and links the explorer
+    const named = toastForStage('report', 'ab'.repeat(32));
+    expect(named?.body).toContain('abababab…ababab');
+    expect(named?.link?.href).toBe(`https://ccdexplorer.io/testnet/transaction/${'ab'.repeat(32)}`);
+    // a detail that is not a hash is not trusted into a link
+    expect(toastForStage('report', 'not a hash')?.link).toBeUndefined();
   });
 
   it('never claims a transaction was finalized in the "submitted" toast, and names the hash in the finalized ones', () => {
@@ -367,6 +373,15 @@ describe('the headers', () => {
       'src/components/app/AppBar.tsx',
     ])
       expect(read(f)).not.toContain('case__bar');
+  });
+
+  it('on a phone only the bar is sticky: the progress strip scrolls away', () => {
+    const css = read('src/styles/app.css');
+    const phone = /@media \(max-width: 1023px\) \{\s*\.rail \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(phone).toContain('position: static');
+    expect(phone).not.toContain('sticky');
+    // and the toasts sit under the bar alone, since the strip is no longer fixed under it
+    expect(/\.toasts \{[^}]*top: calc\(var\(--ab-h\) \+ 0\.75rem\)/.test(css)).toBe(true);
   });
 
   it('the landing header morphs through one transition on the same element, and its transitions wait for the first reading', () => {

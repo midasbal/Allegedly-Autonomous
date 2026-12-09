@@ -24,8 +24,8 @@ interface Sample {
 }
 
 type Outcome =
-  | { kind: 'receipt'; receipt: unknown; ok: boolean; checks: CheckLine[] }
-  | { kind: 'bundle'; ok: boolean; checks: CheckLine[]; scope: string };
+  | { kind: 'receipt'; receipt: unknown; ok: boolean; checks: CheckLine[]; relayed: number }
+  | { kind: 'bundle'; ok: boolean; checks: CheckLine[]; scope: string; relayed: number };
 
 const MAX_BYTES = 2_000_000;
 
@@ -104,6 +104,7 @@ export function VerifierApp() {
           receipt: parsed.value,
           ok: report.ok,
           checks: report.checks as CheckLine[],
+          relayed: chain.relayReadsOf(reader),
         });
         notify.push(replayToast('Replay', { ok: report.ok, checks: report.checks as CheckLine[] }));
       } else {
@@ -113,6 +114,7 @@ export function VerifierApp() {
           ok: report.ok,
           checks: report.checks as CheckLine[],
           scope: report.scope,
+          relayed: chain.relayReadsOf(reader),
         });
         notify.push(replayToast('Bundle replay', { ok: report.ok, checks: report.checks as CheckLine[] }));
       }
@@ -251,7 +253,7 @@ export function VerifierApp() {
                 <p className="vf__scope">{outcome.scope}</p>
               )}
               {outcome.ok ? null : <ReplayNotice replay={outcome} />}
-              <Checks checks={outcome.checks} ok={outcome.ok} />
+              <Checks checks={outcome.checks} ok={outcome.ok} relayed={outcome.relayed} />
             </div>
           ) : !busy && !problem && !error ? (
             <div className="ev__empty vf__empty">
