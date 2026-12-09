@@ -1,135 +1,157 @@
+import { detectConcordiumProvider, type WalletApi } from '@concordium/browser-wallet-api-helpers';
+import { AccountAddress, Transaction, type AccountTransactionSignature } from '@concordium/web-sdk';
 import { TESTNET_GENESIS } from './config';
 import { AppError, toAppError } from './errors';
 
-// The Concordium Browser Wallet, through the provider it injects as window.concordium. The wallet's helper package is not
-// installed here, so this is a minimal typed wrapper written from what is known of its API: connect and
-// getMostRecentlySelectedAccount for the account, getSelectedChain for the network, signMessage for the proof of the account
-// and sendSponsoredTransaction for the sponsor-first call. Every method is feature-detected, because a version without one is a
-// finding for the visitor ("update the wallet"), not a crash. What the wallet really does with each call is checked by the
-// first manual run (see the notes).
+// The Concordium Browser Wallet, through the package Concordium publishes for it (@concordium/browser-wallet-api-helpers 3.3.0),
+// with the call shapes of its own type definitions and of Concordium's tutorial for protocol-level sponsored transactions:
+//   detectConcordiumProvider(timeout?)                       -> Promise<WalletApi>   (rejects, with no value, when there is no wallet)
+//   provider.requestAccounts()                               -> Promise<string[]>    (connect() is deprecated)
+//   provider.getMostRecentlySelectedAccount()                -> Promise<string | undefined>
+//   provider.getSelectedChain()                              -> Promise<string | undefined>  (the genesis hash; undefined when locked)
+//   provider.signMessage(AccountAddress, string)             -> Promise<AccountTransactionSignature>
+//   provider.sendSponsoredTransaction(AccountAddress, Transaction.Signable)  -> Promise<string>  (the transaction hash; no schema)
+//   provider.on('accountChanged' | 'chainChanged' | 'accountDisconnected', listener)
 
-export type WalletSignature = Record<string, Record<string, string>>;
+export type ConcordiumProvider = WalletApi;
+export type WalletSignature = AccountTransactionSignature;
 
-export interface ConcordiumProvider {
-  connect?: () => Promise<string | undefined>;
-  requestAccounts?: () => Promise<string[]>;
-  getMostRecentlySelectedAccount?: () => Promise<string | undefined>;
-  getSelectedChain?: () => Promise<string>;
-  signMessage?: (account: string, message: string) => Promise<WalletSignature>;
-  sendSponsoredTransaction?: (account: string, transaction: unknown, schema?: unknown) => Promise<unknown>;
-  on?: (event: string, listener: (...args: unknown[]) => void) => unknown;
-  removeListener?: (event: string, listener: (...args: unknown[]) => void) => unknown;
-}
-
-declare global {
-  interface Window {
-    concordium?: ConcordiumProvider;
-  }
-}
+export type Detector = (timeoutMs?: number) => Promise<ConcordiumProvider>;
 
 /** The injected provider, waiting a moment for the extension's own "initialized" event. Null when there is none. */
 export async function detectConcordium(
-  timeoutMs = 1500,
-  win: Window = window,
+  timeoutMs = 3000,
+  detect: Detector = detectConcordiumProvider,
 ): Promise<ConcordiumProvider | null> {
-  if (win.concordium !== undefined) return win.concordium;
-  return new Promise((resolve) => {
-    const done = (value: ConcordiumProvider | null): void => {
-      win.removeEventListener('concordium#initialized', onInit);
-      clearTimeout(timer);
-      resolve(value);
-    };
-    const onInit = (): void => done(win.concordium ?? null);
-    const timer = setTimeout(() => done(win.concordium ?? null), timeoutMs);
-    win.addEventListener('concordium#initialized', onInit, { once: true });
-  });
+  try {
+    return await detect(timeoutMs);
+  } catch {
+    // the helper rejects with no value when nothing was injected in time
+    return null;
+  }
 }
-
-export type ChainState = 'testnet' | 'other' | 'unknown';
 
 export interface ConcordiumConnection {
   provider: ConcordiumProvider;
   account: string;
-  /** "unknown" when this wallet version cannot say which network it is on: the page then says so, and does not claim testnet. */
-  chain: ChainState;
+  /** Always testnet: a wallet on another network is refused, and a wallet that does not say is taken as locked. */
+  chain: 'testnet';
 }
 
-export function chainStateOf(selected: unknown): ChainState {
-  if (typeof selected !== 'string' || selected === '') return 'unknown';
-  return selected.toLowerCase().replace(/^0x/, '').includes(TESTNET_GENESIS) ? 'testnet' : 'other';
-}
+/** Whether the wallet's selected chain (a genesis hash) is Concordium testnet. */
+export const isTestnetGenesis = (selected: string): boolean =>
+  selected.toLowerCase().replace(/^0x/, '') === TESTNET_GENESIS;
 
-/** Connects (asking the visitor if the site is not yet allowed), and reads the account and the network. */
-export async function connectConcordium(win: Window = window): Promise<ConcordiumConnection> {
-  const provider = await detectConcordium(1500, win);
+/** Connects (asking the visitor if the site is not yet allowed), then reads the account and the network. */
+export async function connectConcordium(
+  detect: Detector = detectConcordiumProvider,
+): Promise<ConcordiumConnection> {
+  const provider = await detectConcordium(3000, detect);
   if (provider === null) throw new AppError('concordium_wallet_missing');
-  let account: string | undefined;
+  let accounts: string[];
+  let recent: string | undefined;
   try {
-    if (provider.connect !== undefined) account = await provider.connect();
-    else if (provider.requestAccounts !== undefined) account = (await provider.requestAccounts())[0];
-    else throw new AppError('concordium_method_missing', 'connect');
-    if (account === undefined && provider.getMostRecentlySelectedAccount !== undefined)
-      account = await provider.getMostRecentlySelectedAccount();
+    accounts = await provider.requestAccounts();
+    recent = await provider.getMostRecentlySelectedAccount();
   } catch (error) {
-    if (error instanceof AppError) throw error;
     const mapped = toAppError(error, 'concordium_wallet_locked');
     throw mapped.reason === 'user_rejected'
       ? mapped
       : new AppError('concordium_wallet_locked', mapped.detail);
   }
+  // the wallet's most recently selected account, when it is one the visitor shared; else the first shared account
+  const account = recent !== undefined && accounts.includes(recent) ? recent : accounts[0];
   if (account === undefined || account === '') throw new AppError('concordium_no_account');
-  let chain: ChainState = 'unknown';
-  if (provider.getSelectedChain !== undefined) {
-    try {
-      chain = chainStateOf(await provider.getSelectedChain());
-    } catch {
-      chain = 'unknown';
-    }
+  let selected: string | undefined;
+  try {
+    selected = await provider.getSelectedChain();
+  } catch {
+    selected = undefined;
   }
-  if (chain === 'other') throw new AppError('concordium_wrong_network');
-  return { provider, account, chain };
+  // undefined means the wallet is locked or not set up (the package's own documentation)
+  if (selected === undefined || selected === '') throw new AppError('concordium_wallet_locked');
+  if (!isTestnetGenesis(selected)) throw new AppError('concordium_wrong_network');
+  return { provider, account, chain: 'testnet' };
 }
 
-/** Asks the wallet to sign a text message as the account. The wallet shows the text; the result is the credential and key map. */
+const HEX_128 = /^[0-9a-f]{128}$/;
+
+/** The shape the sponsor reads: credential index -> key index -> 128 hex characters. Anything else is refused here, before it is sent. */
+export function isMessageSignature(value: unknown): value is WalletSignature {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const credentials = Object.values(value as Record<string, unknown>);
+  if (credentials.length === 0) return false;
+  return credentials.every(
+    (keys) =>
+      typeof keys === 'object' &&
+      keys !== null &&
+      !Array.isArray(keys) &&
+      Object.keys(keys).length > 0 &&
+      Object.values(keys as Record<string, unknown>).every((s) => typeof s === 'string' && HEX_128.test(s)),
+  );
+}
+
+/**
+ * Asks the wallet to sign a text message as the account: the wallet shows the text. The answer is the credential and key map
+ * (`{ "0": { "0": "<128 hex>" } }`) that POST /sponsor/transaction takes as `signature`.
+ */
 export async function signMessageAs(
   provider: ConcordiumProvider,
   account: string,
   message: string,
 ): Promise<WalletSignature> {
-  if (provider.signMessage === undefined) throw new AppError('concordium_method_missing', 'signMessage');
+  let signature: unknown;
   try {
-    return await provider.signMessage(account, message);
+    signature = await provider.signMessage(AccountAddress.fromBase58(account), message);
   } catch (error) {
     throw toAppError(error, 'signature_malformed');
   }
+  if (!isMessageSignature(signature))
+    throw new AppError('signature_malformed', 'the wallet answered in an unknown form');
+  return signature;
 }
 
-/** Gives the sponsor-signed transaction to the wallet, which adds the sender's signature and submits it: the hash. */
+/**
+ * Gives the sponsor-signed transaction to the wallet, which adds the sender's signature and submits it: the hash.
+ * `transaction` is the JSON the sponsor returned. It is read with `Transaction.signableFromJSON` (the header numbers must be
+ * integers, which the sponsor's JSON has), and the wallet gets the account as an AccountAddress and that signable transaction,
+ * with no schema, as in Concordium's tutorial.
+ */
 export async function sendSponsored(
   provider: ConcordiumProvider,
   account: string,
   transaction: unknown,
-  schema?: unknown,
 ): Promise<string> {
-  if (provider.sendSponsoredTransaction === undefined)
-    throw new AppError('concordium_method_missing', 'sendSponsoredTransaction');
+  let signable: Transaction.Signable;
   try {
-    const answer = await provider.sendSponsoredTransaction(account, transaction, schema);
-    const hash =
-      typeof answer === 'string' ? answer : (answer as { transactionHash?: unknown } | null)?.transactionHash;
-    if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash))
-      throw new AppError('concordium_method_missing', 'the wallet returned no transaction hash');
-    return hash;
+    signable = Transaction.signableFromJSON(transaction);
   } catch (error) {
-    throw toAppError(error, 'transaction_failed_on_chain');
+    throw new AppError(
+      'malformed_transaction',
+      error instanceof Error ? error.message.slice(0, 200) : undefined,
+    );
   }
+  let hash: unknown;
+  try {
+    hash = await provider.sendSponsoredTransaction(AccountAddress.fromBase58(account), signable);
+  } catch (error) {
+    throw toAppError(error, 'wallet_send_failed');
+  }
+  if (typeof hash !== 'string' || !/^[0-9a-f]{64}$/.test(hash))
+    throw new AppError('wallet_send_failed', 'the wallet returned no transaction hash');
+  return hash;
 }
 
 /** Subscribes to the wallet's account and network changes. Returns the function that stops listening. */
 export function onWalletChange(provider: ConcordiumProvider, listener: () => void): () => void {
-  const events = ['accountChanged', 'accountsChanged', 'chainChanged', 'accountDisconnected'];
-  for (const event of events) provider.on?.(event, listener);
+  // one call per event: the package types each event's listener separately
+  const handler = (): void => listener();
+  provider.on('accountChanged', handler);
+  provider.on('chainChanged', handler);
+  provider.on('accountDisconnected', handler);
   return () => {
-    for (const event of events) provider.removeListener?.(event, listener);
+    provider.removeListener('accountChanged', handler);
+    provider.removeListener('chainChanged', handler);
+    provider.removeListener('accountDisconnected', handler);
   };
 }

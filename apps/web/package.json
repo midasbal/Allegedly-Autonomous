@@ -19,6 +19,7 @@
   "dependencies": {
     "@allegedly-autonomous/binding": "workspace:*",
     "@allegedly-autonomous/core": "workspace:*",
+    "@concordium/browser-wallet-api-helpers": "3.3.0",
     "@concordium/web-sdk": "12.1.0",
     "@fontsource-variable/bricolage-grotesque": "5.3.1",
     "@fontsource-variable/doto": "5.3.1",

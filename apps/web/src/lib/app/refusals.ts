@@ -314,6 +314,10 @@ export const APP: Record<string, Message> = {
     'This version of the Concordium wallet lacks a function the app needs.',
     'Update the wallet to the latest version.',
   ),
+  wallet_send_failed: m(
+    'The Concordium wallet could not send the transaction.',
+    'The short detail below is the wallet’s own wording. Check that the wallet is unlocked and on testnet with this account, then start the step again; nothing was charged to you.',
+  ),
   concordium_multisig: m(
     'This account needs more than one key to sign.',
     'The app supports accounts that sign with one key. Use another testnet account.',

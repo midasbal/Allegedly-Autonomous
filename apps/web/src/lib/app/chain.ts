@@ -3,7 +3,6 @@ import {
   BlockHash,
   ConcordiumGRPCWebClient,
   ContractAddress,
-  ModuleReference,
   Parameter,
   ReceiveName,
 } from '@concordium/web-sdk';
@@ -12,8 +11,8 @@ import { CCD_NODE, TESTNET_GENESIS } from './config';
 import { AppError } from './errors';
 
 // The browser's own connection to Concordium testnet: a reader (for the registries, accounts, transactions and the replay) and the
-// SDK's grpc-web client (for the three things a reader does not offer: an account's next nonce, a contract dry run and a module's
-// embedded schema). No call goes through our service: the page reads the chain itself.
+// SDK's grpc-web client (for the two things a reader does not offer: an account's next nonce and a contract dry run). No call goes
+// through our service: the page reads the chain itself.
 
 export function makeReader(): GrpcWebChainReader {
   return new GrpcWebChainReader({
@@ -40,18 +39,7 @@ export interface NodeFacts {
     invoker: string;
     blockHash: string;
   }): Promise<number>;
-  /** The registries' module schema in the form the wallet takes, or undefined when the node has none embedded. */
-  schemaFor(
-    moduleRef: string,
-    blockHash: string,
-  ): Promise<{ type: 'ModuleSchema'; value: string; version?: number } | undefined>;
 }
-
-const toBase64 = (buffer: ArrayBuffer): string => {
-  let text = '';
-  for (const byte of new Uint8Array(buffer)) text += String.fromCharCode(byte);
-  return btoa(text);
-};
 
 /**
  * A read that goes straight to the node (the reader paces and retries its own). The public node sometimes drops a connection when
@@ -101,20 +89,6 @@ export function nodeFacts(client: ConcordiumGRPCWebClient = makeClient()): NodeF
           ).slice(0, 200),
         );
       return Number(outcome.usedEnergy.value);
-    },
-    async schemaFor(moduleRef, blockHash) {
-      try {
-        const raw = await client.getEmbeddedSchema(
-          ModuleReference.fromHexString(moduleRef),
-          BlockHash.fromHexString(blockHash),
-        );
-        if (raw === undefined) return undefined;
-        return raw.type === 'versioned'
-          ? { type: 'ModuleSchema', value: toBase64(raw.buffer) }
-          : { type: 'ModuleSchema', value: toBase64(raw.buffer), version: raw.version };
-      } catch {
-        return undefined;
-      }
     },
   };
 }

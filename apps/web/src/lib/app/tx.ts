@@ -102,7 +102,8 @@ export interface SponsoredDeps {
   api?: typeof callApi;
   wallet: {
     signMessage(account: string, message: string): Promise<unknown>;
-    sendSponsored(account: string, transaction: unknown, schema?: unknown): Promise<string>;
+    /** `transaction` is the sponsor's JSON; the wallet module reads it as a signable transaction. No schema argument. */
+    sendSponsored(account: string, transaction: unknown): Promise<string>;
   };
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -125,8 +126,6 @@ export interface SponsoredResult {
   block: string | null;
   costMicroCcd: string | null;
   reservationId: string;
-  /** True when the wallet was given the schema (so it can show the call's parameters), false when it was sent without. */
-  schemaShown: boolean;
   /** A problem reporting the fee back to the sponsor. It does not affect the transaction. */
   reportNote: string | null;
 }
@@ -210,20 +209,10 @@ export async function runSponsoredCall(deps: SponsoredDeps, call: SponsoredCall)
     })
   ).body;
 
+  // the sponsor's JSON goes to the wallet as it came back: the wallet module reads it with Transaction.signableFromJSON, and calls
+  // sendSponsoredTransaction(AccountAddress, signable) with no schema
   stage('wallet_approve');
-  const schema = await deps.facts.schemaFor(moduleRef, block.hash);
-  let hash: string;
-  let schemaShown = schema !== undefined;
-  try {
-    hash = await deps.wallet.sendSponsored(deps.sender, sponsored.transaction, schema);
-  } catch (error) {
-    // a wallet that rejects the schema argument (and not the visitor's decision) is tried once without it
-    const reason = error instanceof AppError ? error.reason : '';
-    if (schema === undefined || reason === 'user_rejected' || reason === 'concordium_method_missing')
-      throw error;
-    schemaShown = false;
-    hash = await deps.wallet.sendSponsored(deps.sender, sponsored.transaction, undefined);
-  }
+  const hash = await deps.wallet.sendSponsored(deps.sender, sponsored.transaction);
 
   stage('report');
   let reportNote: string | null = null;
@@ -257,7 +246,6 @@ export async function runSponsoredCall(deps: SponsoredDeps, call: SponsoredCall)
         block: found.blockHash,
         costMicroCcd: found.cost,
         reservationId: sponsored.reservationId,
-        schemaShown,
         reportNote,
       };
     }

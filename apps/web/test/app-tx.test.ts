@@ -1,7 +1,13 @@
-import { AccountAddress } from '@concordium/web-sdk';
-import { PUBLIC_OWNER_CALLS, checkOwnerTransaction, parseOwnerTransaction } from '@allegedly-autonomous/core';
+import { AccountAddress, Transaction, buildBasicAccountSigner } from '@concordium/web-sdk';
+import {
+  PUBLIC_OWNER_CALLS,
+  checkOwnerTransaction,
+  parseOwnerTransaction,
+  sponsorSignOwnerTransaction,
+} from '@allegedly-autonomous/core';
 import { describe, expect, it } from 'vitest';
-import { AppError } from '../src/lib/app/errors';
+import { sendSponsored, signMessageAs } from '../src/lib/app/concordium-wallet';
+import { strictWallet, type StrictWallet } from './helpers/strict-concordium';
 import {
   buildUnsignedTransaction,
   runSponsoredCall,
@@ -115,15 +121,22 @@ describe('the unsigned transaction', () => {
 });
 
 // ---- the order of the calls ----
+// keys made for these tests: the sponsor's signs the transaction (the backend's own function), the visitor's signs the challenge
+const SPONSOR_KEY = '11'.repeat(32);
+const SENDER_KEY = '22'.repeat(32);
+
 function harness(
   over: {
-    transactions?: Record<string, unknown>;
     failOnChain?: boolean;
     reject?: 'sign' | 'send';
-    sendFailsWithSchema?: boolean;
   } = {},
 ) {
   const log: string[] = [];
+  // the wallet is the real wallet module over a stand-in provider that rejects any call that is not in the package's shapes
+  const stub: StrictWallet = strictWallet({
+    signerKeyHex: SENDER_KEY,
+    ...(over.reject ? { reject: over.reject } : {}),
+  });
   const bodies: Record<string, unknown> = {};
   let clock = NOW * 1000;
   const info = {
@@ -167,7 +180,6 @@ function harness(
         log.push('node:dryRun');
         return Promise.resolve(2247);
       },
-      schemaFor: () => Promise.resolve({ type: 'ModuleSchema', value: 'AAAA' }),
     },
     api: ((method: string, path: string, body?: unknown) => {
       log.push(`${method} ${path}`);
@@ -178,28 +190,31 @@ function harness(
           body: { challengeId: 'c1', message: 'sign this' },
           headers: new Headers(),
         });
-      if (path === 'sponsor/transaction')
-        return Promise.resolve({
-          status: 200,
-          body: { transaction: { signed: 'by-sponsor' }, reservationId: 'r1' },
-          headers: new Headers(),
+      if (path === 'sponsor/transaction') {
+        // what the backend does: parse the unsigned transaction, then sign it as the sponsor (core's own function)
+        const parsed = parseOwnerTransaction((body as { transaction: unknown }).transaction, {
+          unsigned: true,
         });
+        return sponsorSignOwnerTransaction(parsed!, buildBasicAccountSigner(SPONSOR_KEY)).then(
+          (transaction) => ({
+            status: 200,
+            body: { transaction, reservationId: 'r1' },
+            headers: new Headers(),
+          }),
+        );
+      }
       return Promise.resolve({ status: 200, body: { status: 'ok' }, headers: new Headers() });
     }) as never,
     wallet: {
-      signMessage: (_a, message) => {
+      signMessage: (account, message) => {
         log.push('wallet:signMessage');
         bodies['signed-message'] = message;
-        if (over.reject === 'sign') return Promise.reject(new AppError('user_rejected'));
-        return Promise.resolve({ 0: { 0: 'ff' } });
+        return signMessageAs(stub.provider, account, message);
       },
-      sendSponsored: (_a, t, schema) => {
-        log.push(schema === undefined ? 'wallet:send(no schema)' : 'wallet:send(schema)');
-        bodies['sent'] = t;
-        if (over.reject === 'send') return Promise.reject(new AppError('user_rejected'));
-        if (over.sendFailsWithSchema === true && schema !== undefined)
-          return Promise.reject(new AppError('concordium_wallet_locked', 'bad schema'));
-        return Promise.resolve('1'.repeat(64));
+      sendSponsored: (account, transaction) => {
+        log.push('wallet:send');
+        bodies['sent'] = transaction;
+        return sendSponsored(stub.provider, account, transaction);
       },
     },
     now: () => clock,
@@ -208,7 +223,7 @@ function harness(
       return Promise.resolve();
     },
   };
-  return { deps, log, bodies };
+  return { deps, log, bodies, stub };
 }
 
 const REVOKE = {
@@ -229,9 +244,11 @@ describe('a sponsored call, in the backend’s order', () => {
       'POST sponsor/challenge',
       'wallet:signMessage',
       'POST sponsor/transaction',
-      'wallet:send(schema)',
+      'wallet:send',
       'POST sponsor/report',
     ]);
+    // and the stand-in wallet, which rejects any other shape, saw exactly one signMessage and one sendSponsoredTransaction
+    expect(h.stub.calls).toEqual(['signMessage', 'sendSponsoredTransaction']);
     expect(result.transaction).toBe('1'.repeat(64));
     expect(result.block).toBe('ef'.repeat(32));
     expect(result.costMicroCcd).toBe('1234');
@@ -255,12 +272,38 @@ describe('a sponsored call, in the backend’s order', () => {
     expect(challenge.tokenId).toBe('00');
     expect(transaction.transaction).toEqual(challenge.transaction);
     expect(transaction.challengeId).toBe('c1');
-    expect(transaction.signature).toEqual({ 0: { 0: 'ff' } });
+    // the signature is what the wallet's signMessage returned: credential -> key -> 128 hex characters
+    expect(Object.keys(transaction.signature as object)).toEqual(['0']);
+    expect((transaction.signature as Record<string, Record<string, string>>)['0']?.['0']).toMatch(
+      /^[0-9a-f]{128}$/,
+    );
     expect(parseOwnerTransaction(challenge.transaction, { unsigned: true })).not.toBeNull();
     // the wallet signs the sponsor's message, not anything the page made up
     expect(h.bodies['signed-message']).toBe('sign this');
-    // and the wallet is handed the sponsor's signed transaction, not the page's own
-    expect(h.bodies['sent']).toEqual({ signed: 'by-sponsor' });
+    expect(h.stub.signed).toEqual([{ message: 'sign this' }]);
+  });
+
+  it('hands the wallet Transaction.signableFromJSON of the sponsor’s JSON, with an AccountAddress and no schema', async () => {
+    const h = harness();
+    await runSponsoredCall(h.deps, REVOKE);
+    // the page passed the sponsor's JSON through unchanged to the wallet module ...
+    const sent = h.bodies['sent'] as { header: Record<string, unknown>; signatures: { sponsor: object } };
+    expect(Object.keys(sent.signatures.sponsor)).toEqual(['0']);
+    // ... which gave the wallet the parsed signable transaction (the stand-in rejects raw JSON, a string account, a schema argument)
+    expect(h.stub.received).toBeDefined();
+    expect(AccountAddress.instanceOf(h.stub.received?.account)).toBe(true);
+    expect(h.stub.received?.account.address).toBe(SENDER);
+    const received = h.stub.received!.transaction;
+    expect(received.version).toBe(1);
+    expect(received.header.sender.address).toBe(SENDER);
+    expect(received.header.sponsor?.account.address).toBe(SPONSOR);
+    expect(received.header.nonce.value).toBe(41n);
+    expect(received.header.executionEnergyAmount.value).toBe(4494n);
+    // it is the same transaction as the sponsor's JSON, with the sponsor's signature on it
+    expect((received as unknown as { signatures: object }).signatures).toEqual(sent.signatures);
+    // the integer-header rule holds on what the sponsor returned, and on what the page sent to be signed
+    for (const field of ['nonce', 'expiry', 'executionEnergyAmount', 'numSignatures'])
+      expect(Number.isInteger(sent.header[field]), field).toBe(true);
   });
 
   it('reports the hash with the reservation', async () => {
@@ -289,18 +332,9 @@ describe('a sponsored call, in the backend’s order', () => {
   it('does not report or wait when the visitor declines the final approval, and does not retry on a decline', async () => {
     const h = harness({ reject: 'send' });
     await expect(runSponsoredCall(h.deps, REVOKE)).rejects.toMatchObject({ reason: 'user_rejected' });
-    expect(h.log.filter((l) => l.startsWith('wallet:send'))).toEqual(['wallet:send(schema)']);
+    expect(h.log.filter((l) => l.startsWith('wallet:send'))).toEqual(['wallet:send']);
+    expect(h.stub.calls.filter((c) => c === 'sendSponsoredTransaction')).toHaveLength(1);
     expect(h.log).not.toContain('POST sponsor/report');
-  });
-
-  it('retries the wallet once without the schema when the wallet refuses it, and says so', async () => {
-    const h = harness({ sendFailsWithSchema: true });
-    const result = await runSponsoredCall(h.deps, REVOKE);
-    expect(h.log.filter((l) => l.startsWith('wallet:send'))).toEqual([
-      'wallet:send(schema)',
-      'wallet:send(no schema)',
-    ]);
-    expect(result.schemaShown).toBe(false);
   });
 
   it('says a transaction that failed on chain failed, with its hash', async () => {

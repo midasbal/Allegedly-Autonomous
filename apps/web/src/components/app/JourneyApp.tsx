@@ -202,7 +202,7 @@ export function JourneyApp() {
         facts: chain.nodeFacts(),
         wallet: {
           signMessage: (a, m) => wallet.signMessageAs(ccd.provider, a, m),
-          sendSponsored: (a, t, s) => wallet.sendSponsored(ccd.provider, a, t, s),
+          sendSponsored: (a, t) => wallet.sendSponsored(ccd.provider, a, t),
         },
         onStage: (s: Stage, detail?: string) =>
           stage('register', detail && s === 'finalize' ? `${STAGE_TEXT[s]} (${detail}s)` : STAGE_TEXT[s]),
@@ -349,7 +349,7 @@ export function JourneyApp() {
           facts: chain.nodeFacts(),
           wallet: {
             signMessage: (a, m) => wallet.signMessageAs(ccd.provider, a, m),
-            sendSponsored: (a, t, s) => wallet.sendSponsored(ccd.provider, a, t, s),
+            sendSponsored: (a, t) => wallet.sendSponsored(ccd.provider, a, t),
           },
           onStage: (s: Stage, detail?: string) =>
             stage('revoke', detail && s === 'finalize' ? `${STAGE_TEXT[s]} (${detail}s)` : STAGE_TEXT[s]),
@@ -444,9 +444,7 @@ export function JourneyApp() {
       <div className="case__bar">
         <p className="mono case__who">
           Owner: <span>{ccd ? short(ccd.account, 8, 5) : 'not connected'}</span>
-          {ccd && ccd.chain === 'unknown' ? (
-            <em> (this wallet version does not say which network it is on)</em>
-          ) : null}
+          {ccd ? <em> Concordium testnet</em> : null}
         </p>
         <p className="mono case__who">
           Agent: <span>{evm ? short(evm.address) : 'not connected'}</span>
