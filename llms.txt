@@ -1,0 +1,55 @@
+# Allegedly Autonomous
+
+> Allegedly Autonomous ties an AI agent's payment key to an owner on Concordium. It recovers the key behind an x402 payment, reads the Concordium key registry (CIS-8) and agent registry (CIS-8004) at one finalized block, and records the result as a receipt that anyone can replay against the chain. If the owner revokes the agent, the same key is refused, with a receipt that says why. It is traceability plus evidence, not enforcement, and a receipt is not proof that a payment settled. It runs on Concordium testnet with payments on Base Sepolia; the testnet identity is self-asserted. MIT licence.
+
+## What is live
+
+- [The case-file app](https://allegedly-autonomous.vercel.app/app): the whole lifecycle in eight steps, with your own wallets, on testnet
+- [The verifier](https://allegedly-autonomous.vercel.app/app/verify): replay a receipt in the browser, from a Concordium node
+- [The docs](https://allegedly-autonomous.vercel.app/docs): 18 pages for users and developers
+- [The live run of 9 December 2026](https://github.com/midasbal/Allegedly-Autonomous/blob/main/evidence/live-run-2026-12-09/README.md): two receipts, three Concordium transactions and one Base Sepolia settlement, from the live site
+
+## Verify a receipt in one command
+
+Needs Node 22 or newer. It reads the chain and sends nothing.
+
+```
+corepack enable
+pnpm install --frozen-lockfile
+pnpm build
+pnpm allegedly replay evidence/live-run-2026-12-09/live-payment-receipt.json --evm-rpc https://sepolia.base.org
+```
+
+The recorded output ends with `result: PASS`: 35 checks pass and 1 is informational.
+
+## Key files
+
+- [README](https://github.com/midasbal/Allegedly-Autonomous/blob/main/README.md): the story, the proof, how to verify, the claims and where to check each
+- [Threat model](https://github.com/midasbal/Allegedly-Autonomous/blob/main/spec/threat-model.md): assets, actors, numbered invariants, the limits
+- [Receipt format version 2](https://github.com/midasbal/Allegedly-Autonomous/blob/main/spec/receipt-v2.schema.json): the frozen JSON Schema
+- [Evidence](https://github.com/midasbal/Allegedly-Autonomous/blob/main/evidence/README.md): what the system did on the live testnets, as files, with an index of claims
+- [Test runs](https://github.com/midasbal/Allegedly-Autonomous/blob/main/evidence/test-runs/summary.md): the recorded full-suite runs
+- [packages/core](https://github.com/midasbal/Allegedly-Autonomous/tree/main/packages/core): the resolver, receipts and replay
+- [packages/cli](https://github.com/midasbal/Allegedly-Autonomous/tree/main/packages/cli): the `allegedly` command line tool
+- [packages/gate](https://github.com/midasbal/Allegedly-Autonomous/tree/main/packages/gate): the seller-side gate for x402 payments
+- [packages/binding](https://github.com/midasbal/Allegedly-Autonomous/tree/main/packages/binding): the key binding proof format and its checker
+- [packages/mcp](https://github.com/midasbal/Allegedly-Autonomous/tree/main/packages/mcp): a read-only MCP server
+- [apps/web](https://github.com/midasbal/Allegedly-Autonomous/tree/main/apps/web): the site, the app, the verifier and the docs
+- [apps/demo](https://github.com/midasbal/Allegedly-Autonomous/tree/main/apps/demo): the demo seller, the agent, the facilitator and the public service
+
+## Numbers
+
+- Tests in the final full run (2026-12-09): 3,354, of which 3,347 passed, 0 failed and 7 skipped, in 147 test files
+- Receipts in the evidence folder: 143, of which 18 are in formats from before the version 2 freeze
+- Recorded transactions: 51 (17 on Base Sepolia, 34 on Concordium testnet)
+- Files in the evidence folder: 425, each in a manifest with its SHA-256
+- Checks in a replay of the live payment receipt: 36 (35 pass, 1 skip)
+- Numbered invariants in the threat model: 67, over 21 actors
+- Receipt version 2: frozen 2026-12-04, 33 test vectors
+- Command line commands: 12; MCP tools: 6
+
+## Optional
+
+- [Security policy](https://github.com/midasbal/Allegedly-Autonomous/blob/main/SECURITY.md): how to report a vulnerability
+- [Logo kit](https://github.com/midasbal/Allegedly-Autonomous/blob/main/assets/brand/README.md): the wordmark, the seal and a cover image
+- [Licence](https://github.com/midasbal/Allegedly-Autonomous/blob/main/LICENSE): MIT

@@ -82,14 +82,135 @@ const linksOf = (text: string): string[] => {
   ];
 };
 
+// The two spots the author fills in on GitHub's website, without touching this test: the banner (the first line) and the demo video
+// (in the navigation row). Each has two valid states, the placeholder and the final form, and these functions say which.
+const PLACEHOLDER_BANNER = '<!-- BANNER -->';
+/** The first line is the placeholder, or a banner image: a markdown image (alone or inside a link), an <img>, or a <picture>. */
+const bannerState = (text: string): 'placeholder' | 'image' | null => {
+  const first = (text.split('\n')[0] ?? '').trim();
+  if (first === PLACEHOLDER_BANNER) return 'placeholder';
+  const image =
+    /^\[?!\[[^\]]*\]\([^)\s]+(?:\s+"[^"]*")?\)(?:\]\([^)\s]+\))?$/.test(first) ||
+    /^(?:<(?:p|div|a|h1)\b[^>]*>\s*)*<img\s[^>]*\bsrc="[^"]+"[^>]*>/i.test(first) ||
+    /^(?:<(?:p|div|a)\b[^>]*>\s*)*<picture>/i.test(first);
+  return image ? 'image' : null;
+};
+/** The navigation row has the placeholder with its text, or a link whose text is "Demo video" to an https address. */
+const videoState = (text: string): 'placeholder' | 'link' | null => {
+  const lines = text.split('\n').slice(0, 60);
+  const placeholder = lines.filter((l) => l.includes('<!-- VIDEO_URL -->'));
+  const html = lines.join('\n').match(/<a\s[^>]*href="(https:\/\/[^"\s]+)"[^>]*>\s*Demo video\s*<\/a>/i);
+  const markdown = lines.join('\n').match(/\[Demo video\]\((https:\/\/[^)\s]+)\)/);
+  if (html || markdown) return placeholder.length === 0 ? 'link' : null;
+  if (
+    placeholder.length === 1 &&
+    placeholder[0]?.trim().startsWith('<!-- VIDEO_URL -->') &&
+    placeholder[0].includes('Demo video (link added at submission)')
+  )
+    return 'placeholder';
+  return null;
+};
+const bannerLine = readme.split('\n')[0] ?? '';
+const videoLine =
+  readme
+    .split('\n')
+    .slice(0, 60)
+    .find((l) => /Demo video/.test(l)) ?? '';
+
 describe('the README opens and closes as planned', () => {
-  it('has the banner spot as its first line, once, and the video spot once, with its text', () => {
-    expect(readme.split('\n')[0]).toBe('<!-- BANNER -->');
-    expect(readme.split('\n').filter((l) => l.includes('<!-- BANNER -->'))).toHaveLength(1);
-    const video = readme.split('\n').filter((l) => l.includes('<!-- VIDEO_URL -->'));
-    expect(video).toHaveLength(1);
-    expect(video[0]).toContain('Demo video (link added at submission)');
-    expect(video[0]?.trim().startsWith('<!-- VIDEO_URL -->')).toBe(true);
+  it('has a banner spot or a banner as its first line, and the demo video placeholder or its link in the navigation row', () => {
+    expect(bannerState(readme), `first line: ${bannerLine}`).not.toBeNull();
+    expect(videoState(readme), `video line: ${videoLine}`).not.toBeNull();
+    // either form is whole: one placeholder at most, and the navigation row still has its other six destinations
+    expect(readme.split('\n').filter((l) => l.includes(PLACEHOLDER_BANNER)).length).toBeLessThanOrEqual(1);
+    expect(readme.split('\n').filter((l) => l.includes('<!-- VIDEO_URL -->')).length).toBeLessThanOrEqual(1);
+    const nav = readme.split('\n').slice(0, 60).join('\n');
+    for (const item of ['Live app', 'Verifier', 'Docs', 'Evidence', 'Threat model', 'Spec'])
+      expect(nav, item).toContain(item);
+    expect(
+      readme
+        .split('\n')
+        .slice(0, 60)
+        .some((l) => /Demo video/.test(l)),
+    ).toBe(true);
+  });
+
+  it('accepts the banner in each final form the author may paste, and refuses what is not a banner', () => {
+    const rest = '\n\n# Allegedly Autonomous\n';
+    expect(bannerState(`${PLACEHOLDER_BANNER}${rest}`)).toBe('placeholder');
+    for (const first of [
+      '![Allegedly Autonomous](.github/readme/banner.png)',
+      '![Allegedly Autonomous](https://github.com/user-attachments/assets/0f0e0d0c-0b0a-4000-8000-000000000001)',
+      '[![Allegedly Autonomous](.github/readme/banner.png)](https://allegedly-autonomous.vercel.app)',
+      '<img src=".github/readme/banner.png" alt="Allegedly Autonomous" width="100%">',
+      '<img alt="Allegedly Autonomous" src="https://example.org/banner.png" />',
+      '<p align="center"><img src=".github/readme/banner.png" alt="Allegedly Autonomous"></p>',
+      '<picture>',
+      '<p align="center"><picture>',
+      '<a href="https://allegedly-autonomous.vercel.app"><img src="banner.png" alt="x"></a>',
+    ])
+      expect(bannerState(`${first}${rest}`), first).toBe('image');
+    for (const first of [
+      '',
+      '# Allegedly Autonomous',
+      'A banner will go here',
+      '<!-- banner -->',
+      '<!-- SOMETHING -->',
+    ])
+      expect(bannerState(`${first}${rest}`), first).toBeNull();
+    // a second line does not count: the banner is the first line
+    expect(bannerState(`\n${PLACEHOLDER_BANNER}${rest}`)).toBeNull();
+  });
+
+  it('accepts the video link in each final form, and refuses what is not one', () => {
+    const nav = (item: string) =>
+      `<p align="center">\n<a href="https://allegedly-autonomous.vercel.app/docs">Docs</a> ·\n${item} ·\n<a href="evidence/README.md">Evidence</a>\n</p>`;
+    expect(videoState(nav('<!-- VIDEO_URL -->Demo video (link added at submission)'))).toBe('placeholder');
+    for (const item of [
+      '<a href="https://youtu.be/abc123">Demo video</a>',
+      '<a href="https://www.youtube.com/watch?v=abc123" target="_blank" rel="noopener">Demo video</a>',
+      '[Demo video](https://youtu.be/abc123)',
+      '[Demo video](https://vimeo.com/123456789)',
+    ])
+      expect(videoState(nav(item)), item).toBe('link');
+    for (const item of [
+      '[Demo video](http://youtu.be/abc123)',
+      '<a href="http://youtu.be/abc123">Demo video</a>',
+      '[Watch the video](https://youtu.be/abc123)',
+      '<a href="https://youtu.be/abc123">Watch</a>',
+      '<a href="evidence/README.md">Demo video</a>',
+      '<!-- VIDEO_URL -->Demo video',
+      'Demo video (link added at submission)',
+      '',
+    ])
+      expect(videoState(nav(item)), item).toBeNull();
+    // the placeholder and a link together are not a state either
+    expect(
+      videoState(
+        nav('<!-- VIDEO_URL -->Demo video (link added at submission) · [Demo video](https://youtu.be/abc)'),
+      ),
+    ).toBeNull();
+  });
+
+  it('is still the same README with each of the author’s edits made: the other assertions hold for the final forms too', () => {
+    // the banner and the video line replaced as they would be on GitHub's website
+    const edited = readme
+      .replace(PLACEHOLDER_BANNER, '![Allegedly Autonomous](.github/readme/banner.png)')
+      .replace(
+        '<!-- VIDEO_URL -->Demo video (link added at submission)',
+        '<a href="https://youtu.be/abc123">Demo video</a>',
+      );
+    if (bannerState(readme) === 'placeholder' && videoState(readme) === 'placeholder') {
+      expect(bannerState(edited)).toBe('image');
+      expect(videoState(edited)).toBe('link');
+      expect(edited.split('\n')[1]).toBe('');
+      expect(edited.includes(DASH)).toBe(false);
+      // the edited page still has every section and link of the plan, and its links are still only to places the tests allow
+      expect(edited.indexOf('## For reviewers')).toBeGreaterThan(0);
+      expect(edited.slice(edited.indexOf('## For reviewers'))).toBe(
+        readme.slice(readme.indexOf('## For reviewers')),
+      );
+    }
   });
 
   it('has the sections of the plan, in order', () => {
@@ -130,6 +251,13 @@ describe('the README opens and closes as planned', () => {
       'Parts of the code were written with AI coding assistants and reviewed by the author.',
     );
     expect(readme).toContain('**Keys in this repository:** none.');
+    // the sweep is the author's statement, dated, with its two numbers, and it is no longer described as still to come
+    expect(readme).toContain(
+      'Swept by the author on 2026-12-09 with `scripts/secrets-sweep.mjs` over the working tree and the full git history (1,759 file versions, 49 private values searched): no private value found.',
+    );
+    expect(readme).not.toMatch(/sweep[^.\n]*(?:is run|the owner runs) before the repository goes public/);
+    expect(readme).toContain("That is the author's statement");
+    expect(existsSync(join(repo, 'scripts/secrets-sweep.mjs'))).toBe(true);
     expect(readme).toContain('MIT, Copyright (c) 2026 Taylan Bal.');
     expect(read('LICENSE')).toContain('Copyright (c) 2026 Taylan Bal');
     // where the repository's own reflog is there to read, it agrees with the first commit
@@ -319,7 +447,10 @@ describe('every link and anchor resolves', () => {
     for (const link of links.filter((l) => l.includes('vercel.app'))) {
       expect(link.startsWith(SITE_URL), link).toBe(true);
       const path = link.slice(SITE_URL.length).split('?')[0] ?? '';
+      // the exact root of the site (its landing page), and the pages below
       const ok =
+        link === SITE_URL ||
+        link === `${SITE_URL}/` ||
         path === '/app' ||
         path === '/app/verify' ||
         path === '/docs' ||
@@ -331,7 +462,9 @@ describe('every link and anchor resolves', () => {
 
   it('points at other hosts only for badges and explorers, and every transaction is one the live run recorded', () => {
     const run = read('evidence/live-run-2026-12-09/README.md');
-    for (const link of links.filter((l) => /^https?:/.test(l) && !l.startsWith(SITE_URL))) {
+    // the author's banner and demo video may point anywhere (a hosted image, a video site): those two spots are exempt
+    const exempt = new Set([...linksOf(bannerLine), ...linksOf(videoLine)]);
+    for (const link of links.filter((l) => /^https?:/.test(l) && !l.startsWith(SITE_URL) && !exempt.has(l))) {
       const url = new URL(link);
       expect(['img.shields.io', 'ccdexplorer.io', 'sepolia.basescan.org'], link).toContain(url.hostname);
       if (url.hostname === 'ccdexplorer.io') {
@@ -616,6 +749,290 @@ describe('the logo kit', () => {
     expect(read('apps/web/src/styles/header.css')).toMatch(
       /\.wm__heavy[^}]*font-size: 0\.64em[^}]*letter-spacing: 0\.16em/,
     );
+  });
+});
+
+// The collapsed reference carries numbers of its own: sizes the code defines, counts of vectors and fixtures, measurements of dated runs.
+// Where the repository can say one, it is checked here; where it cannot (a measurement whose output is not published), the sentence says
+// so, and the test checks that it does.
+describe('the numbers of the reference, where the repository can say them', () => {
+  const ref = readme.slice(
+    readme.indexOf('\n## Reference\n'),
+    readme.indexOf('\n## Hackathon rules and disclosure\n'),
+  );
+  const refProse = prose(ref);
+  const evidenceReadme = read('evidence/README.md');
+  const json = <T>(p: string): T => JSON.parse(read(p)) as T;
+  const comma = (n: number | string) => Number(n).toLocaleString('en-US');
+
+  it('has the binding vectors as the files count them: 16 in version 1, 28 in version 2, the 16 and 12 more', () => {
+    const v1 = json<{ vectors: { name: string }[] }>('spec/vectors/binding-proof-v1.vectors.json').vectors;
+    const v2 = json<{ vectors: { name: string }[] }>('spec/vectors/binding-proof-v2.vectors.json').vectors;
+    expect(v1).toHaveLength(16);
+    expect(v2).toHaveLength(28);
+    expect(v2.length - v1.length).toBe(12);
+    for (const v of v1)
+      expect(
+        v2.map((x) => x.name),
+        v.name,
+      ).toContain(v.name);
+    expect(refProse).toContain('has 16 vectors');
+    expect(refProse).toContain('28 vectors: the 16 above plus 12 CAIP-2 cases');
+  });
+
+  it('says what the 59 receipts of the MCP snapshot are: 33 vectors, 17 live-gate fixtures and 9 native-rail ones, not the evidence folder’s', () => {
+    const m =
+      /EXPECTED_RECEIPTS = \{ vectors: (\d+), gateReceipts: (\d+), nativeRail: (\d+), link: (\d+), total: (\d+) \}/.exec(
+        read('packages/mcp/test/positions.test.ts'),
+      );
+    expect(m).not.toBeNull();
+    const [vectors, gate, native, link, total] = (m ?? []).slice(1).map(Number);
+    expect(vectors).toBe(facts.receiptFormat.vectors);
+    expect(gate).toBe(
+      readdirSync(join(repo, 'packages/core/test/fixtures/live-gate-receipts')).filter((f) =>
+        f.endsWith('.json'),
+      ).length,
+    );
+    expect((vectors ?? 0) + (gate ?? 0) + (native ?? 0) + (link ?? 0)).toBe(total);
+    expect(refProse).toContain(
+      `the ${total} receipts of the MCP test corpus leave wrapped (${vectors} receipt version 2 test vectors, ${gate} receipts recorded from live gate checks and ${native} recorded from the native rail`,
+    );
+    expect(refProse).toContain('not the 143 receipts of `evidence/`');
+    expect(facts.evidence.receipts).toBe(143);
+    expect(refProse).not.toContain('the 59 real receipts');
+  });
+
+  it('says what the live-gate folder holds: as many receipts as it has files, not the ten the text once had', () => {
+    const n = readdirSync(join(repo, 'packages/core/test/fixtures/live-gate-receipts')).filter((f) =>
+      f.endsWith('.json'),
+    ).length;
+    expect(refProse).toContain(`holds ${n} receipts that the gate made during the live checks`);
+    expect(refProse).not.toContain('include ten receipts');
+  });
+
+  it('gives the differential run with its seed and its total, and the two parts add up', () => {
+    expect(read('packages/core/test/fuzz/differential.test.ts')).toContain(
+      'the CIS-8 canonical binding bytes of ${BINDINGS} generated requests',
+    );
+    expect(read('packages/core/test/fuzz/differential.test.ts')).toContain(
+      'const BINDINGS = FUZZ_LONG ? 8000 : 600;',
+    );
+    expect(read('packages/core/test/support/fuzz.ts')).toContain("'20261203'");
+    const m =
+      /in the run with the fixed seed 20261203, (\d+) of the (\d+) requests were built and (\d+) were refused by both/.exec(
+        refProse,
+      );
+    expect(m).not.toBeNull();
+    expect(Number(m?.[1]) + Number(m?.[3])).toBe(Number(m?.[2]));
+    expect(Number(m?.[2])).toBe(600);
+  });
+
+  it('dates the mainnet fixture: the block the fixture holds, the day the threat model gives, and the 18 agents', () => {
+    expect(read('packages/core/test/fixtures/mainnet/reads.json')).toContain('"height": "55134660"');
+    expect(read('spec/threat-model.md')).toContain(
+      'The 18 agents were resolved at the finalized block 55134660',
+    );
+    expect(read('spec/threat-model.md')).toContain('each card was fetched on 2026-12-04');
+    expect(refProse).toContain(
+      'eighteen real mainnet agents resolved at the finalized block 55134660, their cards fetched on 2026-12-04',
+    );
+  });
+
+  it('has the mandate sizes of the dry run the evidence records, and the registry limit the code has', () => {
+    const dry = read('evidence/mandates/grammar-dry-run.txt');
+    for (const n of ['476', '486', '501', '458', '443']) {
+      expect(dry, n).toContain(n);
+      expect(refProse, n).toContain(n);
+    }
+    expect(read('packages/core/src/registry.ts')).toContain('export const MAX_METADATA_BYTES = 486;');
+  });
+
+  it('has the limits and sizes the code defines, as the code defines them', () => {
+    expect(read('packages/cli/src/command.ts')).toContain('bindingFileBytes: 16_384');
+    expect(refProse).toContain('larger than 16 KiB');
+    expect(read('packages/core/src/native-ccd.ts')).toContain(
+      'MAX_EXECUTION_ENERGY = { ccd: 600, plt: 800 }',
+    );
+    expect(refProse).toContain('more execution energy than 600 (CCD) or 800 (token)');
+    const card = read('packages/core/src/card.ts');
+    expect(card).toContain('maxBytes: 300 * 1024');
+    expect(card).toContain('timeoutMs: 5000');
+    expect(card).toContain('maxRedirects: 2');
+    expect(refProse).toContain('at most 2; at most 300 KB and 5 seconds in all');
+    expect(read('packages/core/src/chain/grpc-web-reader.ts')).toContain('DEFAULT_DEADLINE_MS = 5000');
+    expect(refProse).toContain('a per-call deadline of 5 seconds');
+    expect(read('apps/demo/src/seller.ts')).toContain('options.warmupTimeoutMs ?? 20_000');
+    expect(refProse).toContain('run for 20 seconds');
+    const seller = read('apps/demo/src/seller.ts');
+    expect(seller).toContain("price: '$0.001'");
+    expect(seller).toContain("price: '$0.002'");
+    expect(refProse).toContain('`GET /api/ping` (0.001 USDC) and `GET /api/report` (0.002 USDC)');
+    // the demo agent's cap, the wait of the live test, the payee limit, the node cooldown and the first backoff step
+    expect(read('apps/demo/src/agent.ts')).toContain('Default 10000 (0.01 USDC)');
+    expect(refProse).toContain('never more than 0.01 USDC per call');
+    const live = read('apps/demo/test/live.test.ts');
+    expect(live).toContain('15 * 60_000');
+    expect(live).toContain('pause(30_000)');
+    expect(refProse).toContain('checks again every 30 seconds for up to 15 minutes');
+    expect(read('packages/core/src/mandate.ts')).toContain('const MAX_PAYEES = 16;');
+    expect(refProse).toContain('The most the grammar allows is 16 payees');
+    expect(read('packages/core/src/chain/failover-reader.ts')).toContain('options.cooldownMs ?? 30_000');
+    expect(refProse).toContain('left out of the order for 30 seconds');
+    expect(read('packages/core/src/chain/pacer.ts')).toContain('backoffBaseMs: 500');
+    expect(refProse).toContain('first backoff step (500 ms)');
+    expect(read('scripts/secrets-sweep.mjs')).toContain('one printable token of 16 to 256 characters');
+    expect(refProse).toContain('one printable word of 16 to 256 characters');
+  });
+
+  it('has the measurements that a published file holds, as the file holds them', () => {
+    const fee = read('evidence/native-rail/native-payments/fee-info.json');
+    expect(fee).toContain('5689316');
+    expect(refProse).toContain(comma(5689316));
+    const header = read('evidence/payee-and-preflight/header-size.json');
+    for (const n of [12956, 4188, 4312]) {
+      expect(header, String(n)).toContain(String(n));
+      expect(refProse, String(n)).toContain(comma(n));
+    }
+    expect(refProse).toContain('`evidence/payee-and-preflight/header-size.json`');
+    const latency = read('evidence/module-trust-and-failover/latency.txt');
+    for (const [needle, text] of [
+      ['"median":635', '635 ms'],
+      ['"median":643', '643 ms'],
+      ['"crossCheckAddedMedianMs":8', 'added median 8 ms'],
+      ['8617', '8.6 seconds'],
+    ] as const) {
+      expect(latency, needle).toContain(needle);
+      expect(refProse, text).toContain(text);
+    }
+    expect(refProse).toContain('(`evidence/module-trust-and-failover/latency.txt`)');
+    expect(read('evidence/agent-card/our-card-check.json')).toContain('2321');
+    expect(refProse).toContain(comma(2321));
+    // the presentation, the energy of the EUDemo payment, the preflight's block, and the log of the anchored run
+    expect(header).toContain('"presentationJson":6562');
+    expect(refProse).toContain(comma(6562));
+    expect(read('evidence/native-rail/native-payments/fee-info-eudemo.json')).toContain('789');
+    expect(refProse).toContain('(789 energy)');
+    expect(read('evidence/payee-and-preflight/paid-run.json')).toContain('51598569');
+    expect(refProse).toContain('(block 51598569)');
+    const log = read('evidence/receipt-log-and-bundles/log-verify-online.txt');
+    expect(log).toContain('10 entries form an unbroken chain');
+    expect(log).toContain('2 anchors');
+    expect(refProse).toContain('a log of 10 entries, two anchors');
+  });
+
+  // A figure with no published file behind it is not in the README. These are the ones that were taken out; the test keeps each
+  // from coming back unsourced (a figure may return only with its file named and checked above, as the others are).
+  it('has none of the figures that no published file backs, and no sentence that excuses one', () => {
+    const text = readme.replace(/'/g, '’');
+    for (const gone of [
+      '619 ms',
+      '56.2 CCD',
+      '0.5 USDC',
+      'stayed at 540',
+      '540 key records',
+      '30 to 140 ms',
+      '2 to 8 s',
+      '0.5 s to 20 s',
+      '3.5 to 4 s',
+      '2 to 3 ms',
+      'about 6 minutes',
+      '0.0000017',
+      'about 300 ms',
+      'four node requests',
+      'about 15 seconds',
+    ])
+      expect(text, gone).not.toContain(gone);
+    for (const excuse of [
+      ', not published)',
+      'not among the published files',
+      'not recorded in a published file',
+      'no published file holds',
+      'the author’s measurement',
+      'the author’s observation',
+      'the author’s tally',
+      'counted by the author',
+    ])
+      expect(text, excuse).not.toContain(excuse);
+    // the claims that stood on their own are still there, without the figures
+    expect(refProse).toContain('its total count of key records stayed the same, so A');
+    expect(refProse).toContain('the sponsor paid the fees; the gate then accepted');
+    expect(refProse).toContain('instead of being retried through the full backoff');
+    expect(refProse).toContain('The new key was funded with USDC in one EIP-3009 transfer');
+    expect(refProse).toContain('This costs extra node requests and time on each replay');
+    expect(refProse).toContain(
+      'The public testnet node is erratic, so first-request times vary whatever the seller does.',
+    );
+    // and the three measurements that a published file does hold are still named with their file
+    expect(refProse).toContain('(`evidence/module-trust-and-failover/latency.txt`)');
+    expect(refProse).toContain('`evidence/payee-and-preflight/header-size.json`');
+    expect(refProse).toContain('`evidence/native-rail/native-payments/fee-info.json`');
+  });
+
+  it('dates the live transactions it cites as the evidence index dates them, and names the folder', () => {
+    const row = (hash: string) => evidenceReadme.split('\n').find((l) => l.includes(hash)) ?? '';
+    const cited: [string, string][] = [
+      ['7896bef4', '2026-12-02'],
+      ['1ef3cf43', '2026-12-02'],
+      ['11360414', '2026-12-02'],
+      ['f6406258', '2026-12-02'],
+      ['a536b9d2', '2026-12-03'],
+      ['faac61af', '2026-12-03'],
+      ['0xb21ee448', '2026-12-03'],
+      ['0x3a9848fc', '2026-12-03'],
+    ];
+    for (const [hash, date] of cited)
+      expect(row(hash).startsWith(`| ${date} |`), `${hash} ${date}`).toBe(true);
+    for (const phrase of [
+      'Live (2026-12-03; `evidence/attestation/`)',
+      'Live (testnet, 2026-12-03; evidence in `evidence/native-rail/`)',
+      'Live (2026-12-02; `evidence/agent-card/`)',
+      'Live (2026-12-02; `evidence/key-rotation/`)',
+      '(2026-12-02 and 2026-12-03; `evidence/mandates/` and `evidence/key-rotation/`)',
+      'measured on testnet on 2026-12-03 (`evidence/native-rail/native-payments/fee-info.json`)',
+    ])
+      expect(refProse, phrase).toContain(phrase);
+    for (const folder of [
+      'attestation',
+      'native-rail',
+      'agent-card',
+      'key-rotation',
+      'mandates',
+      'displacement',
+      'foundations',
+    ])
+      expect(existsSync(join(repo, 'evidence', folder)), folder).toBe(true);
+  });
+
+  it('cites invariants and mutations that exist, and the module upgrades as the finding gives them', () => {
+    const threat = read('spec/threat-model.md');
+    const index = read('evidence/mutations/index.md');
+    const invariants = [...refProse.matchAll(/[Ii]nvariants (\d+) (?:to|and) (\d+)/g)].flatMap((m) => [
+      Number(m[1]),
+      Number(m[2]),
+    ]);
+    expect(invariants.length).toBeGreaterThanOrEqual(14);
+    for (const n of invariants) {
+      expect(n).toBeLessThanOrEqual(facts.threatModel.invariants);
+      expect(threat, `invariant ${n}`).toMatch(new RegExp(`^${n}\\. \\*\\*`, 'm'));
+    }
+    const mutations = [...refProse.matchAll(/mutations (\d+) to (\d+)/g)].flatMap((m) => [
+      Number(m[1]),
+      Number(m[2]),
+    ]);
+    expect(mutations.length).toBeGreaterThanOrEqual(8);
+    for (const n of mutations) expect(index, `mutation ${n}`).toMatch(new RegExp(`^\\| ${n}\\s+\\|`, 'm'));
+    // the cards' invariants and the extension's are cited where they belong
+    expect(refProse).toContain('Invariants 24 to 26 in `spec/threat-model.md`');
+    expect(refProse).toContain('Invariants 27 and 28 in `spec/threat-model.md`');
+    for (const n of [24, 25, 26])
+      expect(threat).toMatch(new RegExp(`^${n}\\. \\*\\*(?:A card|A badge|Card)`, 'm'));
+    for (const n of [27, 28])
+      expect(threat).toMatch(
+        new RegExp(`^${n}\\. \\*\\*(?:The accountability extension|The agent's preflight)`, 'm'),
+      );
+    expect(read('evidence/foundations/findings.md')).toContain('that is at least 3, 5, 2 and 3 upgrades');
+    expect(refProse).toContain('had been upgraded at least 3, 5, 2 and 3 times respectively');
+    expect(refProse).not.toContain('upgraded two to five times');
   });
 });
 
