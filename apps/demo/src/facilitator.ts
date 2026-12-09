@@ -13,6 +13,7 @@ import { registerExactEvmScheme } from '@x402/evm/exact/facilitator';
 import { KeyedTokenBuckets, type BucketOptions } from '@allegedly-autonomous/gate';
 import { NETWORK } from './config.js';
 import type { Logger } from './log.js';
+import type { BudgetLike } from './public/budget.js';
 import type { SponsorBudget } from './sponsor-budget.js';
 
 /**
@@ -114,7 +115,7 @@ export interface FacilitatorServiceOptions {
     payToAllow: string[];
     /** The most one payment may carry, in the atomic units of its asset (microCCD, or the token's own). */
     maxAmount: bigint;
-    sponsor: SponsorBudget;
+    sponsor: SponsorBudget | BudgetLike;
     /**
      * The most one settlement of this asset can cost the sponsor, in microCCD, derived from the energy cap the gate enforces
      * and the price of energy on chain (`worstCaseFeeMicroCcd`). It rejects when the price cannot be read, and then nothing is
@@ -122,6 +123,18 @@ export interface FacilitatorServiceOptions {
      */
     worstCaseFee: (asset: string) => Promise<bigint>;
     /** The fee a finalized settlement cost the sponsor, in microCCD, or null when it cannot be read. */
+    feeOf: (transactionHash: string) => Promise<bigint | null>;
+  };
+  /**
+   * A gas budget for the EVM rail (the public service sets one; without it the rail is as before). The worst case of one
+   * settlement, in wei, is reserved before the facilitator submits, and the real cost (gas used times the price paid) replaces it
+   * when it can be read, or stays as spent when it cannot. A payment is not verified once the budget could not pay for settling it.
+   */
+  evm?: {
+    budget: BudgetLike;
+    /** The most one settlement can cost the gas account, in wei. */
+    worstCase: bigint;
+    /** What a settled transaction cost the gas account, in wei, or null when it cannot be read. */
     feeOf: (transactionHash: string) => Promise<bigint | null>;
   };
   limits?: { verify: BucketOptions; settle: BucketOptions };
@@ -315,6 +328,57 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     }
   };
 
+  /**
+   * An EVM settlement under the gas budget: the worst case is reserved first (no budget, no submission), the official scheme
+   * submits, and what the transaction really cost is read back. Once a transaction hash exists the gas is spent whatever
+   * happened after, so the reservation is kept (at its real cost if it can be read, at the worst case if not).
+   */
+  const settleEvm = async (payload: never, requirements: never): Promise<unknown> => {
+    const evm = options.evm;
+    if (evm === undefined) return facilitator.settle(payload, requirements);
+    const reservation = evm.budget.reserve(evm.worstCase);
+    if (reservation === null) {
+      log('warn', 'gas_budget_exhausted', { ...evm.budget.snapshot() });
+      return {
+        success: false,
+        errorReason: 'gas_budget_exhausted',
+        transaction: '',
+        network:
+          isRecord(requirements) && typeof requirements['network'] === 'string'
+            ? requirements['network']
+            : '',
+      };
+    }
+    try {
+      const result = await facilitator.settle(payload, requirements);
+      const record = isRecord(result) ? result : {};
+      const hash =
+        typeof record['transaction'] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(record['transaction'])
+          ? record['transaction']
+          : null;
+      if (hash === null) {
+        reservation.release();
+        return result;
+      }
+      let fee: bigint | null = null;
+      try {
+        fee = await evm.feeOf(hash);
+      } catch {
+        fee = null;
+      }
+      reservation.commit(fee);
+      log('info', 'gas_fee', {
+        transaction: hash,
+        feeWei: fee === null ? 'unknown' : fee.toString(),
+        ...evm.budget.snapshot(),
+      });
+      return result;
+    } catch (error) {
+      reservation.commit(null);
+      throw error;
+    }
+  };
+
   const throttled = (c: Context, buckets: KeyedTokenBuckets): Response | null => {
     const taken = buckets.take(client(c));
     return taken.ok
@@ -355,6 +419,8 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
       }
       if (!ccd!.sponsor.available(worstCase))
         return c.json({ isValid: false, invalidReason: 'sponsor_budget_exhausted' });
+    } else if (options.evm !== undefined && !options.evm.budget.available(options.evm.worstCase)) {
+      return c.json({ isValid: false, invalidReason: 'gas_budget_exhausted' });
     }
     try {
       const result = await facilitator.verify(parsed.payload, parsed.requirements);
@@ -377,7 +443,7 @@ export function createFacilitatorApp(options: FacilitatorServiceOptions): Hono {
     const run = tail.then(() =>
       isCcd(parsed.requirements)
         ? settleSponsored(parsed.payload, parsed.requirements)
-        : facilitator.settle(parsed.payload, parsed.requirements),
+        : settleEvm(parsed.payload, parsed.requirements),
     );
     tail = run.catch(() => undefined);
     try {

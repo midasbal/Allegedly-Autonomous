@@ -16,7 +16,10 @@ export function jsonLogger(
       msg: msg.slice(0, MAX_TEXT),
     };
     for (const [key, value] of Object.entries(fields)) {
-      if (value === undefined || !KEY.test(key) || key in entry) continue;
+      // scalars only, at run time too: the type says so, and an object smuggled past the type (a configuration, a request)
+      // must not be able to carry a secret into a log line
+      if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') continue;
+      if (!KEY.test(key) || key in entry) continue;
       entry[key] = typeof value === 'string' ? value.slice(0, MAX_TEXT) : value;
     }
     write(JSON.stringify(entry));

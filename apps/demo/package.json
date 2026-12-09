@@ -11,7 +11,8 @@
     "seller": "node dist/seller-main.js",
     "agent": "node dist/agent-main.js",
     "ops": "tsx scripts/ops.ts",
-    "facilitator": "node dist/facilitator-main.js"
+    "facilitator": "node dist/facilitator-main.js",
+    "public": "node dist/public-main.js"
   },
   "dependencies": {
     "@allegedly-autonomous/binding": "workspace:*",

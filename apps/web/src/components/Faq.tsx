@@ -11,7 +11,7 @@ export function Faq() {
       <Rule className="section__rule" />
       <div className="wrap faq__grid">
         <div className="faq__intro">
-          <Eyebrow tag="Exhibit F" label="Questions" />
+          <Eyebrow tag="Exhibit E" label="Questions" />
           <MaskHeading
             id="faq-title"
             className="faq__title display"

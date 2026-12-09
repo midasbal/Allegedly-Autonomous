@@ -202,7 +202,7 @@ describe('the accent theme', () => {
   });
 });
 
-describe('Exhibit F: the FAQ keeps the threat model facts', () => {
+describe('Exhibit E: the FAQ keeps the threat model facts', () => {
   const answer = (start: string) => FAQ.find((f) => f.q.startsWith(start))?.a ?? '';
   const threat = read('spec/threat-model.md');
   const readme = read('README.md');
@@ -240,10 +240,41 @@ describe('Exhibit F: the FAQ keeps the threat model facts', () => {
   });
 });
 
-describe('Exhibit E: built on', () => {
+describe('the belt (built on)', () => {
   it('MCP is there because packages/mcp is our server on the official SDK', () => {
     const pkg = JSON.parse(read('packages/mcp/package.json')) as { dependencies: Record<string, string> };
     expect(Object.keys(pkg.dependencies)).toContain('@modelcontextprotocol/sdk');
+  });
+
+  it('is a belt and not a section: no eyebrow, no letter, the partnership label inside it', () => {
+    const belt = readWeb('src/components/BuiltOn.tsx');
+    expect(belt).not.toContain('Eyebrow');
+    expect(belt).not.toMatch(/Exhibit [A-Z]\b/);
+    expect(belt).toContain('No partnership is claimed.');
+    expect(belt).not.toContain('builton__note');
+    const css = readWeb('src/styles/sections.css');
+    expect(css).toContain('.belt:hover .belt__track');
+    expect(css).toContain('.belt:focus-within .belt__track');
+    expect(css).toContain('animation-play-state: paused');
+  });
+
+  it('the exhibits are lettered A to E in page order, with no gap where the belt was', () => {
+    const page = readWeb('src/app/page.tsx');
+    const order = ['Hero', 'Problem', 'HowItWorks', 'Capabilities', 'Evidence', 'BuiltOn', 'Faq', 'EnterApp'];
+    const at = order.map((name) => page.indexOf(`<${name} />`));
+    expect(at.every((i) => i >= 0)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+    const letters: [string, string][] = [
+      ['Problem', 'Exhibit A'],
+      ['how/HowItWorks', 'Exhibit B'],
+      ['Capabilities', 'Exhibit C'],
+      ['Evidence', 'Exhibit D'],
+      ['Faq', 'Exhibit E'],
+    ];
+    for (const [file, letter] of letters)
+      expect(readWeb(`src/components/${file}.tsx`), file).toContain(`tag="${letter}"`);
+    expect(readWeb('src/components/Faq.tsx')).not.toContain('Exhibit F');
+    expect(readWeb('src/styles/sections.css')).not.toContain('Exhibit F');
   });
 });
 
@@ -251,7 +282,7 @@ describe('the footer', () => {
   it('has the tagline, the exact small print and the four columns of the brief', () => {
     expect(FOOTER_TAGLINE).toBe('Autonomy, with a paper trail.');
     expect(FOOTER_LEGAL).toBe(
-      '2026 ALLEGEDLY AUTONOMOUS, TESTNET PROTOTYPE BUILT FOR THE CONCORDIUM TRUSTED AGENTS HACKATHON (DEC 2026), NOT FINANCIAL ADVICE',
+      '2026 ALLEGEDLY AUTONOMOUS, MIT LICENCE, TESTNET PROTOTYPE BUILT FOR THE CONCORDIUM TRUSTED AGENTS HACKATHON (DEC 2026), NOT FINANCIAL ADVICE',
     );
     expect(FOOTER_COLUMNS.map((c) => c.title)).toEqual(['PRODUCT', 'LEARN', 'BUILD', 'NETWORKS']);
     expect(FOOTER_COLUMNS.map((c) => c.links.map((l) => l.label))).toEqual([

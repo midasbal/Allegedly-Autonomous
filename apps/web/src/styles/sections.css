@@ -382,74 +382,82 @@
   color: var(--graphite-soft);
 }
 
-/* ---- Exhibit E: built on ---- */
-.builton {
-  overflow: hidden;
-}
-
-.marquee {
-  margin-top: 0.5rem;
-  padding-block: clamp(1rem, 2.4vw, 1.6rem);
+/* ---- the belt: "built on", a slim strip between Evidence and the FAQ (not a section, no letter) ---- */
+.belt {
+  padding-block: 1.1rem;
   border-block: 1px solid var(--line);
   overflow: hidden;
 }
 
-.marquee__track {
+.belt:focus-visible {
+  outline-offset: -4px;
+}
+
+.belt__track {
   display: flex;
+  align-items: center;
   width: max-content;
-  animation: marquee 52s linear infinite;
+  animation: belt 60s linear infinite;
   will-change: transform;
 }
 
-.marquee:hover .marquee__track {
+/* a slow, continuous belt that stops under the pointer and while it has focus */
+.belt:hover .belt__track,
+.belt:focus-within .belt__track,
+.belt:focus .belt__track {
   animation-play-state: paused;
 }
 
-.marquee__item {
+.belt__item {
   display: flex;
   align-items: center;
-  font-size: clamp(2rem, 5.2vw, 4.4rem);
-  font-weight: 800;
+  white-space: nowrap;
   line-height: 1;
-  letter-spacing: -0.045em;
-  color: var(--paper);
 }
 
-.marquee__item::after {
+.belt__item::after {
   content: '';
-  width: 0.45rem;
-  height: 0.45rem;
-  margin-inline: clamp(1.5rem, 4vw, 3.2rem);
+  width: 0.3rem;
+  height: 0.3rem;
+  margin-inline: clamp(1.1rem, 2.6vw, 2rem);
   background: var(--accent);
 }
 
-.builton__note {
-  margin-top: 1.6rem;
-  font-size: var(--step--1);
+.belt__name {
+  font-size: clamp(0.95rem, 0.85rem + 0.5vw, 1.2rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--paper);
+}
+
+.belt__label {
+  font-size: var(--step--2);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
   color: var(--graphite-soft);
 }
 
-@keyframes marquee {
+@keyframes belt {
   to {
     transform: translateX(-50%);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marquee__track {
+  .belt__track {
     width: auto;
     flex-wrap: wrap;
     animation: none;
     padding-inline: var(--gutter);
-    row-gap: 1rem;
+    row-gap: 0.7rem;
   }
 
-  .marquee__item--copy {
+  .belt__item--copy {
     display: none;
   }
 }
 
-/* ---- Exhibit F: FAQ ---- */
+/* ---- Exhibit E: FAQ ---- */
 .faq__grid {
   display: grid;
   gap: clamp(2rem, 6vw, 5rem);

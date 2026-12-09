@@ -1,4 +1,4 @@
-import { AccountAddress, Transaction } from '@concordium/web-sdk';
+import { AccountAddress, Transaction, verifyMessageSignature, type AccountSigner } from '@concordium/web-sdk';
 import { hexToBytes } from './bytes.js';
 import type { AccountKeysRecord } from './chain/reader.js';
 import type { RegistryAddresses } from './types.js';
@@ -31,6 +31,24 @@ export const OWNER_CALLS = {
   'CIS-8004.setMetadata': { registry: 'agentRegistry', maxEnergy: 8000 },
 } as const satisfies Record<string, { registry: keyof RegistryAddresses; maxEnergy: number }>;
 export type OwnerCall = keyof typeof OWNER_CALLS;
+
+export interface OwnerCallSpec {
+  registry: keyof RegistryAddresses;
+  maxEnergy: number;
+}
+
+/**
+ * The calls the PUBLIC service sponsors: the four above, and the owner revoking an agent. The revoke entrypoint has the same
+ * trust as the others (a registry call from the owner, no CCD attached); what it adds is that the sponsor must check, against a
+ * finalized block, that the agent named in the call is owned by the requester (the public service does that: see
+ * apps/demo/src/public/sponsor.ts). Measured by a read-only dry run on testnet (2026-12-09, the owner of the demo agent revoking
+ * it, nothing sent): 2,247 energy. The cap is three times that, rounded up, like the others.
+ */
+export const PUBLIC_OWNER_CALLS = {
+  ...OWNER_CALLS,
+  'CIS-8004.revoke': { registry: 'agentRegistry', maxEnergy: 7000 },
+} as const satisfies Record<string, OwnerCallSpec>;
+export const REVOKE_ENTRYPOINT = 'CIS-8004.revoke';
 
 /** The metadata keys a sponsored setMetadata may write: the owner mandate and the owner attestation anchor. Nothing else. */
 export const OWNER_METADATA_KEYS = ['aa/mandate', 'aa/attestation'] as const;
@@ -82,7 +100,10 @@ export interface OwnerTransactionRecord {
  * payload, canonical addresses, whole numbers, a sponsor named and no sponsor signature yet, sender signatures of the right shape,
  * and a payload that is a contract update (and nothing else) with a parameter of bounded size. Anything else is null.
  */
-export function parseOwnerTransaction(value: unknown): OwnerTransactionRecord | null {
+export function parseOwnerTransaction(
+  value: unknown,
+  options: { unsigned?: boolean } = {},
+): OwnerTransactionRecord | null {
   if (!isRecord(value) || !keysAre(value, ['version', 'signatures', 'header', 'payload'])) return null;
   if (value['version'] !== 1) return null;
   const { header, payload, signatures } = value;
@@ -105,24 +126,33 @@ export function parseOwnerTransaction(value: unknown): OwnerTransactionRecord | 
   const sponsorNumSignatures = uintText(sponsorRecord['numSignatures']);
   if (sponsor === null || sponsorNumSignatures === null) return null;
 
-  if (!Object.keys(signatures).every((k) => k === 'sender' || k === 'sponsor') || !('sender' in signatures))
-    return null;
+  if (!Object.keys(signatures).every((k) => k === 'sender' || k === 'sponsor')) return null;
   const sponsorSigned = signatures['sponsor'];
   if (sponsorSigned !== undefined && (!isRecord(sponsorSigned) || Object.keys(sponsorSigned).length !== 0))
     return null;
-  const bySender = signatures['sender'];
-  if (!isRecord(bySender)) return null;
   const senderSignatures: OwnerTransactionRecord['senderSignatures'] = [];
-  for (const [credential, keys] of Object.entries(bySender)) {
-    if (!/^[0-9]{1,3}$/.test(credential) || !isRecord(keys)) return null;
-    for (const [key, signature] of Object.entries(keys)) {
-      if (!/^[0-9]{1,3}$/.test(key) || typeof signature !== 'string' || !/^[0-9a-f]{128}$/.test(signature))
-        return null;
-      senderSignatures.push({ credential, key, signature });
+  if (options.unsigned === true) {
+    // sponsor first: nobody has signed yet (the sender map is absent or empty), and the header says how many signatures the
+    // sender WILL add, which the sponsor's own signature then covers
+    const bySender = signatures['sender'];
+    if (bySender !== undefined && (!isRecord(bySender) || Object.keys(bySender).length !== 0)) return null;
+    const declared = Number(numSignatures);
+    if (declared < 1 || declared > MAX_OWNER_SIGNATURES) return null;
+  } else {
+    if (!('sender' in signatures)) return null;
+    const bySender = signatures['sender'];
+    if (!isRecord(bySender)) return null;
+    for (const [credential, keys] of Object.entries(bySender)) {
+      if (!/^[0-9]{1,3}$/.test(credential) || !isRecord(keys)) return null;
+      for (const [key, signature] of Object.entries(keys)) {
+        if (!/^[0-9]{1,3}$/.test(key) || typeof signature !== 'string' || !/^[0-9a-f]{128}$/.test(signature))
+          return null;
+        senderSignatures.push({ credential, key, signature });
+      }
     }
+    if (senderSignatures.length < 1 || senderSignatures.length > MAX_OWNER_SIGNATURES) return null;
+    if (Number(numSignatures) !== senderSignatures.length) return null;
   }
-  if (senderSignatures.length < 1 || senderSignatures.length > MAX_OWNER_SIGNATURES) return null;
-  if (Number(numSignatures) !== senderSignatures.length) return null;
 
   // the payload is a contract update with exactly these fields: no init, no transfer, no module
   if (
@@ -183,6 +213,30 @@ export function ownerSignableJson(tx: OwnerTransactionRecord): Record<string, un
 }
 
 /**
+ * Sponsor first: adds the SPONSOR's signature to an unsigned owner transaction and returns it in the form the browser wallet's
+ * `sendSponsoredTransaction` takes (web-sdk 12.1.0 `Transaction.signableFromJSON`, which the wallet runs on it). That form is the
+ * SDK's JSON of a version 1 transaction with the header numbers (nonce, expiry, executionEnergyAmount, numSignatures) as
+ * integers: the SDK's own `toJSON` writes some of them as strings and `signableFromJSON` then refuses them, so they are
+ * converted here. The sender's signature map is empty: the wallet adds it, and submits. Nothing is sent anywhere by this.
+ */
+export async function sponsorSignOwnerTransaction(
+  tx: OwnerTransactionRecord,
+  signer: AccountSigner,
+): Promise<Record<string, unknown>> {
+  const signable = Transaction.signableFromJSON(ownerSignableJson(tx) as never);
+  if (signable.version !== 1) throw new Error('only version 1 transactions can be sponsored');
+  const sponsored = await Transaction.sponsor(signable, signer);
+  const json = JSON.parse(
+    JSON.stringify(Transaction.toJSON(sponsored as never), (_k, v: unknown) =>
+      typeof v === 'bigint' ? v.toString() : v,
+    ),
+  ) as { header: Record<string, unknown> };
+  for (const field of ['nonce', 'expiry', 'executionEnergyAmount', 'numSignatures'])
+    json.header[field] = Number(json.header[field]);
+  return json;
+}
+
+/**
  * Whether the sender's signature verifies against the keys the node reports for the sender's account. The SDK checks the
  * signature over the transaction's digest and each credential's threshold; it is given the keys the READER returned, nothing the
  * transaction says. No keys, keys of another account, or any error is false.
@@ -195,25 +249,55 @@ export async function verifyOwnerSenderSignature(
   try {
     const signable = Transaction.signableFromJSON(ownerSignableJson(tx) as never);
     if (signable.version !== 1) return false;
-    const accountCredentials: Record<number, unknown> = {};
-    for (const [index, credential] of Object.entries(keys.credentials))
-      accountCredentials[Number(index)] = {
-        v: 0,
-        value: {
-          type: 'normal',
-          contents: {
-            credentialPublicKeys: {
-              threshold: credential.threshold,
-              keys: Object.fromEntries(Object.entries(credential.keys).map(([i, k]) => [Number(i), k])),
-            },
+    return await Transaction.verifySignature(signable, signable.signatures.sender, accountInfoOfKeys(keys));
+  } catch {
+    return false;
+  }
+}
+
+/** The shape the SDK's signature checks take for an account, built from the keys a node reported (never from the request). */
+function accountInfoOfKeys(keys: AccountKeysRecord): never {
+  const accountCredentials: Record<number, unknown> = {};
+  for (const [index, credential] of Object.entries(keys.credentials))
+    accountCredentials[Number(index)] = {
+      v: 0,
+      value: {
+        type: 'normal',
+        contents: {
+          credentialPublicKeys: {
+            threshold: credential.threshold,
+            keys: Object.fromEntries(Object.entries(credential.keys).map(([i, k]) => [Number(i), k])),
           },
         },
-      };
-    return await Transaction.verifySignature(signable, signable.signatures.sender, {
-      accountAddress: AccountAddress.fromBase58(keys.accountAddress),
-      accountThreshold: keys.threshold,
-      accountCredentials,
-    } as never);
+      },
+    };
+  return {
+    accountAddress: AccountAddress.fromBase58(keys.accountAddress),
+    accountThreshold: keys.threshold,
+    accountCredentials,
+  } as never;
+}
+
+/**
+ * Whether `signature` (what the wallet's signMessage returns: credential index, key index, 128 hex characters) is a valid
+ * signature of `message` by the account that `keys` describe. The SDK hashes the message with the account address and a fixed
+ * prefix, so a signature of a message is never a signature of a transaction. Any error, or keys of another account, is false.
+ */
+export async function verifyAccountMessage(
+  account: string,
+  message: string,
+  signature: unknown,
+  keys: AccountKeysRecord | null,
+): Promise<boolean> {
+  if (keys === null || keys.accountAddress !== account) return false;
+  if (!isRecord(signature)) return false;
+  for (const [credential, byKey] of Object.entries(signature)) {
+    if (!/^[0-9]{1,3}$/.test(credential) || !isRecord(byKey)) return false;
+    for (const [key, hex] of Object.entries(byKey))
+      if (!/^[0-9]{1,3}$/.test(key) || typeof hex !== 'string' || !/^[0-9a-f]{128}$/.test(hex)) return false;
+  }
+  try {
+    return await verifyMessageSignature(message, signature as never, accountInfoOfKeys(keys));
   } catch {
     return false;
   }
@@ -270,15 +354,20 @@ export function metadataKeyOf(parameterHex: string): string | null {
  */
 export function checkOwnerTransaction(
   tx: OwnerTransactionRecord,
-  context: { sponsor: string; registry: RegistryAddresses; nowUnix: number },
+  context: {
+    sponsor: string;
+    registry: RegistryAddresses;
+    nowUnix: number;
+    /** The calls that may be sponsored. Default: OWNER_CALLS. */
+    calls?: Record<string, OwnerCallSpec>;
+  },
 ): OwnerRefusal | null {
   if (tx.sponsor !== context.sponsor) return 'sponsor_not_fee_payer';
   if (tx.sponsorNumSignatures !== '1') return 'sponsor_signatures_not_one';
   if (tx.sender === context.sponsor) return 'sender_is_sponsor';
   if (tx.amount !== '0') return 'amount_not_zero';
-  const call = (OWNER_CALLS as Record<string, { registry: keyof RegistryAddresses; maxEnergy: number }>)[
-    tx.receiveName
-  ];
+  const calls: Record<string, OwnerCallSpec> = context.calls ?? OWNER_CALLS;
+  const call = Object.hasOwn(calls, tx.receiveName) ? calls[tx.receiveName] : undefined;
   if (call === undefined) return 'entrypoint_not_allowed';
   const registry = context.registry[call.registry];
   // the instance has to be the trusted registry that entrypoint belongs to: the right name on the wrong contract is refused
@@ -320,8 +409,11 @@ export function ownerEnergyBound(tx: OwnerTransactionRecord): bigint | null {
  * 2,048 bytes; measured base costs are 350 to 425), plus the quarter margin. It sizes the service's default budget, and is
  * at least what `ownerWorstCaseFeeMicroCcd` gives for any transaction the policy lets through.
  */
-export function ownerLargestWorstCaseFeeMicroCcd(rate: { numerator: string; denominator: string }): bigint {
-  const largest = Math.max(...Object.values(OWNER_CALLS).map((c) => c.maxEnergy));
+export function ownerLargestWorstCaseFeeMicroCcd(
+  rate: { numerator: string; denominator: string },
+  calls: Record<string, OwnerCallSpec> = OWNER_CALLS,
+): bigint {
+  const largest = Math.max(...Object.values(calls).map((c) => c.maxEnergy));
   const numerator = BigInt(largest + 3000) * BigInt(rate.numerator) * OWNER_RATE_MARGIN_PERCENT;
   const denominator = BigInt(rate.denominator) * 100n;
   return (numerator + denominator - 1n) / denominator;

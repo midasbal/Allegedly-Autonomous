@@ -297,8 +297,13 @@ export {
   ownerSignableJson,
   ownerWorstCaseFeeMicroCcd,
   parseOwnerTransaction,
+  sponsorSignOwnerTransaction,
+  verifyAccountMessage,
   verifyOwnerSenderSignature,
+  PUBLIC_OWNER_CALLS,
+  REVOKE_ENTRYPOINT,
   type OwnerCall,
+  type OwnerCallSpec,
   type OwnerRefusal,
   type OwnerTransactionRecord,
 } from './owner-tx.js';

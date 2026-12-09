@@ -85,7 +85,7 @@ export const FOOTER_TAGLINE = 'Autonomy, with a paper trail.';
 export const FOOTER_SENTENCE =
   "Bind an agent's key to an owner on Concordium, and keep a receipt that anyone can replay.";
 export const FOOTER_LEGAL =
-  '2026 ALLEGEDLY AUTONOMOUS, TESTNET PROTOTYPE BUILT FOR THE CONCORDIUM TRUSTED AGENTS HACKATHON (DEC 2026), NOT FINANCIAL ADVICE';
+  '2026 ALLEGEDLY AUTONOMOUS, MIT LICENCE, TESTNET PROTOTYPE BUILT FOR THE CONCORDIUM TRUSTED AGENTS HACKATHON (DEC 2026), NOT FINANCIAL ADVICE';
 
 export const ENTER_APP_HREF = '/app';
 export const DOCS_HREF = '/docs';

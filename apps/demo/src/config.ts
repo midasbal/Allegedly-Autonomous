@@ -102,7 +102,7 @@ const COMPRESSED_KEY = /^0[23][0-9a-f]{64}$/;
  * The native claim is advertised only when the seller takes the native rail, and names the same agent: that agent's registered
  * wallet is the seller's Concordium receiving account.
  */
-function readPayee(
+export function readPayee(
   env: Record<string, string | undefined>,
   payTo: string,
   nativeOn: boolean,
