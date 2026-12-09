@@ -141,7 +141,7 @@ describe('the accent', () => {
     expect(existsSync(join(webRoot, 'src/lib/accent.ts'))).toBe(false);
     const layout = readWeb('src/app/layout.tsx');
     expect(layout).not.toMatch(/accent|ACCENT|dangerouslySetInnerHTML/);
-    for (const css of ['base', 'header', 'hero', 'how', 'sections', 'footer', 'app', 'brand'])
+    for (const css of ['base', 'header', 'hero', 'how', 'sections', 'footer', 'app', 'docs'])
       expect(readWeb(`src/styles/${css}.css`), css).not.toContain('data-accent');
   });
 

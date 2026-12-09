@@ -199,8 +199,31 @@ describe('hygiene of the web app', () => {
     expect(offenders).toEqual([]);
   });
 
+  // the docs use the verifier's own pieces on purpose; what they import statically is SDK-free, and the SDK stack comes only through import()
+  const isDocsFile = (p: string) => /\/src\/(?:components|lib|app)\/docs\//.test(p);
+
+  it('the docs import the app’s pieces, but never the SDK stack at the top of a file: that comes only through import()', () => {
+    const docs = files.filter((p) => isDocsFile(p) && /\.tsx?$/.test(p));
+    expect(docs.length).toBeGreaterThan(15);
+    for (const p of docs) {
+      const text = readFileSync(p, 'utf8');
+      expect(
+        /^import .* from ['"](?:@allegedly-autonomous\/|@concordium\/|viem|@x402\/)/m.test(text),
+        p,
+      ).toBe(false);
+      // the app libraries a docs file imports statically are the SDK-free ones
+      for (const m of text.matchAll(/^import .* from ['"]@\/lib\/app\/([a-z-]+)['"]/gm))
+        expect(
+          ['refusals', 'check-notes', 'case-model', 'receipt-fields', 'errors', 'api', 'config', 'journey'],
+          `${p} imports lib/app/${m[1]} at the top`,
+        ).toContain(m[1]);
+    }
+  });
+
   it('the landing does not import the app libraries either, so nothing reaches the SDKs through them', () => {
-    const landing = files.filter((p) => p.includes('/src/') && /\.tsx?$/.test(p) && !isAppFile(p));
+    const landing = files.filter(
+      (p) => p.includes('/src/') && /\.tsx?$/.test(p) && !isAppFile(p) && !isDocsFile(p),
+    );
     const offenders = landing.filter((p) =>
       /['"]@\/(?:lib\/app|components\/app)\//.test(readFileSync(p, 'utf8')),
     );

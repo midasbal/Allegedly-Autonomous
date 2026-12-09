@@ -164,7 +164,7 @@ describe('the plain line under a warning or a skip', () => {
   });
 
   it('is shown under the technical line of a warning or a skip, and under no other', () => {
-    const parts = readFileSync(join(repo, 'apps/web/src/components/app/parts.tsx'), 'utf8');
+    const parts = readFileSync(join(repo, 'apps/web/src/components/app/checks.tsx'), 'utf8');
     expect(parts).toContain('explainCheck(c.name, c.result, c.detail)');
     expect(parts).toContain('className="check__plain"');
     // the technical line stays: the plain one is added after it

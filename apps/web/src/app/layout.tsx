@@ -12,7 +12,6 @@ import '../styles/hero.css';
 import '../styles/how.css';
 import '../styles/sections.css';
 import '../styles/footer.css';
-import '../styles/brand.css';
 import '../styles/app.css';
 
 const description =

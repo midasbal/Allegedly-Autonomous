@@ -489,6 +489,64 @@ const ALL: Record<string, Message> = {
 export const KNOWN_REASONS: readonly string[] = Object.keys(ALL);
 
 /**
+ * The same messages by where a visitor meets them, for the docs' page of refusals (generated from this file, so the page and the app
+ * cannot disagree). A code is listed once, in the first group that has it.
+ */
+export const REFUSAL_GROUPS: readonly {
+  id: string;
+  title: string;
+  summary: string;
+  codes: readonly string[];
+}[] = (
+  [
+    [
+      'transport',
+      'The website and the service',
+      'What any call can meet on its way: the site’s forwarding and the service’s own edge.',
+      TRANSPORT,
+    ],
+    [
+      'sponsor',
+      'The sponsor',
+      'The transaction you build, the proof that you are its sender, the limits and the budget.',
+      SPONSOR,
+    ],
+    [
+      'payment',
+      'The facilitator and the seller’s edge',
+      'The payment itself: what the facilitator will settle and the seller’s throttles.',
+      PAYMENT,
+    ],
+    [
+      'verdict',
+      'The gate’s verdicts',
+      'The reasons a receipt records for a refusal, and the accepted verdict.',
+      VERDICT,
+    ],
+    ['payee', 'The payee check', 'Who stands behind the address you are about to pay.', PAYEE],
+    [
+      'seller',
+      'The seller’s other answers',
+      'Bad requests to its endpoints, and what the gate says when it cannot decide.',
+      SELLER,
+    ],
+    [
+      'app',
+      'Your wallets and the page',
+      'What the page itself meets: the wallets, the networks, the chain and the replay.',
+      APP,
+    ],
+  ] as const
+).reduce<{ id: string; title: string; summary: string; codes: readonly string[] }[]>(
+  (groups, [id, title, summary, table]) => {
+    const seen = new Set(groups.flatMap((g) => g.codes));
+    groups.push({ id, title, summary, codes: Object.keys(table).filter((c) => !seen.has(c)) });
+    return groups;
+  },
+  [],
+);
+
+/**
  * The key of the message for a code as the service sends it. The gate's abort reasons carry a family and a detail:
  * "aa_not_accountable:key_bound_no_active_agent", "aa_not_accountable:chain_read_failed:crosscheck", "aa_throttled:client",
  * "aa_unavailable:store"; the agent's payee check says "payee_not_accountable:<reason>". The message is the one of the

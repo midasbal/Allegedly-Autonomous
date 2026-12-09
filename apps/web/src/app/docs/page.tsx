@@ -1,23 +1,17 @@
 import type { Metadata } from 'next';
-import { Placeholder } from '@/components/Placeholder';
-import { REPO_FILE_BASE } from '@/lib/site';
+import { PageView } from '@/components/docs/PageView';
+import { getDocsFacts } from '@/lib/docs/facts';
+import { INTRODUCTION } from '@/lib/docs/nav';
+import { getPage } from '@/lib/docs/pages';
 
-// PLACEHOLDER ROUTE. It must not ship in the final version (listed in the round 1 notes).
+const facts = getDocsFacts();
+const page = getPage(INTRODUCTION, facts)!;
+
 export const metadata: Metadata = {
-  title: 'Docs',
-  robots: { index: false, follow: false },
+  title: page.title,
+  description: page.summary.replace(/[`*]|\]\([^)]*\)/g, '').replace(/\[/g, ''),
 };
 
-export default function DocsPlaceholder() {
-  return (
-    <Placeholder
-      tag="Route /docs"
-      title="The docs are being written."
-      body="Until they are here, the README and the threat model in the repository are the documentation."
-      links={[
-        { label: 'README', href: `${REPO_FILE_BASE}/README.md` },
-        { label: 'Threat model', href: `${REPO_FILE_BASE}/spec/threat-model.md` },
-      ]}
-    />
-  );
+export default function DocsIntroduction() {
+  return <PageView page={page} facts={facts} origin="" />;
 }

@@ -446,7 +446,11 @@ describe('the secret stays on the server', () => {
   const sources = walk(join(root, 'src')).filter((p) => /\.(tsx?|css|json)$/.test(p));
 
   it('AA_PROXY_SECRET and AA_API_URL are read in one place, and never under a NEXT_PUBLIC name', () => {
-    const users = sources.filter((p) => /AA_PROXY_SECRET|AA_API_URL/.test(readFileSync(p, 'utf8')));
+    // (the docs' pages are prose: they name the variables for a reader, and read none)
+    const users = sources.filter(
+      (p) =>
+        !p.includes('/src/lib/docs/pages/') && /AA_PROXY_SECRET|AA_API_URL/.test(readFileSync(p, 'utf8')),
+    );
     expect(users.map((p) => p.slice(root.length))).toEqual(['src/lib/forward.ts']);
     for (const p of sources)
       expect(readFileSync(p, 'utf8'), p).not.toMatch(/NEXT_PUBLIC_[A-Z_]*(?:SECRET|API_URL|PROXY)/);
@@ -455,7 +459,9 @@ describe('the secret stays on the server', () => {
 
   it('no component or browser library calls the service directly: only the site’s own /api/aa', () => {
     const browser = sources.filter((p) => p.includes('/src/components/') || p.includes('/src/lib/app/'));
-    for (const p of browser) expect(readFileSync(p, 'utf8'), p).not.toMatch(/railway|X-AA-Proxy|x-aa-proxy/i);
+    // the word "Railway" may stand in a drawing's label; an address of it, and the secret's header, may not appear in browser code
+    for (const p of browser)
+      expect(readFileSync(p, 'utf8'), p).not.toMatch(/railway\.(?:app|com)|X-AA-Proxy|x-aa-proxy/i);
   });
 
   it('the forwarding route runs on the server, on every call', () => {

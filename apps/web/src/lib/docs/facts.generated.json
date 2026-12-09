@@ -1,0 +1,297 @@
+{
+  "replayTexts": {
+    "payment": "receipt 4777cac78b25fc89c2d24f0bcdfe5360c55a28a2d52e77b261947db7391d1142\n  PASS  receipt.id                                             id matches the canonical body\n  PASS  policy.hash                                            policy hash matches\n  PASS  payment.snapshot                                       the recorded payment reproduces, including the EIP-712 digest\n  PASS  payment.signer                                         the recovered key and address match\n  PASS  payment.verdict                                        the payment-level outcome reproduces\n  PASS  binding.accepted                                       the accepted namespaces are those of the policy: eip155:84532, eip155\n  PASS  chain.registry                                         the receipt reads the registry contracts this verifier trusts\n  PASS  chain.genesis                                          genesis hash and network id match\n  PASS  chain.block                                            the block is finalized and its height and slot time match\n  SKIP  chain.nodes                                            informational, not used for the verdict: primary grpc.testnet.concordium.com:20000 (tls)\n  PASS  modules.trusted                                        every module the receipt reads is in this verifier's trusted set\n  PASS  read.ownerOfKey[eip155:84532].target                   the read targets the registry entrypoint the receipt names\n  PASS  read.ownerOfKey[eip155:84532].module                   module reference matches\n  PASS  read.ownerOfKey[eip155:84532].parameter                the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.ownerOfKey[eip155:84532].return                   return bytes are identical\n  PASS  read.agentByExternalReference[eip155:84532].target     the read targets the registry entrypoint the receipt names\n  PASS  read.agentByExternalReference[eip155:84532].module     module reference matches\n  PASS  read.agentByExternalReference[eip155:84532].parameter  the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.agentByExternalReference[eip155:84532].return     return bytes are identical\n  PASS  read.ownerOfKey[eip155].target                         the read targets the registry entrypoint the receipt names\n  PASS  read.ownerOfKey[eip155].module                         module reference matches\n  PASS  read.ownerOfKey[eip155].parameter                      the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.ownerOfKey[eip155].return                         return bytes are identical\n  PASS  read.agentByExternalReference[eip155].target           the read targets the registry entrypoint the receipt names\n  PASS  read.agentByExternalReference[eip155].module           module reference matches\n  PASS  read.agentByExternalReference[eip155].parameter        the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.agentByExternalReference[eip155].return           return bytes are identical\n  PASS  read.getMetadata.target                                the read targets the registry entrypoint the receipt names\n  PASS  read.getMetadata.module                                module reference matches\n  PASS  read.getMetadata.parameter                             the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.getMetadata.return                                return bytes are identical\n  PASS  reads.coverage                                         ownerOfKey and agentByExternalReference were read for every accepted namespace (eip155:84532, eip155)\n  PASS  verdict.reevaluated                                    the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes; the mandate is absent\n  PASS  recorder.signature                                     signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6\n  PASS  recorder.accountable                                   the recorder key is bound to an active agent (token 5d06000000000000) owned by 3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs at block height 51885182, under eip155\n  PASS  settlement                                             the token emitted AuthorizationUsed for this authorizer and nonce\nresult: PASS\n",
+    "refusal": "receipt 655f0d33d6672ee33ed0525486bef2ee399bbf271c8468498593681d044e826f\n  PASS  receipt.id                                             id matches the canonical body\n  PASS  policy.hash                                            policy hash matches\n  PASS  payment.snapshot                                       the recorded payment reproduces, including the EIP-712 digest\n  PASS  payment.signer                                         the recovered key and address match\n  PASS  payment.verdict                                        the payment-level outcome reproduces\n  PASS  binding.accepted                                       the accepted namespaces are those of the policy: eip155:84532, eip155\n  PASS  chain.registry                                         the receipt reads the registry contracts this verifier trusts\n  PASS  chain.genesis                                          genesis hash and network id match\n  PASS  chain.block                                            the block is finalized and its height and slot time match\n  SKIP  chain.nodes                                            informational, not used for the verdict: primary grpc.testnet.concordium.com:20000 (tls)\n  PASS  modules.trusted                                        every module the receipt reads is in this verifier's trusted set\n  PASS  read.ownerOfKey[eip155:84532].target                   the read targets the registry entrypoint the receipt names\n  PASS  read.ownerOfKey[eip155:84532].module                   module reference matches\n  PASS  read.ownerOfKey[eip155:84532].parameter                the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.ownerOfKey[eip155:84532].return                   return bytes are identical\n  PASS  read.agentByExternalReference[eip155:84532].target     the read targets the registry entrypoint the receipt names\n  PASS  read.agentByExternalReference[eip155:84532].module     module reference matches\n  PASS  read.agentByExternalReference[eip155:84532].parameter  the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.agentByExternalReference[eip155:84532].return     return bytes are identical\n  PASS  read.ownerOfKey[eip155].target                         the read targets the registry entrypoint the receipt names\n  PASS  read.ownerOfKey[eip155].module                         module reference matches\n  PASS  read.ownerOfKey[eip155].parameter                      the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.ownerOfKey[eip155].return                         return bytes are identical\n  PASS  read.agentByExternalReference[eip155].target           the read targets the registry entrypoint the receipt names\n  PASS  read.agentByExternalReference[eip155].module           module reference matches\n  PASS  read.agentByExternalReference[eip155].parameter        the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.agentByExternalReference[eip155].return           return bytes are identical\n  PASS  read.agentOf.target                                    the read targets the registry entrypoint the receipt names\n  PASS  read.agentOf.module                                    module reference matches\n  PASS  read.agentOf.parameter                                 the read was about the recovered key (or the token, and for a metadata read the mandate key)\n  PASS  read.agentOf.return                                    return bytes are identical\n  PASS  reads.coverage                                         ownerOfKey and agentByExternalReference were read for every accepted namespace (eip155:84532, eip155)\n  PASS  verdict.reevaluated                                    the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes; context is revoked\n  PASS  recorder.signature                                     signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6\n  PASS  recorder.accountable                                   the recorder key is bound to an active agent (token 5d06000000000000) owned by 3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs at block height 51885280, under eip155\n  SKIP  settlement                                             no settlement addendum\nresult: PASS\n"
+  },
+  "gateLimits": {
+    "client": {
+      "capacity": 20,
+      "refillPerSecond": 0.5,
+      "maxKeys": 10000
+    },
+    "payer": {
+      "capacity": 10,
+      "refillPerSecond": 0.2,
+      "maxKeys": 10000
+    },
+    "throttleReceipt": {
+      "capacity": 1,
+      "refillPerSecond": 0.016666666666666666,
+      "maxKeys": 10000
+    },
+    "cheapRefusalReceipt": {
+      "capacity": 5,
+      "refillPerSecond": 0.1,
+      "maxKeys": 10000
+    },
+    "maxConcurrentResolves": 4
+  },
+  "receiptFormat": {
+    "frozen": "2026-12-04",
+    "schemaSha256": "7abd89cf67f03fe049424566531003437f5f4dd94d8b05604d44d3dd304bbbcc",
+    "vectors": 33,
+    "verdictReasons": [
+      "accountable",
+      "precheck_failed",
+      "unsupported_signature",
+      "signature_mismatch",
+      "key_not_bound",
+      "key_revoked",
+      "key_bound_no_active_agent",
+      "owner_mismatch",
+      "pin_mismatch",
+      "chain_read_failed",
+      "rate_limited",
+      "binding_conflict",
+      "module_untrusted",
+      "mandate_violation",
+      "mandate_required",
+      "attestation_required",
+      "attestation_invalid",
+      "token_claim_missing",
+      "wallet_mismatch",
+      "token_invalid"
+    ]
+  },
+  "mcpLimits": {
+    "inFlight": 2,
+    "deadlineSeconds": 180
+  },
+  "service": {
+    "requestsPerMinute": {
+      "client": 30,
+      "account": 12
+    },
+    "sponsoredPerDay": {
+      "account": 6,
+      "client": 12,
+      "global": 90
+    },
+    "challengeTtlSeconds": 120,
+    "challengesMaxOpen": 2000,
+    "challengesMaxPerAccount": 5,
+    "sponsorDailyCcd": 2000,
+    "gasDailyEth": "0.005",
+    "maxPaymentAtomic": 1000,
+    "maxOwnerExpirySeconds": 600,
+    "sponsoredCalls": [
+      {
+        "name": "CIS-8.registerExternalKey",
+        "registry": "keyRegistry",
+        "maxEnergy": 6000
+      },
+      {
+        "name": "CIS-8004.register",
+        "registry": "agentRegistry",
+        "maxEnergy": 10000
+      },
+      {
+        "name": "CIS-8004.setAgentWallet",
+        "registry": "agentRegistry",
+        "maxEnergy": 7000
+      },
+      {
+        "name": "CIS-8004.setMetadata",
+        "registry": "agentRegistry",
+        "maxEnergy": 8000
+      },
+      {
+        "name": "CIS-8004.revoke",
+        "registry": "agentRegistry",
+        "maxEnergy": 7000
+      }
+    ]
+  },
+  "tests": {
+    "date": "2026-12-04",
+    "name": "full suite (follow-final4)",
+    "total": 2924,
+    "passed": 2917,
+    "failed": 0,
+    "skipped": 7,
+    "files": 122
+  },
+  "threatModel": {
+    "invariants": 67,
+    "actors": 21
+  },
+  "evidence": {
+    "folders": 17,
+    "files": 425,
+    "receipts": 143,
+    "olderFormat": [
+      {
+        "path": "native-rail/native-payments/receipt-ccd-accept.json",
+        "family": "native"
+      },
+      {
+        "path": "native-rail/native-payments/receipt-refuse-not-the-wallet.json",
+        "family": "native"
+      },
+      {
+        "path": "native-rail/native-payments/data/receipts/receipts.jsonl:2",
+        "family": "native"
+      },
+      {
+        "path": "native-rail/native-payments/data/receipts/receipts.jsonl:5",
+        "family": "native"
+      },
+      {
+        "path": "native-rail/native-payments/data/receipts/receipts.jsonl:6",
+        "family": "native"
+      },
+      {
+        "path": "native-rail/native-payments/data/receipts/receipts.jsonl:7",
+        "family": "native"
+      },
+      {
+        "path": "attestation/accept-receipt.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-record/697ed4d1d070d7cdf52c6c615b59d1d7cbbce4efeb7bd175f60cbc9900f9f31f.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-record/db10645035ff313ce0a4961824e23fd7bf7350384d70596c872c37e2cfa8e2b0.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-require/23f9271655a5cbdf12a5d3873e9810e5650f4e2a104cf60accf2e48a567d9581.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-require/26d92359965e7005af3018064d71b1f15be30d0909d16b59cd214de95a94d69b.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-require/53dc17f4088637024ddbda3d86bd9fa6da976babc9fb173fce69294d775e00e7.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-require/7e94a1123d04b53eab7fff4fe0dd520e4068ef2428fe517fca639c74a9cd9b1e.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/receipts-require/8eed010ba860172fa7a7dcd761c5e2ecf447249b58120ccbb6ec040c45fe5557.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/verdicts/record-country-excludes-receipt.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/verdicts/require-country-excludes-receipt.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/verdicts/require-max-age-60-receipt.json",
+        "family": "attestation"
+      },
+      {
+        "path": "attestation/verdicts/require-valid-control-receipt.json",
+        "family": "attestation"
+      }
+    ],
+    "transactions": {
+      "baseSepolia": 17,
+      "concordiumTestnet": 34
+    },
+    "liveReplay": {
+      "pass": 35,
+      "skip": 1,
+      "warn": 0,
+      "fail": 0
+    }
+  },
+  "networks": [
+    {
+      "name": "testnet",
+      "genesisHash": "4221332d34e1694168c2a0c0b3fd0f273809612cb13d000d5c2e00e85f50f796",
+      "keyRegistry": {
+        "index": "12801",
+        "subindex": "0"
+      },
+      "agentRegistry": {
+        "index": "12802",
+        "subindex": "0"
+      },
+      "trustedKeyModules": ["3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd"],
+      "trustedAgentModules": ["0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"],
+      "endpoints": ["grpc.testnet.concordium.com:20000"],
+      "defaultEvmChain": "84532"
+    },
+    {
+      "name": "mainnet",
+      "genesisHash": "9dd9ca4d19e9393877d2c44b70f89acbfc0883c2243e5eeaecc0d1cd0503f478",
+      "keyRegistry": {
+        "index": "10081",
+        "subindex": "0"
+      },
+      "agentRegistry": {
+        "index": "10082",
+        "subindex": "0"
+      },
+      "trustedKeyModules": ["3236c12fade1b559935906df2e0e43a372234eac5d40599d6e6cb12cdd6b9afd"],
+      "trustedAgentModules": ["0e57473715d1c2a364fa626b8783688db32b7fac9d0e2fc97043da91e1a7d3eb"],
+      "endpoints": ["grpc.mainnet.concordium.software:20000"],
+      "defaultEvmChain": "1"
+    }
+  ],
+  "cli": {
+    "commands": [
+      {
+        "name": "resolve",
+        "summary": "Resolve the accountable agent behind an x402 payment and print a receipt"
+      },
+      {
+        "name": "replay",
+        "summary": "Replay a receipt against the chain and report each check"
+      },
+      {
+        "name": "bind",
+        "summary": "Bind an agent key to a Concordium account: request, sign, verify, status"
+      },
+      {
+        "name": "modules",
+        "summary": "Print the module each registry runs, and whether it is trusted"
+      },
+      {
+        "name": "mandate",
+        "summary": "Build an owner mandate value, or check one against a payment"
+      },
+      {
+        "name": "card",
+        "summary": "Check the agent card and badge of a CIS-8004 agent (off the payment path)"
+      },
+      {
+        "name": "key",
+        "summary": "Look up an EVM public key in the CIS-8 key registry (testnet or mainnet, read only)"
+      },
+      {
+        "name": "link",
+        "summary": "Check the two-way link between a CIS-8004 agent and an ERC-8004 agent (read only)"
+      },
+      {
+        "name": "attest",
+        "summary": "build or check an owner attribute attestation (age, ID document, country)"
+      },
+      {
+        "name": "log",
+        "summary": "Verify a seller's hash-chained receipt log and its anchors"
+      },
+      {
+        "name": "audit",
+        "summary": "Hold a paying agent's own log against a seller's receipts and flag an omission"
+      },
+      {
+        "name": "bundle",
+        "summary": "Build or verify a dispute case file: receipts, the log segment with its anchors, and the agent log"
+      }
+    ]
+  },
+  "mcp": {
+    "tools": ["resolve_payment", "replay_receipt", "key_status", "check_payee", "check_card", "verify_bundle"]
+  },
+  "node": "22.x"
+}
