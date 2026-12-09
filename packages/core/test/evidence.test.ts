@@ -331,8 +331,9 @@ describe('links and citations', () => {
       expect(text, name).not.toMatch(/\/\/[a-z0-9-]+\.ccdexplorer\.io/);
     }
     expect(wrong).toEqual([]);
-    // the README's 31 and 16 before the live run, the README's three rows for it and the three of its own README
-    expect(exact).toBe(31 + 16 + 3 + 3);
+    // the evidence README's 31 and 16 before the live run, its three rows for it and the three of the live run's own README, and the
+    // seven of the root README: the badge, the three of its claims table and the three of the steps of the live run
+    expect(exact).toBe(31 + 16 + 3 + 3 + 7);
   });
 
   it('the form check can fail: a subdomain link, a link without a hash, and a mainnet link for a testnet transaction are not the form', () => {

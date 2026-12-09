@@ -1,34 +1,431 @@
+<!-- BANNER -->
+
 # Allegedly Autonomous
 
-An AI agent that pays from its own EVM key, for example on Base, is normally just an address. Allegedly Autonomous takes the address and signature that an x402 payment already carries, recovers the signer's public key, and looks that key up in the Concordium key registry (CIS-8) and agent registry (CIS-8004), reading straight from a Concordium node. It checks that a registered, active agent with a matching Concordium owner stands behind the key, and it records the result as a receipt that anyone can replay against the chain later.
+**Autonomy, with a paper trail.**
+
+An AI agent that pays from its own key is, on chain, just an address. Allegedly Autonomous recovers the key behind an x402 payment, looks it up in two Concordium contracts (the CIS-8 key registry and the CIS-8004 agent registry) at one finalized block, and writes the result down as a receipt that anyone can replay against the chain. If an active agent with a matching owner stands behind the key, the payment resolves to someone accountable. If the owner revokes the agent, the same key is refused, with a receipt that says why.
 
 This is traceability plus evidence, not enforcement. It cannot unmask the owner, freeze funds or stop a payment by itself. A receipt records what was resolved at one finalized block. It is not proof that a payment settled.
 
-## Status
+[![App: live on testnet](https://img.shields.io/badge/app-live%20on%20testnet-E8B931?labelColor=0D0D0B)](https://allegedly-autonomous.vercel.app/app)
+[![Concordium testnet](https://img.shields.io/badge/Concordium-testnet-ECE7DC?labelColor=0D0D0B)](https://ccdexplorer.io/testnet/transaction/4d999a9420dddce63c631500ba2581a8b1bfcb93132d6ca9b91c6272e3a86cc1)
+[![Base Sepolia](https://img.shields.io/badge/Base-Sepolia-ECE7DC?labelColor=0D0D0B)](https://sepolia.basescan.org/tx/0xd63abdbb2567840a8667305950c727a64c6c4145a3a678a999964eb03fd6e25f)
+[![Receipt v2 frozen 2026-12-04](https://img.shields.io/badge/receipt%20v2-frozen%202026--12--04-ECE7DC?labelColor=0D0D0B)](spec/receipt-v2-history.md)
+[![Tests: 3,347 passed, 7 skipped](https://img.shields.io/badge/tests-3%2C347%20passed%2C%207%20skipped-8FB98B?labelColor=0D0D0B)](evidence/test-runs/summary.md)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-ECE7DC?labelColor=0D0D0B)](LICENSE)
 
-Built for the Concordium Trusted Agents Hackathon. It runs on Concordium testnet, with Base Sepolia for payments. Mainnet is read only (see "Mainnet, read only").
+**Status:** live on Concordium testnet, with payments on Base Sepolia. The two registries are the CIS-8 key registry `12801` and the CIS-8004 agent registry `12802`. Receipt format version 2 has been frozen since 2026-12-04. The testnet identity is self-asserted: the testnet identity provider checks no document, so an owner on testnet says nothing about a real person. See [What a receipt proves, and what it does not](#what-a-receipt-proves-and-what-it-does-not).
 
-The testnet identity is self-asserted. The testnet identity provider issues an identity from a form filled with made-up attributes and checks no document, so on testnet "identity-backed owner" says nothing about a real person.
+<p align="center">
+<a href="https://allegedly-autonomous.vercel.app/app">Live app</a> ·
+<a href="https://allegedly-autonomous.vercel.app/app/verify">Verifier</a> ·
+<a href="https://allegedly-autonomous.vercel.app/docs">Docs</a> ·
+<!-- VIDEO_URL -->Demo video (link added at submission) ·
+<a href="evidence/README.md">Evidence</a> ·
+<a href="spec/threat-model.md">Threat model</a> ·
+<a href="spec/">Spec</a>
+</p>
 
-What exists today is the core library, the command line tool (twelve commands), a seller-side gate, the key binding helpers, an MCP server, and a demo seller with a minimal paying agent and operator tools. `apps/web` is a placeholder for the owner and counterparty consoles.
+**Contents:** [For reviewers](#for-reviewers) · [The problem](#the-problem) · [How it works: the live run of 9 December 2026](#how-it-works-the-live-run-of-9-december-2026) · [What a receipt proves, and what it does not](#what-a-receipt-proves-and-what-it-does-not) · [Verify it yourself](#verify-it-yourself) · [Architecture](#architecture) · [The numbers](#the-numbers) · [Evidence, the threat model and the known limits](#evidence-the-threat-model-and-the-known-limits) · [Build from source and run locally](#build-from-source-and-run-locally) · [Repository layout](#repository-layout) · [Reference](#reference) · [Hackathon rules and disclosure](#hackathon-rules-and-disclosure)
 
-## What is in the repo
+## For reviewers
 
-| Path               | What it is                                                                                                                                                     |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `packages/core`    | The library: x402 payment checks, key recovery, the chain reader, the resolver, receipts and replay. Runs in Node and in browsers.                             |
-| `packages/cli`     | The `allegedly` command line tool: `resolve`, `replay`, `bind`, `key`, `card`, `link`, `mandate`, `attest`, `modules`, `bundle`, `log` and `audit`. Node only. |
-| `packages/binding` | The binding proof file format and its checker, and the registry contract parameters. Pure functions: it signs and sends nothing.                               |
-| `packages/gate`    | The seller-side gate for x402 payments: x402 resource server hooks, throttling, trust on first use, signed receipts and a store.                               |
-| `packages/mcp`     | A read-only MCP server (stdio): six tools over the resolver, the replay, the card check, the payee check and the bundle verifier.                              |
-| `apps/web`         | Placeholder for the owner and counterparty consoles.                                                                                                           |
-| `apps/demo`        | A demo seller on Base Sepolia that uses the gate, a minimal headless paying agent, and an operator tool for the Concordium side.                               |
-| `evidence/`        | What the system did on the live testnets, as files, with an index of claims and transactions (`evidence/README.md`).                                           |
-| `spec/`            | The receipt and binding proof JSON Schemas, test vectors and Python verifiers.                                                                                 |
+**In three lines.**
 
-## Quick start
+- **What it is:** a way to tie an AI agent's payment key to an owner on Concordium, so that a payment made with that key resolves to an accountable owner, and each resolution is kept as a receipt that anyone can replay from the chain.
+- **What is live:** the case-file app, the in-browser verifier and the docs on the site linked above; the two registries on Concordium testnet; a public service that sponsors the owner's Concordium fees and gates one paid route; and a recorded live run of 9 December 2026 with real wallets.
+- **What to run first:** one command replays the live run's payment receipt against Concordium testnet and Base Sepolia (below). It reads the chain and sends nothing.
 
-You need Node 22 or newer and pnpm, which is provided through corepack.
+### At a glance
+
+| What                    | Value                                                                                                                                                                           |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Built for               | The Concordium Trusted Agents Hackathon (December 2026)                                                                                                                         |
+| Chains                  | Concordium testnet (owners, registries, anchors) and Base Sepolia (USDC payments)                                                                                               |
+| Registries              | CIS-8 key registry `12801,0` and CIS-8004 agent registry `12802,0` on testnet; `10081` and `10082` on mainnet, read only                                                        |
+| Trusted modules         | `3236c12f…` (CIS-8) and `0e574737…` (CIS-8004): a registry running any other module is refused                                                                                  |
+| Receipt                 | Version 2, frozen 2026-12-04, schema SHA-256 `7abd89cf67f03fe049424566531003437f5f4dd94d8b05604d44d3dd304bbbcc`, 33 test vectors, 20 verdict reasons                            |
+| Payments                | x402 `exact` scheme: an EIP-3009 USDC authorization on Base Sepolia (0.001 USDC per paid call), and a native Concordium rail                                                    |
+| Mainnet                 | The app and demo run on Concordium testnet. The verifier can read the registries on mainnet, but this project sends no mainnet transactions, and binding on mainnet is refused. |
+| Languages               | TypeScript (Node 22 or newer, a pnpm workspace); Python verifiers that use only the standard library                                                                            |
+| Entry points            | `pnpm allegedly <command>` (12 commands), an MCP server (6 tools), the libraries `@allegedly-autonomous/core`, `binding` and `gate`, and the site in `apps/web`                 |
+| The final full test run | 3,354 tests on 2026-12-09: 3,347 passed, 0 failed, 7 skipped (opt-in live-network tests), 147 test files                                                                        |
+| Licence                 | MIT                                                                                                                                                                             |
+
+### What is live, and where
+
+| What               | Where                                                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The case-file app  | [allegedly-autonomous.vercel.app/app](https://allegedly-autonomous.vercel.app/app): the whole lifecycle in eight steps with your own wallets, on testnet                     |
+| The verifier       | [allegedly-autonomous.vercel.app/app/verify](https://allegedly-autonomous.vercel.app/app/verify): replay a receipt in the browser, from a Concordium node                    |
+| The docs           | [allegedly-autonomous.vercel.app/docs](https://allegedly-autonomous.vercel.app/docs): 18 pages, from "Try it" to the threat model                                            |
+| The public service | One service behind the site (a seller with its gate, a facilitator and a fee sponsor). The browser reaches it only through the site's own forwarder; its code is `apps/demo` |
+| The registries     | Concordium testnet contracts `12801` and `12802`, read by every receipt                                                                                                      |
+| The recorded run   | [`evidence/live-run-2026-12-09/`](evidence/live-run-2026-12-09/README.md): two receipts and three Concordium transactions plus a Base Sepolia settlement, from the live site |
+
+That the site and the service are up is the author's statement; what the repository can prove about them is the recorded run and the files below.
+
+### Check a receipt in one command
+
+You need Node 22 or newer. This reads a public Concordium testnet node and Base Sepolia, read only, and sends nothing.
+
+```
+corepack enable
+pnpm install --frozen-lockfile
+pnpm build
+pnpm allegedly replay evidence/live-run-2026-12-09/live-payment-receipt.json --evm-rpc https://sepolia.base.org
+```
+
+The output below is the recorded one (`evidence/live-run-2026-12-09/live-payment-replay-online.txt`), shortened where marked:
+
+```
+receipt 4777cac78b25fc89c2d24f0bcdfe5360c55a28a2d52e77b261947db7391d1142
+  PASS  receipt.id                                             id matches the canonical body
+  PASS  policy.hash                                            policy hash matches
+  PASS  payment.snapshot                                       the recorded payment reproduces, including the EIP-712 digest
+  PASS  payment.signer                                         the recovered key and address match
+  PASS  payment.verdict                                        the payment-level outcome reproduces
+  PASS  chain.registry                                         the receipt reads the registry contracts this verifier trusts
+  PASS  chain.genesis                                          genesis hash and network id match
+  PASS  chain.block                                            the block is finalized and its height and slot time match
+...
+  PASS  verdict.reevaluated                                    the verdict, pin result, decoded fields and matched namespace reproduce from the recorded bytes; the mandate is absent
+  PASS  recorder.signature                                     signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6
+  PASS  recorder.accountable                                   the recorder key is bound to an active agent (token 5d06000000000000) owned by 3aazMFk2EmNPwzjhPtwKB4vzdAPCD1ygFYpaetn7RQB1z8ohFs at block height 51885182, under eip155
+  PASS  settlement                                             the token emitted AuthorizationUsed for this authorizer and nonce
+result: PASS
+```
+
+That run is 35 passes and 1 skip (`chain.nodes`, which is informational), 0 warnings, 0 failures. The same replay runs in your browser at [`/app/verify`](https://allegedly-autonomous.vercel.app/app/verify).
+
+### Claims and where to check them
+
+| Claim                                                                                                                               | Where to check it                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A payment resolves to an owner only when an Active key and an Active agent of the same owner stand behind it at one finalized block | Threat model invariant 1 in [`spec/threat-model.md`](spec/threat-model.md); `packages/core/test/decide-v2.test.ts` and `packages/core/test/fuzz/decide.fuzz.test.ts`; the live payment receipt [`evidence/live-run-2026-12-09/live-payment-receipt.json`](evidence/live-run-2026-12-09/live-payment-receipt.json), replayed by the command above                                                              |
+| The same key is refused once its owner revokes the agent                                                                            | [`evidence/live-run-2026-12-09/live-refusal-receipt.json`](evidence/live-run-2026-12-09/live-refusal-receipt.json) (verdict `key_bound_no_active_agent`); the revoke is Concordium transaction [`1abc187c…`](https://ccdexplorer.io/testnet/transaction/1abc187c8010a68a6dfbb6772908e1e779b887312d9b6d7cef95448049f9a525); the replay output is `evidence/live-run-2026-12-09/live-refusal-replay-online.txt` |
+| Each receipt id is the SHA-256 of its canonical body, and the recorder signed it                                                    | `evidence/live-run-2026-12-09/live-offline-verify.txt` (no chain read); [`spec/receipt-v2.schema.json`](spec/receipt-v2.schema.json); `packages/core/test/evidence.test.ts`, which recomputes every id and checks every signature of the 143 receipts in `evidence/`                                                                                                                                          |
+| A receipt can be replayed from the chain without trusting the seller                                                                | `pnpm allegedly replay <receipt.json>`; the [Verifying a receipt](https://allegedly-autonomous.vercel.app/docs/verifying-a-receipt) docs page; the recorded outputs `evidence/live-run-2026-12-09/live-payment-replay-online.txt` and `live-refusal-replay-online.txt`                                                                                                                                        |
+| The settlement the payment receipt names is a real Base Sepolia transaction                                                         | [`0xd63abdbb…`](https://sepolia.basescan.org/tx/0xd63abdbb2567840a8667305950c727a64c6c4145a3a678a999964eb03fd6e25f), and the replay check `settlement`, which passes                                                                                                                                                                                                                                          |
+| The owner's key binding and the agent registration are Concordium transactions                                                      | [`4d999a94…`](https://ccdexplorer.io/testnet/transaction/4d999a9420dddce63c631500ba2581a8b1bfcb93132d6ca9b91c6272e3a86cc1) (`CIS-8.registerExternalKey`) and [`3999cb08…`](https://ccdexplorer.io/testnet/transaction/3999cb085b012791126f57584ea79377360aa4d2c5031b7bbb560e08ecfca81b) (`CIS-8004.register`)                                                                                                 |
+| Receipt version 2 is frozen                                                                                                         | [`spec/receipt-v2.schema.sha256`](spec/receipt-v2.schema.sha256), [`spec/receipt-v2-history.md`](spec/receipt-v2-history.md); `packages/core/test/schema-freeze.test.ts` fails if the schema changes                                                                                                                                                                                                          |
+| An independent implementation agrees with the TypeScript one                                                                        | `python3 -I spec/verify_vectors.py spec/vectors/receipt-v2.vectors.json` (standard library only); recorded in `evidence/verifiers/python-receipt-v2.txt`                                                                                                                                                                                                                                                      |
+| A registry that runs a module outside the trusted set is refused                                                                    | Invariant 5 in the threat model; `packages/core/test/modules.test.ts`; `evidence/module-trust-and-failover/`                                                                                                                                                                                                                                                                                                  |
+| A key can move to a new key with the same owner, with no moment when both are accepted                                              | `evidence/key-rotation/`; the threat model                                                                                                                                                                                                                                                                                                                                                                    |
+| The seller's receipt log is anchored on Concordium, and a missing receipt is detected                                               | `evidence/receipt-log-and-bundles/` (`log-verify-online.txt`, `audit-copy-omitted-receipt-2.txt`, `bundle-verify-tampered.txt`)                                                                                                                                                                                                                                                                               |
+| The native Concordium rail works with a sponsored transaction                                                                       | `evidence/native-rail/`                                                                                                                                                                                                                                                                                                                                                                                       |
+| The mainnet registries are only read, and binding on mainnet is refused                                                             | `packages/core/src/networks.ts` (the mainnet registries), `packages/cli/src/commands/bind.ts` (the refusal), `evidence/mainnet-and-conformance/`                                                                                                                                                                                                                                                              |
+| Each guard is checked by removing it and watching tests fail                                                                        | `evidence/mutations/index.md` (68 records)                                                                                                                                                                                                                                                                                                                                                                    |
+| The test counts                                                                                                                     | [`evidence/test-runs/summary.md`](evidence/test-runs/summary.md), the row `full suite (final)` of 2026-12-09                                                                                                                                                                                                                                                                                                  |
+| No key or secret value is committed                                                                                                 | [`.env.example`](.env.example) holds names only (a test pins it); [`scripts/secrets-sweep.mjs`](scripts/secrets-sweep.mjs) is the sweep the owner runs before the repository goes public                                                                                                                                                                                                                      |
+
+## The problem
+
+An agent that pays with x402 signs a payment authorization with an EVM key. The seller sees an address and a signature. Nothing says who stands behind the key: whether a person or an organisation controls the agent, whether anyone can be asked about it, or whether the same party is behind a hundred other keys. Today that is a matter of trust in the agent's operator, and a seller has nothing to check.
+
+Concordium has the other half. Its accounts are backed by an identity, and its smart contracts can hold a public registry. So the owner is a **Concordium account**, and the link between that owner and the agent's Base key is recorded on Concordium, where a seller (or anyone) can read it without asking the agent. A payment on Base is resolved against that record, at one finalized Concordium block, and the answer is kept as a receipt.
+
+Two limits shape the claim, and the rest of this page repeats them: on testnet the identity provider checks no document, so "identity-backed owner" describes the mechanism and says nothing about a real person; and a receipt says what the registries showed at one block, not that money moved.
+
+### What lives on Concordium
+
+| Contract (testnet)                 | What it holds                                                                                                                                                                                | Written by                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| CIS-8 key registry, `12801,0`      | A key, named by its type, namespace (`eip155:84532` for Base Sepolia) and public key, with the Concordium account that owns it and whether the binding is active                             | The owner, with a proof the agent's key signed |
+| CIS-8004 agent registry, `12802,0` | An agent: its owner, whether it is active or revoked, the key it points at (an external reference), and optional metadata (an owner mandate, an attestation anchor, a card address and hash) | The owner                                      |
+| Receipt-log anchors                | The head of a seller's hash-chained receipt log, in one register-data transaction of 81 bytes                                                                                                | The seller, from its own account               |
+
+Every read is a contract call on a finalized block, so the receipt can name the block and a verifier can make the same calls. See the [Registries and addresses](https://allegedly-autonomous.vercel.app/docs/registries-and-addresses) docs page for the module references, the genesis hashes and the namespaces.
+
+## How it works: the live run of 9 December 2026
+
+This is the first complete manual run on the live site, between about 15:20 and 15:30 UTC, with real wallets (the Concordium Wallet for Web and MetaMask) against the public service. Every step of the app passed. The two receipts it produced are kept unchanged, byte for byte, in [`evidence/live-run-2026-12-09/`](evidence/live-run-2026-12-09/README.md), and they are the verifier's samples S5 and S6. The steps are the app's own, A to H.
+
+The owner is the Concordium account `3KQ3JmhB4dHvroZDZX62qLLkJZxeJwaHUSdjeRGM7JyNHByfhw`. The agent's key is the MetaMask account `0xEF15cc007C244B208892BbDf3c898e1844EdDF1e`.
+
+| Step | The app says                     | What happened                                                                                                                                                                                                                                                                                          | Proof                                                                                                                                                                                                                                                                  |
+| ---- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A    | Connect both wallets             | The owner's Concordium account and the agent's MetaMask account are connected. No key leaves a wallet: the page only asks each wallet to sign.                                                                                                                                                         | None needed: nothing is sent.                                                                                                                                                                                                                                          |
+| B    | Sign the binding proof           | MetaMask signs two messages with the agent's key: one that reveals its public key, and the binding proof, which names the owner account, the key registry and the chain `eip155:84532`. The page checks the proof before anything is sent.                                                             | The proof format and its checker: `spec/binding-proof-v2.schema.json`, `packages/binding`.                                                                                                                                                                             |
+| C    | Bind the key, register the agent | Two sponsored transactions put the key and the agent on Concordium testnet. For each, the owner's wallet signs a request, then approves the transaction. The sponsor pays the fees.                                                                                                                    | Bind: [`4d999a94…`](https://ccdexplorer.io/testnet/transaction/4d999a9420dddce63c631500ba2581a8b1bfcb93132d6ca9b91c6272e3a86cc1). Register: [`3999cb08…`](https://ccdexplorer.io/testnet/transaction/3999cb085b012791126f57584ea79377360aa4d2c5031b7bbb560e08ecfca81b) |
+| D    | Check the seller                 | The seller says who stands behind its address. The page resolves that claim against the registries from the browser, so it does not rely on the seller's word.                                                                                                                                         | The payee check: the [Public service API](https://allegedly-autonomous.vercel.app/docs/public-service-api) docs page.                                                                                                                                                  |
+| E    | Pay 0.001 USDC                   | MetaMask signs an EIP-3009 authorization. The seller's gate resolves the key to the owner and accepts; the facilitator settles on Base Sepolia and pays the gas. Receipt `4777cac7…`, verdict `accept`, reason `accountable`, read at finalized block 51885182 (2026-12-09T15:23:52.361Z).             | Settlement [`0xd63abdbb…`](https://sepolia.basescan.org/tx/0xd63abdbb2567840a8667305950c727a64c6c4145a3a678a999964eb03fd6e25f); receipt [`live-payment-receipt.json`](evidence/live-run-2026-12-09/live-payment-receipt.json)                                          |
+| F    | Replay the receipt               | The browser makes every chain read the receipt recorded again, from a Concordium node, and compares the bytes: 35 checks pass and 1 is informational.                                                                                                                                                  | [`live-payment-replay-online.txt`](evidence/live-run-2026-12-09/live-payment-replay-online.txt)                                                                                                                                                                        |
+| G    | Revoke the agent                 | The owner ends the agent with one more sponsored transaction.                                                                                                                                                                                                                                          | Revoke: [`1abc187c…`](https://ccdexplorer.io/testnet/transaction/1abc187c8010a68a6dfbb6772908e1e779b887312d9b6d7cef95448049f9a525)                                                                                                                                     |
+| H    | Pay again, be refused            | The same key pays the same seller. Once the revocation is visible at a finalized block, the key resolves to no active agent and the seller refuses it. Receipt `655f0d33…`, verdict `refuse`, reason `key_bound_no_active_agent`, finalized block 51885280 (2026-12-09T15:27:08.361Z). No money moved. | [`live-refusal-receipt.json`](evidence/live-run-2026-12-09/live-refusal-receipt.json), [`live-refusal-replay-online.txt`](evidence/live-run-2026-12-09/live-refusal-replay-online.txt)                                                                                 |
+
+All three Concordium transactions were read back from a testnet node for the evidence folder: each is finalized, each is an account transaction of the type update from the owner account, and each names its entrypoint. The refusal receipt has no settlement: the seller refused before any settlement was attempted, so no Base Sepolia transaction belongs to it. The full receipt ids are `4777cac78b25fc89c2d24f0bcdfe5360c55a28a2d52e77b261947db7391d1142` (payment) and `655f0d33d6672ee33ed0525486bef2ee399bbf271c8468498593681d044e826f` (refusal), both signed by the recorder `0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6`.
+
+The first online replay of the refusal receipt had one failed check, `recorder.accountable`: the public node did not answer within the verifier's 5 second limit. That is a network failure, not a finding about the receipt. It is kept as it was in [`live-refusal-replay-online-first-attempt-node-timeout.txt`](evidence/live-run-2026-12-09/live-refusal-replay-online-first-attempt-node-timeout.txt), and the replay was run again.
+
+### Binding the key (steps B and C)
+
+```mermaid
+sequenceDiagram
+    participant Owner as Owner wallet
+    participant Agent as Agent key in MetaMask
+    participant App as The app
+    participant Sponsor as Fee sponsor
+    participant Node as Concordium node
+    Agent->>App: signs a binding proof that names the owner account
+    App->>App: checks the proof before anything is sent
+    App->>Sponsor: asks to sponsor the unsigned bind transaction
+    Sponsor-->>App: a message to sign, bound to that account and transaction
+    Owner->>App: signs the message, which proves control of the account
+    App->>Sponsor: signature and transaction
+    Sponsor-->>App: the transaction with the sponsor signature on it
+    Owner->>Node: the wallet adds its signature and submits
+    Node-->>App: CIS-8 registerExternalKey finalized
+    Note over App,Node: the same steps register the agent in CIS-8004
+```
+
+### A gated payment (steps D, E and F)
+
+```mermaid
+sequenceDiagram
+    participant Agent as Agent
+    participant Seller as Seller and gate
+    participant Node as Concordium node
+    participant Fac as Facilitator
+    participant Base as Base Sepolia
+    Agent->>Seller: paid request with a signed USDC authorization
+    Seller->>Seller: recover the public key of the signer
+    Seller->>Node: read both registries at one finalized block
+    Node-->>Seller: key owner and agent status
+    Seller->>Seller: decide, write the receipt, sign it
+    Seller->>Fac: verify and settle, only if accepted
+    Fac->>Base: submit the transfer
+    Base-->>Fac: settled
+    Seller-->>Agent: the response, with the receipt id in X-Allegedly-Receipt
+    Seller->>Seller: attach the settlement to the receipt
+    Note over Agent,Node: anyone can later replay the reads of the receipt at the same block
+```
+
+### Revoke, then refusal (steps G and H)
+
+```mermaid
+sequenceDiagram
+    participant Owner as Owner wallet
+    participant Sponsor as Fee sponsor
+    participant Node as Concordium node
+    participant Agent as Agent
+    participant Seller as Seller and gate
+    Owner->>Sponsor: asks to revoke the agent
+    Sponsor-->>Owner: the revoke transaction, co-signed by the sponsor
+    Owner->>Node: the wallet submits the revoke
+    Node-->>Owner: finalized
+    Agent->>Seller: pays again with the same key
+    Seller->>Node: read both registries at the latest finalized block
+    Node-->>Seller: key bound, no active agent
+    Seller-->>Agent: 402, refused with key_bound_no_active_agent
+    Seller->>Seller: sign the refusal receipt, with no settlement
+```
+
+## What a receipt proves, and what it does not
+
+A receipt is a resolution record: at one finalized Concordium block, the key that signed an x402 authorization was or was not bound to an active registered agent with a matching owner. The threat model (`spec/threat-model.md`) lists the assets, the actors, 67 numbered invariants with the tests that enforce each, and the limits. The short version:
+
+| You can rely on                                                        | Because                                                                                                                                                                | Checked by                                                                      | It does not give you                                                                                              |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| An accepted payment had an Active key and an Active agent of one owner | The resolver accepts only on such a pair, read at one finalized block, with every read at the same block hash                                                          | Invariants 1 and 2; `allegedly replay`                                          | A stolen key is accepted as the agent until the owner revokes it                                                  |
+| The verdict can be derived again by anyone                             | The id is the SHA-256 of the RFC 8785 canonical body; every contract read is recorded and replayed byte for byte; the verdict is a pure function of the recorded bytes | `allegedly replay`, the Python verifiers, `packages/core/test/evidence.test.ts` | That the registries a receipt names are the right ones: a replay agrees with them, and that is all it says        |
+| The recorder signed this receipt                                       | An EIP-191 signature over the id; the recorder's own key is looked up in the registries (`recorder.accountable`)                                                       | `evidence/live-run-2026-12-09/live-offline-verify.txt`                          | A signature does not make a false verdict true: the replay must still agree with the chain                        |
+| A key bound to two owners is refused, not guessed                      | If two accepted namespaces hold key records of different owners and one is Active, the verdict is `binding_conflict`                                                   | Invariant 3                                                                     | Whoever holds a key can force `binding_conflict` refusals by binding it to their own account in another namespace |
+| An upgraded registry module is not trusted silently                    | The gate reads the module reference of each registry first and refuses a module outside the trusted set                                                                | Invariant 5; `allegedly modules`                                                | The trusted set is local, unsigned configuration                                                                  |
+| **Not claimed:** that the payment settled                              | Settlement is an unsigned addendum next to the signed body; a replay with an EVM node checks that the named transaction used the same authorization                    | The `settlement` check of a replay                                              | A receipt is not proof of payment. Think witness statement, not bank statement.                                   |
+| **Not claimed:** who the owner is                                      | On testnet the identity provider issues an identity from a form of made-up attributes                                                                                  | The testnet notes in the threat model                                           | "Identity-backed owner" says nothing about a real person on testnet                                               |
+| **Not claimed:** enforcement                                           | A gate that refuses only stops its own seller from accepting                                                                                                           | The threat model, section 1                                                     | It cannot unmask the owner, freeze funds or stop a payment by itself. Think smoke detector, not fire brigade.     |
+
+## Verify it yourself
+
+Three ways, from the least to the most setup. None needs to trust this repository's author or the service.
+
+### 1. In the browser
+
+Open [`/app/verify`](https://allegedly-autonomous.vercel.app/app/verify). Paste a receipt or a dispute bundle, load a receipt by its id (`/app/verify?receipt=<id>`), or pick one of the samples (S5 and S6 are the live run's two receipts). The replay runs in your browser against a Concordium node and lists every check it makes, with a plain line for each warning and skip. It shows the receipt as a card with only what the receipt holds, and it says "not replayed yet" until a replay has been made.
+
+### 2. On the command line
+
+Build first (`pnpm build`), then from the repository root:
+
+```
+pnpm allegedly replay evidence/live-run-2026-12-09/live-payment-receipt.json --evm-rpc https://sepolia.base.org
+pnpm allegedly replay evidence/live-run-2026-12-09/live-refusal-receipt.json
+pnpm allegedly bundle verify evidence/receipt-log-and-bundles/bundle-9806.json
+pnpm allegedly log verify evidence/receipt-log-and-bundles/data/receipts/receipt-log.jsonl --anchors evidence/receipt-log-and-bundles/data/receipts/log-anchors.jsonl --online
+python3 -I spec/verify_vectors.py spec/vectors/receipt-v2.vectors.json
+```
+
+A bundle is a dispute case file: the receipts of one relationship, the log segment that covers them with its anchors, and the paying agent's own log, in a manifest signed by the recorder. Offline it checks that the bundle is self-consistent, and the output says plainly that this is not the chain (`bundle-verify-offline.txt`):
+
+```
+  PASS  bundle.shape        the bundle has the form of a bundle
+  PASS  manifest.signature  the manifest is signed by 0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6, the recorder it names
+  PASS  parts.hashes        all 10 parts are the parts the manifest hashes, and nothing else is in the bundle
+  PASS  receipts            7 receipts: each is what its id says, is signed by its recorder, is safe to publish and is of the relationship
+```
+
+The same bundle with one character of one receipt changed fails, and names the receipt (`bundle-verify-tampered.txt`):
+
+```
+  FAIL  parts.hashes        receipt/c9e0bddfb42fff18ad3f60b44cc02fe927336b8084d3e74b87580f4d050e4e5e: its SHA-256 is not the one in the manifest
+  FAIL  receipts            receipt/c9e0bddfb42fff18ad3f60b44cc02fe927336b8084d3e74b87580f4d050e4e5e: its id is not the hash of its body
+```
+
+The recorded anchored-log check reads the anchor transactions from the chain (`log-verify-online.txt`):
+
+```
+  PASS  log.chain        10 entries form an unbroken chain from the first prev (64 zeros) to seq 10, head 6f7132e82c9b9bf674d7aa8438246dd59a43012b93463e121fcb63ac94d69ac3
+  PASS  anchors.offline  2 anchors: each head is the hash of the log's entry at its seq
+  PASS  anchors.online   2 anchor transactions are finalized, sent by the seller account they name, and carry exactly the claimed seq and head
+```
+
+The [Command line verifier](https://allegedly-autonomous.vercel.app/docs/command-line-verifier) docs page has the exit codes of every command, as the code has them.
+
+### 3. From an AI agent: the MCP server
+
+`packages/mcp` is a read-only Model Context Protocol server over stdio. It holds no key, signs nothing, sends no transaction and writes no file.
+
+| Tool              | Gives                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `resolve_payment` | The verdict and an unsigned version 2 receipt for an x402 payment                  |
+| `replay_receipt`  | The replay report, every check                                                     |
+| `key_status`      | A key's status under every accepted namespace, with the module check               |
+| `check_payee`     | Whether the address a seller asks to be paid at belongs to an accountable agent    |
+| `check_card`      | The card evidence for a CIS-8004 agent: the hash against the pinned one, the badge |
+| `verify_bundle`   | The verification report of a dispute bundle (offline means self-consistent only)   |
+
+Build with `pnpm build`, then add it to an MCP client:
+
+```json
+{
+  "mcpServers": {
+    "allegedly-autonomous": {
+      "command": "node",
+      "args": ["/absolute/path/to/allegedly-autonomous/packages/mcp/dist/bin.js"],
+      "env": {}
+    }
+  }
+}
+```
+
+In Claude Code: `claude mcp add allegedly-autonomous -- node /absolute/path/to/allegedly-autonomous/packages/mcp/dist/bin.js`. Text written by someone else (card fields, URIs, labels) is returned only inside a marked, capped, cleaned `untrusted` field; see the [MCP server](https://allegedly-autonomous.vercel.app/docs/mcp-server) docs page and the reference below. One difference from the command line: `verify_bundle` with `online` replays every receipt and reads every anchor, but does not check settlements against Base Sepolia, and the command line does when it is given an EVM endpoint.
+
+## Architecture
+
+The same drawing, with the same labels, is on the [Architecture](https://allegedly-autonomous.vercel.app/docs/architecture) docs page (hover a box there for what it does).
+
+```mermaid
+flowchart LR
+    subgraph Browser["Your browser"]
+        W1["Concordium wallet"]
+        App["The app and the verifier"]
+        W2["MetaMask, the agent key"]
+    end
+    subgraph Vercel["Vercel: this site"]
+        Pages["Pages, Next.js"]
+        Relay["Node relay"]
+        Fwd["Forwarder, /api/aa"]
+    end
+    subgraph Railway["Railway: the public service"]
+        Seller["Seller and gate"]
+        Fac["Facilitator, loopback only"]
+        Spon["Owner sponsor"]
+    end
+    subgraph CCD["Concordium testnet"]
+        Node["Public node"]
+        Reg["CIS-8 12801 and CIS-8004 12802"]
+    end
+    subgraph Base["Base Sepolia"]
+        USDC["USDC"]
+    end
+    W1 -->|"sign and submit"| App
+    W2 -->|"sign the key's part"| App
+    App -->|"read-only reads"| Node
+    App -->|"reads, when blocked"| Relay
+    Relay --> Node
+    App -->|"calls to the service"| Fwd
+    Fwd --> Seller
+    Fwd --> Spon
+    Seller -->|"reads both registries"| Node
+    Spon -->|"reads, signs the sponsor part"| Node
+    Seller -->|"verify and settle"| Fac
+    Fac -->|"settlement"| USDC
+    Node --- Reg
+```
+
+The browser calls only the site's own `/api/aa/...`, which passes seven named calls to the service with a shared secret the browser never sees. Reads of the chain go straight from the browser to the public node, through a same-origin relay when a direct read is blocked. Everything the service writes is a signed receipt; nothing it holds is an owner key or an agent key.
+
+## The numbers
+
+Read from [`apps/web/src/lib/docs/facts.generated.json`](apps/web/src/lib/docs/facts.generated.json), the snapshot of the repository's own files that the docs and the landing page also use. A test (`apps/web/test/readme.test.ts`) fails if a number here differs from it.
+
+| What                                           | Number                                                                              | Source                                                           |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Tests in the final full run, 2026-12-09        | 3,354: 3,347 passed, 0 failed, 7 skipped, in 147 test files                         | [`evidence/test-runs/summary.md`](evidence/test-runs/summary.md) |
+| Receipts in `evidence/`                        | 143, each replayed offline by a test (18 of them in formats from before the freeze) | `packages/core/test/evidence.test.ts`                            |
+| Recorded transactions                          | 51: 17 on Base Sepolia, 34 on Concordium testnet                                    | [`evidence/README.md`](evidence/README.md)                       |
+| Files in the evidence folder                   | 425, each in the manifest with its SHA-256                                          | [`evidence/manifest.json`](evidence/manifest.json)               |
+| Checks in a replay of the live payment receipt | 36: 35 pass, 1 skip                                                                 | `evidence/live-run-2026-12-09/live-payment-replay-online.txt`    |
+| Numbered invariants in the threat model        | 67, over 21 actors                                                                  | [`spec/threat-model.md`](spec/threat-model.md)                   |
+| Test vectors of receipt version 2              | 33                                                                                  | `spec/vectors/receipt-v2.vectors.json`                           |
+| Commands of the command line tool              | 12                                                                                  | `packages/cli`                                                   |
+| Tools of the MCP server                        | 6                                                                                   | `packages/mcp`                                                   |
+
+The seven skipped tests are the opt-in live-network ones (`apps/demo/test/bind-live.test.ts`, `apps/demo/test/live.test.ts`, two in `packages/core/test/chain.test.ts` and one in `packages/core/test/live-gate-receipts.test.ts`). The recorded runs are the final run and the earlier ones in `evidence/test-runs/summary.md`.
+
+## Evidence, the threat model and the known limits
+
+### The evidence folder
+
+Everything the system did on the live testnets is a file under [`evidence/`](evidence/README.md), with an index of claims and transactions. Every file is listed in `manifest.json` with its size and SHA-256, and a test checks that they match. Receipts, receipt stores, logs and bundles are the real files of the runs, byte for byte; command outputs are text the tools printed, not edited. Everything ran on testnet.
+
+| Folder                       | What it holds                                                                                 |
+| ---------------------------- | --------------------------------------------------------------------------------------------- |
+| `live-run-2026-12-09/`       | The live run of this README: two receipts, their replays, the transactions                    |
+| `key-binding/`               | Binding a key under a CAIP-2 namespace, the conflict refusal, a paid request                  |
+| `module-trust-and-failover/` | An untrusted-module refusal and record, failover, the cross-check, module references, latency |
+| `mandates/`                  | The owner mandate: within and above the maximum, payee, expiry and clearing                   |
+| `key-rotation/`              | A three-transaction key rotation with continuity                                              |
+| `displacement/`              | The displacement takeover and the pin check                                                   |
+| `agent-card/`                | The agent card and its badge                                                                  |
+| `payee-and-preflight/`       | The accountability extension and the agent's preflight                                        |
+| `attestation/`               | The owner attribute attestation                                                               |
+| `native-rail/`               | The native Concordium rail, the payee check and the owner sponsor                             |
+| `receipt-log-and-bundles/`   | The receipt log, its anchors and dispute bundles                                              |
+| `erc8004-link/`              | The link between a CIS-8004 agent and an ERC-8004 agent                                       |
+| `mainnet-and-conformance/`   | Mainnet reads and the comparison with hosted tools, as counts                                 |
+| `foundations/`               | The first investigation: its findings and its transactions                                    |
+| `mutations/`                 | The mutation checks: each guard removed in turn, and the tests that guard it failing          |
+| `test-runs/`                 | The counts of the full-suite and fuzz runs                                                    |
+| `verifiers/`                 | The independent Python verifiers, which agree with the TypeScript on every vector             |
+
+What is not published, and why, is in `evidence/README.md`: the raw test-runner reports (they hold the machine's absolute paths), the per-agent answers of a comparison that list other people's agents, secrets-sweep output, key files, seeds and identity objects. No hashed artifact was edited to remove anything.
+
+### The threat model, in short
+
+[`spec/threat-model.md`](spec/threat-model.md) is the document the rest of the project answers to. It names five assets (what a receipt claims, the owner binding, the seller's funds, the gas account, the recorder key), 21 actors (a thief holding the agent's key, a malicious seller, a malicious recorder, a lying node, a network attacker, the registry admin, a malicious facilitator, a stranger flooding the gate, a sponsor that pays an owner's fees, a dispute bundle, the MCP server, and others), 67 invariants, how each was checked (tests, a mutation check, live runs), and the honest limits. Each claim in it is tagged with how it is known: a test, a live run, an investigation, or only inferred. A revision on 2026-12-09 corrected it to the code and lists what changed. The docs have a [Threat model](https://allegedly-autonomous.vercel.app/docs/threat-model) page and a [Safety and limits](https://allegedly-autonomous.vercel.app/docs/safety-and-limits) page.
+
+### Limits to know about
+
+- **Only ordinary EVM keys.** Payments signed by an ordinary EVM key (EIP-3009) can be resolved. Permit2 and smart-contract-wallet signatures (ERC-1271, ERC-6492) are refused as unsupported.
+- **A stolen key stays accountable until revoked.** Revocation shows on the next read of a finalized block.
+- **The testnet identity is self-asserted.** An owner on testnet says nothing about a real person.
+- **Mainnet is read only.** The app and demo run on Concordium testnet. The verifier can read the registries on mainnet, but this project sends no mainnet transactions, and binding on mainnet is refused.
+- **18 of the 143 receipts are in older formats.** They were recorded before receipt version 2 was frozen on 2026-12-04, and a test lists each one and why it is not in the frozen form (`packages/core/test/evidence.test.ts`).
+- **The sponsor's limits are the service's, and the code's defaults are only defaults.** The public service sponsors a limited number of Concordium transactions a day, for each account, for each client address and in all. The code's defaults are 6, 12 and 90 a rolling day; a deployment sets its own with environment variables, and the running service reports its own in `GET /sponsor/info`, which the app and the docs read.
+- **The node relay's limit is per instance, best effort.** Its token buckets live in the memory of one serverless instance, so it bounds a script that hammers one instance and gives no global guarantee. Its allow-list, body cap and timeout hold on every instance.
+- **A stranger can name another account at the sponsor's challenge step.** The proof of control of the account comes at the next step, so anyone can use up another account's request rate and its open challenges for a minute or two. It takes no daily slot, signs nothing and costs the sponsor nothing, and it is not prevented.
+- **The sponsor's report is matched on what the node says.** `POST /sponsor/report` settles a reservation only for a contract update of the reserved account, sponsored by this service, that used the reserved nonce and has not settled another reservation. It does not compare the transaction's own nonce, expiry or hash, which the node does not give and the service cannot compute.
+- **A replay shows consistency, not truth.** It agrees with the registries a receipt names; it cannot show that they are the right ones.
+- **Node answers are not signed.** A receipt records what a node said. The cross-check against a second node is off by default.
+
+The full list is the threat model's section 5, and the reference below keeps the older list with its details.
+
+## Build from source and run locally
+
+You need Node 22 or newer and pnpm, which is provided through corepack (`packageManager` is `pnpm@12.25.1`).
 
 ```
 corepack enable
@@ -37,13 +434,40 @@ pnpm build
 pnpm test
 ```
 
-The tests run offline against responses that were recorded from the live Concordium testnet. Other scripts: `pnpm typecheck` and `pnpm format:check`.
+`pnpm test` is every test of the repository, offline, over responses recorded from the live Concordium testnet; the live-network tests are skipped unless asked for. Other scripts of the root `package.json`: `pnpm typecheck` (build, then typecheck every package), `pnpm format:check`, `pnpm test:chain` (reads the live testnet), `pnpm test:live` and `pnpm test:live:bind` (spend testnet money; they need the key files named in `.env.example`), and `pnpm allegedly <command>` (runs `node packages/cli/dist/bin.js`).
 
-The suite includes property-based tests (fast-check) and a differential test against an independent Python implementation (`spec/differential_check.py`). They run with one fixed seed, 20261203, which each file prints. `AA_FUZZ_SEED=<n>` changes it, and `AA_FUZZ_LONG=1` runs twenty times as many cases for a longer soak (do not use it in a normal run). `spec/threat-model.md` lists the assets, the actors, the numbered invariants and the tests that enforce each, the honest limits, and the mutation check.
+The suite includes property-based tests (fast-check) and a differential test against an independent Python implementation (`spec/differential_check.py`). They run with one fixed seed, 20261203, which each file prints. `AA_FUZZ_SEED=<n>` changes it, and `AA_FUZZ_LONG=1` runs twenty times as many cases for a longer soak (do not use it in a normal run).
 
-Two tests read the live testnet and are skipped by default. To run them, set `AA_CHAIN_TESTS=1` and set `AA_PAYER_KEY_FILE` to the path of an EVM key file whose key is bound to a live agent, then run `pnpm test`.
+**The site and the docs** (`apps/web`, Next.js): `pnpm --filter @allegedly-autonomous/web dev`, or `build` and `start`. Two variables, both read on the server only and never under a `NEXT_PUBLIC` name, connect it to the public service: `AA_API_URL` and `AA_PROXY_SECRET`. `AA_CCD_NODE_URL` names the node the same-origin relay talks to. With no service behind it, the app shows "service not reachable" and the verifier and the docs still work. `node apps/web/scripts/docs-facts.mjs` rewrites the docs' facts snapshot from the repository, and `node apps/web/scripts/render-brand.mjs` renders the logo kit.
 
-## Using the CLI
+**The seller, the facilitator, the agent and the operator tool** (`apps/demo`): see "The gate and the demo seller" in the reference below. **The public service** is one process, `pnpm --filter @allegedly-autonomous/demo public` (`apps/demo/src/public-main.ts`), built by `apps/demo/Dockerfile` and deployed with `railway.json`. Its variables are named in `.env.example` (names only, no values): the volume path `AA_DATA_DIR`, the seller's address `AA_SELLER_PAY_TO`, the sponsor account `AA_CCD_SPONSOR_ADDRESS`, the node `AA_CCD_NODE`, the four secrets (`AA_PROXY_SECRET`, `AA_FACILITATOR_KEY`, `AA_RECORDER_KEY`, `AA_CCD_SPONSOR_KEY`, each also in a `_FILE` form, exactly one of each pair), the request rates and the three daily sponsor limits (`AA_SPONSOR_PER_ACCOUNT_PER_DAY`, `AA_SPONSOR_PER_CLIENT_PER_DAY`, `AA_SPONSOR_GLOBAL_PER_DAY`), and the budgets.
+
+**Keys.** Key files live in a private directory outside the repository (mode 700, files mode 600), and the variables hold the paths to them, never the keys. `scripts/secrets-sweep.mjs` searches a set of folders for the private values held in a secrets directory and reports where, without printing a value: see the reference below.
+
+## Repository layout
+
+| Path               | What it is                                                                                                                                                                                                   |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/core`    | The library: x402 payment checks, key recovery, the chain reader, the resolver, receipts and replay. Runs in Node and in browsers.                                                                           |
+| `packages/cli`     | The `allegedly` command line tool: `resolve`, `replay`, `bind`, `key`, `card`, `link`, `mandate`, `attest`, `modules`, `bundle`, `log` and `audit`. Node only.                                               |
+| `packages/binding` | The binding proof file format and its checker, and the registry contract parameters. Pure functions: it signs and sends nothing.                                                                             |
+| `packages/gate`    | The seller-side gate for x402 payments: resource server hooks, throttling, trust on first use, signed receipts and a store.                                                                                  |
+| `packages/mcp`     | A read-only MCP server (stdio): six tools over the resolver, the replay, the card check, the payee check and the bundle verifier.                                                                            |
+| `apps/web`         | The site: the landing page, the case-file app (`/app`), the verifier (`/app/verify`) and the docs (`/docs`), with the same-origin forwarder and node relay, the Open Graph previews and the logo-kit script. |
+| `apps/demo`        | A demo seller on Base Sepolia that uses the gate, a minimal headless paying agent, a facilitator, the operator tool for the Concordium side, and the public service the site talks to.                       |
+| `evidence/`        | What the system did on the live testnets, as files, with an index of claims and transactions (`evidence/README.md`).                                                                                         |
+| `spec/`            | The receipt, binding proof, log and bundle JSON Schemas, test vectors, the Python verifiers, and the threat model.                                                                                           |
+| `assets/brand/`    | The logo kit: the wordmark, the seal mark and a cover image, as SVG with text converted to outlines and as PNG, with a README on which file is for what.                                                     |
+| `scripts/`         | `secrets-sweep.mjs` (searches folders for the private values of a secrets directory) and `gitignore-lite.mjs` (which files git would not ignore), repository-level checks.                                   |
+| `.env.example`     | The names of every environment variable, with no values.                                                                                                                                                     |
+| `railway.json`     | The deployment of the public service (a Dockerfile build, a health check at `/health`).                                                                                                                      |
+
+## Reference
+
+The mechanics, for readers who want them: each block opens on its own. They describe the code as it is; the numbered invariants and the tests behind each claim are in `spec/threat-model.md`.
+
+<details>
+<summary><strong>The command line</strong>: every command, the exit codes, the settings</summary>
 
 Build first, then run the tool from the repository root with `pnpm allegedly <command>`.
 
@@ -81,9 +505,12 @@ Settings come from environment variables. Values are paths or URLs, never keys. 
 | `AA_EVM_RPC_URL`                                    | EVM endpoint for the optional settlement check in `replay`.                           |
 | `AA_AGENT_KEY_FILE`                                 | Path to the agent's EVM key file, for `bind sign` and `bind status --key-file`.       |
 
-### Binding an agent key: `allegedly bind`
+</details>
 
-An agent's EVM key becomes accountable when its Concordium owner binds it to their account in the CIS-8 key registry. The binding needs the key's consent: a signature, by the agent's key, over bytes that name the account, the registry and the chain. `allegedly bind` does the agent's side of that and gives the owner a way to check the result without trusting any web page. Everything runs against the Concordium testnet; there is no mainnet deployment of the registries, and `--network mainnet` is refused.
+<details>
+<summary><strong>Binding an agent key: <code>allegedly bind</code></strong>: request, sign, verify, status, with a live run</summary>
+
+An agent's EVM key becomes accountable when its Concordium owner binds it to their account in the CIS-8 key registry. The binding needs the key's consent: a signature, by the agent's key, over bytes that name the account, the registry and the chain. `allegedly bind` does the agent's side of that and gives the owner a way to check the result without trusting any web page. Everything runs against the Concordium testnet. This project binds nothing on mainnet, and `--network mainnet` is refused.
 
 ```
 allegedly bind request --account <concordium account> --label <text> [--network testnet] [--chain-id <n> | --namespace eip155:<n> | --legacy-namespace] [--out <request.json>]
@@ -152,7 +579,12 @@ The `sign` run used `--yes`; without it the summary ends with a prompt that wait
 
 **What the signature covers.** The account, the key registry, the genesis hash, the namespace, the key and the scheme. It does not cover the label or the creation time, which are there for the owner's eyes. Anyone who holds a proof can change them without invalidating it, so nothing may rest on them. The format check refuses a label with control, line-separator or invisible formatting characters, so a label cannot disturb a terminal when it is shown in the signing summary.
 
-### Worked example: replay the recorded live receipt
+</details>
+
+<details>
+<summary><strong>Worked examples: replaying recorded receipts</strong>: a live receipt and a settled payment, with the output</summary>
+
+**Worked example: replay the recorded live receipt**
 
 `packages/core/test/fixtures/live/` holds a receipt that was produced by `allegedly resolve` for a payment built from a testnet payer key. The payment was never settled. Replaying it needs network access, because it re-reads the pinned block from the public testnet node.
 
@@ -185,7 +617,7 @@ result: PASS
 
 The warning is expected here. This receipt was signed by a throwaway recorder key that was never registered, so the replay says so and still passes.
 
-### Worked example: a settled payment
+**Worked example: a settled payment**
 
 `packages/core/test/fixtures/settled/` holds the receipts of two real payments of 0.001 USDC that the gate checked and the self-hosted facilitator settled on Base Sepolia, with the output of the CLI replaying them live. With `--evm-rpc` the replay also reads the settlement transaction from Base Sepolia and checks that the token emitted `AuthorizationUsed` for this payer and nonce:
 
@@ -210,7 +642,10 @@ pnpm allegedly resolve packages/core/test/fixtures/live/payment.json \
 
 This reads the chain as it is now, so the verdict reflects the current registry state, and the receipt it prints will have a different block and id.
 
-## The gate and the demo seller
+</details>
+
+<details>
+<summary><strong>The gate and the demo seller</strong>: the hooks, abuse control, the facilitator, the agent, the operator tool</summary>
 
 `packages/gate` sits in front of an x402 resource server and registers three hooks on it.
 
@@ -238,7 +673,7 @@ AA_PAYER_KEY_FILE=<key file> pnpm --filter @allegedly-autonomous/demo agent http
 
 The facilitator is the official x402 implementation (`@x402/core` and the `@x402/evm` exact scheme) behind `GET /supported`, `POST /verify` and `POST /settle`, the same wire format as the public one. It adds only edge checks: loopback by default, an optional bearer token (`AA_FACILITATOR_AUTH_FILE`, which the seller sends too), only the configured network, a cap on the amount of one payment, a list of recipients it will serve (on by default: the seller's own pay-to address, so the gas account can only settle payments to the demo seller; `any` must be written out), a body size limit, per-caller throttles, and one settlement at a time because they share one account and transaction counter. It advertises only the network it serves. A payment scheme is added to it by appending a registration to the list in `apps/demo/src/facilitator-main.ts`, which is where a Concordium scheme would go later.
 
-The paid routes are `GET /api/ping` (0.001 USDC) and `GET /api/report` (0.002 USDC). The free routes are `GET /health`, `GET /receipts` (recent receipts as summaries) and `GET /receipts/:id`. CORS headers are sent only for the origins in `AA_CORS_ORIGINS`. The seller listens on loopback by default.
+The local demo seller’s paid routes are `GET /api/ping` (0.001 USDC) and `GET /api/report` (0.002 USDC); the public service configures only `GET /api/ping` and serves no `/api/report`. The free routes are `GET /health`, `GET /receipts` (recent receipts as summaries) and `GET /receipts/:id`. CORS headers are sent only for the origins in `AA_CORS_ORIGINS`. The seller listens on loopback by default.
 
 A receipt holds the payer's signed payment authorization, which anyone who has it can submit on chain until it is settled or expires. So the list endpoint shows a receipt only once it has a settlement or its authorization has expired, and a receipt is otherwise served only by its id, which only the payer is given. Treat receipt ids from live payments as private until then.
 
@@ -252,7 +687,10 @@ The demo agent pays only on Base Sepolia and never more than 0.01 USDC per call.
 
 `apps/demo/scripts/latency.ts revoke` measures how long a revocation takes to turn into a refusal, using real revokes and no payments. It prints the timeline of each run: when the revoke was submitted, when its block was produced, when the client saw it finalized, when an independent poller did, and each of the gate's reads with the finalized block it used.
 
-### Namespaces and receipt v2
+</details>
+
+<details>
+<summary><strong>Namespaces and receipt v2</strong>: the decision order, the freeze</summary>
 
 The key registry names a key by `{key type, namespace, public key}`, and two namespaces are two independent keys. The first deployments used the bare namespace `eip155`; CIS-8 names chains with CAIP-2, so new bindings use `eip155:<chain id>`. A gate therefore accepts an ordered list of namespaces (policy field `acceptNamespaces`, default `["eip155:<payment chain id>", "eip155"]`; more entries are opt-in) and reads every one of them at one pinned finalized block. It decides in this order:
 
@@ -263,7 +701,10 @@ The key registry names a key by `{key type, namespace, public key}`, and two nam
 
 The gate now emits receipt v2 only. Receipt v2 is frozen: the SHA-256 of its schema is recorded in `spec/receipt-v2.schema.sha256` and a test fails if the schema changes, and what v2 gained and when is in `spec/receipt-v2-history.md`. v2 (`spec/receipt-v2.schema.json`, `spec/vectors/receipt-v2.vectors.json`) records the accepted list, the matched namespace, one decoded match per namespace and the reads of each; its recorder message prefix is `allegedly-autonomous/receipt/v2:`, and the id is still the SHA-256 of the RFC 8785 body. Receipt v1 is frozen: its schema, vectors and fixtures are unchanged, and `validateReceipt` and `replay` read `v` and apply that version's rules. A read id a verifier does not know is reported as `skip`, not `fail`. `allegedly resolve` makes a v2 receipt by default; `--receipt-version 1` makes the legacy one. Binding proof v2 (`spec/binding-proof-v2.schema.json`) only widens the namespace to `eip155` or `eip155:<digits>`; v1 proof files stay valid.
 
-### The owner mandate
+</details>
+
+<details>
+<summary><strong>The owner mandate</strong>: the grammar, the policy, the live evidence</summary>
 
 An owner can limit what the gate accepts from an agent's key by writing one metadata entry on the agent token: key `aa/mandate`, value
 
@@ -285,7 +726,10 @@ v=1;owner=<concordium account>;net=<eip155:chainId>;asset=<0x token>;max=<atomic
 
 The receipt holds the `getMetadata` read (so it is replayed byte for byte), `decoded.mandate` (status, the stored bytes, the parsed mandate when valid, whether the owner matches) and `policy.mandate`. `allegedly mandate build` prints a value from flags, and `allegedly mandate check` says what the gate would do with a stored value and a payment (judging expiry by `--at`, since the gate uses the block's time). Live evidence from the mandate and key-rotation checks on testnet and Base Sepolia, every receipt replayed PASS: a mandate with max 2000 (twice the demo price of 1000), payee the demo seller only and an expiry 10 minutes out (Concordium transaction `1ef3cf43...`), a payment of 1000 accepted and settled (receipt `529437177288...`, `0xa2d62760...`), 3000 refused `mandate_violation:max` (receipt `9f8e7186b1c6...`), a payee outside the list refused `mandate_violation:payee` (receipt `717c9b8ed64c...`), the same payer after the expiry refused `mandate_violation:expired` (receipt `4fda9325abb1...`), then the mandate cleared (transaction `cf4e5cce...`) and the default demo run accepted and settled (receipt `32a6301c681c...`, `0xd8633871...`). The two refusals above max and payee came through the gate's verify hook with a signed authorization that was never submitted anywhere, because the demo seller's price is fixed at 1000. Full list in `spec/threat-model.md`, invariants 19 to 23. `pnpm --filter @allegedly-autonomous/demo ops mandate show|set|clear` reads, writes and clears it. The agent registry has no entrypoint that removes a metadata entry (its entrypoints are register, setMetadata, setExternalReference, revoke and reads), but it accepts an empty value, which the gate reads as no mandate: `clear` writes one. `clear --expired` writes an explicitly expired mandate instead, which `enforce` refuses.
 
-### Owner attribute attestations
+</details>
+
+<details>
+<summary><strong>Owner attribute attestations</strong>: what a seller can ask, how the proof reaches it</summary>
 
 A seller can ask the agent's owner to show facts about their own Concordium identity: that they are at least N years old, that their ID document has not expired, that they live in one of a set of countries. The owner proves them with a verifiable presentation (a zero-knowledge proof, made headless on the owner's machine) and anchors its hash on the agent token: metadata key `aa/attestation`, value `v=1;sha256=<64 hex>`, the SHA-256 of the presentation's RFC 8785 canonical JSON. Seller setting `AA_ATTESTATION` is `off` (the default), `record` (check it, write the outcome in the receipt, accept anyway) or `require` (refuse a payment with no attestation, `attestation_required`, and one whose attestation fails any check, `attestation_invalid` with the first failed check as its detail); what it must show is a small JSON file (`AA_ATTESTATION_REQUIREMENT_FILE`: `{"maxAgeSeconds": 3600, "statements": [{"type": "minAge", "years": 18}, {"type": "idNotExpired"}, {"type": "countryIn", "countries": ["DE", "DK"]}]}`) and it is advertised in the existing x402 extension.
 
@@ -297,7 +741,10 @@ The checks, in order, all at the finalized block the gate pinned for the payment
 
 What it does not do: it is not a verified human. A testnet identity is self-asserted, and the presentation's weak-linking proof is empty, so control of the account is shown only by the owner writing the anchor. Evidence and the invariants are in `spec/threat-model.md` (section 2.12, invariants 29 to 34, mutations 26 to 36). Live: the agent of a throwaway account (token `9806000000000000`, owner `4jipdzJv...`) under `require` with its attestation settled in `0xb21ee448...` (receipt `8eed010ba860...`); with none, with one character of the presentation changed, and for a demo agent whose owner has no attributes it was refused (`attestation_required`, `attestation_invalid:hash`, `attestation_required`), and under maximum age 60 seconds and a country set that excludes the identity's, refused on `freshness` and `statement:countryIn`; under `record` with a requirement it did not meet, it settled and was flagged. Every receipt replays PASS.
 
-### The native Concordium rail
+</details>
+
+<details>
+<summary><strong>The native Concordium rail</strong>: sponsored payments, payee resolution, owner onboarding</summary>
 
 The seller can take payments on Concordium itself, beside the EVM rail, through the x402 `exact` scheme of `@x402/concordium` 2.32.0 (pinned; its source was read before use). The payer signs a **sponsored** transaction (a CCD transfer, or a protocol-level token transfer) that names the facilitator's account as sponsor; the facilitator verifies it, adds its signature, submits it and pays the fee in CCD. The sender pays no fee: measured on testnet, one sponsored CCD transfer cost the sponsor 635 energy, 5,689,316 microCCD (5.69 CCD), and the sender 1,000 microCCD, the amount, and nothing else.
 
@@ -307,7 +754,7 @@ Running it: the facilitator takes `AA_CCD_SPONSOR_ADDRESS`, `AA_CCD_SPONSOR_KEY_
 
 Live (testnet; evidence in `evidence/native-rail/`): the demo agent's wallet `4AT18jNH...` paid 1000 microCCD to the seller account `3zbjRRhf...`, sponsored by `3XsqC5iq...`: accepted, settled in `a536b9d2...57318`, receipt `cbe68ad7...a89a6b`, `allegedly replay` PASS on every check including the settlement; four refused payments (no token, an account that is not the wallet, one character of the amount changed after signing, the nonce changed after signing) never reached the facilitator. Invariants 35 to 44 and mutations 37 to 54 in `spec/threat-model.md`.
 
-Then a token, and an agent with a wallet of its own: agent 9806 was given account W (`3u12KdH1...`) as its registered wallet with `setAgentWallet` (`scripts/set-agent-wallet.ts`, dry run first; W signs the 162-byte message of the CIS-8004 specification, and the signature is written `01 00 01 00 00 <64 bytes>`), and W and the seller account went through the EUDemo faucet's own flow (`scripts/faucet-request.ts`: a genuine presentation of an EU nationality per account, the verifier first, distribute once and only after the verifier's success). W then paid 0.01 EUDemo to the seller, sponsored and settled in `faac61af...298532`, receipt `cdeecb76...e274a3`, replay PASS: the sender paid no CCD, the sponsor paid 7.18 CCD in fees (789 energy), `agentWalletIsOwner` is false, and the match is an agent-wallet binding with no key fields. A payment of the same token from the agent's owner is refused `wallet_mismatch`.
+Then a token, and an agent with a wallet of its own: agent 9806 was given account W (`3u12KdH1...`) as its registered wallet with `setAgentWallet` (`apps/demo/scripts/set-agent-wallet.ts`, dry run first; W signs the 162-byte message of the CIS-8004 specification, and the signature is written `01 00 01 00 00 <64 bytes>`), and W and the seller account went through the EUDemo faucet's own flow (`apps/demo/scripts/faucet-request.ts`: a genuine presentation of an EU nationality per account, the verifier first, distribute once and only after the verifier's success). W then paid 0.01 EUDemo to the seller, sponsored and settled in `faac61af...298532`, receipt `cdeecb76...e274a3`, replay PASS: the sender paid no CCD, the sponsor paid 7.18 CCD in fees (789 energy), `agentWalletIsOwner` is false, and the match is an agent-wallet binding with no key fields. A payment of the same token from the agent's owner is refused `wallet_mismatch`.
 
 A native receipt records no key: its match carries `via: "agent-wallet"` and null key fields, and its selection names the agent's owner as `selected.owner`. A transfer of a protocol-level token must be written in the decimals the token has at the pinned block (`token_invalid`), and no payment may be signed with more execution energy than 600 (CCD) or 800 (token).
 
@@ -319,7 +766,10 @@ A native receipt records no key: its match carries `via: "agent-wallet"` and nul
 
 Operator scripts added: `key-address.ts` (the public forms of a key), `create-owner-account.ts` (an unfunded owner account), `owner-sponsor-refusals.ts`, `forged-advert-seller.ts` (a test double for the payee refusal), `evm-balance.ts`. Invariants 45 to 49 and mutations 55 to 64 in `spec/threat-model.md`.
 
-## Evidence: a receipt log anchored on Concordium, the agent's own log, and dispute bundles
+</details>
+
+<details>
+<summary><strong>Evidence: a receipt log anchored on Concordium, the agent’s log and dispute bundles</strong>: what each proves and what it does not</summary>
 
 A receipt says what the gate resolved. Evidence is about the receipts themselves: that the seller kept the ones it made, and that a dispute can be handed over as one file.
 
@@ -330,9 +780,10 @@ A receipt says what the gate resolved. Evidence is about the receipts themselves
 
 Live (2026-12-03, testnet; evidence in `evidence/receipt-log-and-bundles/`): three settled payments by the attested agent 9806 (one EVM, one native CCD, one native EUDemo), a log of 10 entries, two anchors (`d0bb1b4e...` at seq 4, `8f8a617a...` at seq 7, 544 energy and 5.13 CCD each), `log verify --online` PASS; a copy of the seller's real data with one receipt deleted, served at the original's origin: the audit flags exactly that payment as an omission while the original passes (and the copy's log still verifies, because the omission came after the last anchor); a bundle that verifies offline and online, and the same bundle with one character of one receipt changed, which fails offline naming the receipt. Invariants 50 to 55 and mutations 65 to 77 in `spec/threat-model.md`. Operator scripts added: `omit-receipt.ts` (a copy of a data directory missing one receipt), `record-live.ts` in the core package (records a live receipt of either rail as a fixture), and the `ops log-anchor` command.
 
-## Reach: an MCP server, mainnet reads and an ERC-8004 link
+</details>
 
-### The MCP server (`packages/mcp`)
+<details>
+<summary><strong>The MCP server</strong>: the tools, what is returned plain, how to connect</summary>
 
 A read-only Model Context Protocol server over stdio. It holds no key, signs nothing, sends no transaction and writes no file. Six tools, each a thin wrapper over a function of the core library with a strict input schema and a size limit:
 
@@ -363,17 +814,23 @@ Build it, then add it to an MCP client (Claude Desktop, Claude Code, Cursor, and
 
 `pnpm build` first. With no `env` the server reads Concordium testnet and mainnet through their public nodes (each network its own). The environment of the server process, not a tool call, decides which nodes it reads (`AA_CONCORDIUM_ENDPOINTS` names one set for both networks, so set it only to read one network) and, with `AA_EVM_RPC_URL`, which EVM endpoint confirms a settlement addendum in `replay_receipt`. In Claude Code: `claude mcp add allegedly-autonomous -- node /absolute/path/to/allegedly-autonomous/packages/mcp/dist/bin.js`. The dependency added for this is the official SDK `@modelcontextprotocol/sdk` (pinned exactly) and its peer `zod`.
 
+</details>
+
 ### Mainnet, read only
 
-`allegedly key status --network mainnet --public-key <hex> [--block <hash>]` and `allegedly card check <token> --network mainnet [--block <hash>]` read the mainnet registries (the CIS-8 key registry 10081 and the CIS-8004 agent registry 10082) at a finalized block, under the trusted mainnet modules. Nothing is sent to a chain, and nothing is ever bound on mainnet. A fixture of eighteen real mainnet agents resolved at one pinned block, with every chain read and every card fetch recorded, replays offline (`packages/core/test/fixtures/mainnet/`).
+The app and demo run on Concordium testnet. The verifier can read the registries on mainnet, but this project sends no mainnet transactions, and binding on mainnet is refused. `allegedly key status --network mainnet --public-key <hex> [--block <hash>]` and `allegedly card check <token> --network mainnet [--block <hash>]` read the mainnet registries (the CIS-8 key registry 10081 and the CIS-8004 agent registry 10082) at a finalized block, under the trusted mainnet modules. Nothing is sent to a chain, and nothing is bound on mainnet. A fixture of eighteen real mainnet agents resolved at one pinned block, with every chain read and every card fetch recorded, replays offline (`packages/core/test/fixtures/mainnet/`).
 
-### An ERC-8004 link on Base Sepolia
+<details>
+<summary><strong>An ERC-8004 link on Base Sepolia</strong>: the two-way link and its live evidence</summary>
 
 `allegedly link check <cis8004 token>` checks the two-way link between a CIS-8004 agent and the ERC-8004 agent its card lists, in both directions, and prints both sides: the ERC-8004 agent's wallet is the key bound in CIS-8 to the CIS-8004 agent's owner, and each registry's record points at a card that names the other. It says nothing about who owns the ERC-8004 agent token. The Concordium side is read at one finalized block. The EVM side is read from one node at one FINALIZED block (`--evm-finality safe|latest` reads sooner, by name), and every `eth_call` names that block by its hash (EIP-1898, `requireCanonical`). The key is read under the namespaces the gate would read, a card that is not the pinned one is not followed, and when the tokenURI is the agent's `agent_uri` the document is the pinned bytes, not a second fetch.
 
 Live (2026-12-04, testnet; evidence in `evidence/erc8004-link/`): the demo agent (token `6b06000000000000`) is linked to ERC-8004 agent **11050** on Base Sepolia. The agent was registered and its wallet set to the demo agent's key (the key signed the EIP-712 consent offline and holds no ETH), its tokenURI points at the demo card, and the demo card lists both agents: `allegedly link check 6b06000000000000` prints LINKED. **The ERC-8004 owner of agent 11050 is the facilitator account `0xE829A8E3...`, not the demo agent and not an identity-backed account.** The link proves that the demo key is the agent's wallet and is bound in CIS-8 to the CIS-8004 owner; it proves nothing about the facilitator account. That account can break the link (change the tokenURI or the wallet, transfer the token) but cannot forge one: a wallet must sign for itself. See section 2.21 of `spec/threat-model.md`.
 
-### What the MCP server returns as plain, and what the CLI writes
+</details>
+
+<details>
+<summary><strong>What the MCP server returns as plain, what the CLI writes, and the secrets sweep</strong>: untrusted fields, the output guard, the sweep</summary>
 
 The MCP server returns a string as plain text only at a position its result specification lists, and only in that position's exact format: a Concordium account is decoded (version byte and checksum, not just alphabet and length), an EVM address needs its EIP-55 checksum, fixed-length hex (a nonce, a digest, a signature, a key, an id, a hash) must have exactly its length and must not read as text written in hex, a token id must be one a network's configuration names (EUDemo on testnet), and a policy id and version are plain only for the default policy. Everything else is wrapped. The long chain-read blobs (`parameterHex`, `returnHex`, `operationsHex`, a mandate's `valueHex`) are returned plain and can encode text; why is in `spec/threat-model.md`, section 5. `packages/mcp/test/__snapshots__/wrapped-positions.txt` records which positions the 59 real receipts leave wrapped.
 
@@ -405,7 +862,10 @@ Every needle is searched as it is, and for hex also upper and lower case, with a
 
 It prints counts, then for each secret file its path relative to the secrets directory, its kind and its number of needles, then for each hit: the root file, the secret file, the field path (such as `$.value.accountKeys.keys.0.keys.0.signKey`) or rule (`whole file`, `seed phrase`, `line 3`), and the encoding that matched. It never prints a value or any part of one. Exit code 0: nothing found. 1: a hit. 2: wrong arguments. 3: the secrets directory held nothing to look for, so the sweep proves nothing. A hit on an `unclassified` file may be a public value; a hit on any other kind is a private value. Give a `--root` for every folder that the project's tools or notes wrote to.
 
-### Key rotation with continuity
+</details>
+
+<details>
+<summary><strong>Key rotation with continuity</strong>: moving an agent to a new key</summary>
 
 `pnpm --filter @allegedly-autonomous/demo ops rotate --new-key-file <path>` moves an agent from the key in `AA_OPS_KEY_FILE` to a new key, with the same owner. Each step is asked of the node as a dry run first and only then sent, and it stops at the first failure: (1) the new key signs a binding proof for the owner under `eip155:<chain id>` (the same code as `allegedly bind request` and `bind sign`; nothing is sent), (2) the owner submits it, (3) `setExternalReference` points the agent at the new key, (4) the old key's binding is revoked. After every step it prints the registry state of both keys and what the gate says for a payment signed by each, asked over a copy of the seller's pin book so that asking changes nothing. An interrupted rotation leaves the agent accountable under one of the two keys: after step 2 under the old key (both are bound, the agent still points at the old one); after step 3 under the new key only (the old key is bound but no agent stands behind it); after step 4 under the new key, and the old key is `key_revoked`. Between step 3 and step 4 the old key is refused `key_bound_no_active_agent`, so there is no moment when both are accepted.
 
@@ -413,7 +873,10 @@ Live: the demo agent moved from key `0x999cC0E4...` to `0xE81625BE...` in Concor
 
 At the gate, pins stay keyed by signer key, with an index by agent token. A signer that has no pin, accepted on a token that an earlier signer was pinned to, continues that relationship **if the owner is the same**: its pin inherits the first receipt and the first-seen time, and its receipt records pin result `continued`, naming the previous signer. A token pinned to a different owner refuses `pin_mismatch`. A static pin always wins. Continuity never crosses owners.
 
-### Agent cards and the badge
+</details>
+
+<details>
+<summary><strong>Agent cards and the badge</strong>: the card, its hash, the fetch limits</summary>
 
 An agent publishes a card, a JSON document at its on-chain `agent_uri`, and its owner pins the SHA-256 of the card's raw bytes on chain as `metadata_hash`. The convention is Concordium's (the Agent Card and "Verified by Concordium badge" pages of docs.concordium.com): one document that is an ERC-8004 registration file and an A2A v1.0 Agent Card, with the badge in `capabilities.extensions` under `https://docs.concordium.com/a2a-extensions/concordium-badge/v1`, naming the agent's CIS-8004 token address. The badge string is that token address: `JyP9VuYD1ArDoYjJNBx8m` is the Base58Check form for the demo agent, and `ccd:4221332d34e1694168c2a0c0b3fd0f27/cis-2:JyP9VuYD1ArDoYjJNBx8m` the canonical CAIP-19 form.
 
@@ -421,11 +884,14 @@ An agent publishes a card, a JSON document at its on-chain `agent_uri`, and its 
 
 The fetch is limited, because the URL is whatever the owner chose: https only, port 443, no user info, no name with no dot; every address the name resolves to must be public (never loopback, private, link-local, which holds the cloud metadata address, carrier-grade NAT, multicast, reserved or documentation, for IPv4 and IPv6, with IPv4 inside IPv6 judged as that IPv4 address); the checked address is the one connected to; every redirect is checked again, at most 2; at most 300 KB and 5 seconds in all; no compression. The card is parsed as untrusted input: only known fields, each type-checked and length-capped, strings with control, invisible or bidirectional characters dropped, never executed or followed. It lives behind a separate entry point, `@allegedly-autonomous/core/node`, so the browser-safe core has no Node code.
 
-The owner side is `ops card set --uri <https url> --file <card.json> [--dry-run]`: it hashes the file, refuses unless the bytes served at the URL right now hash the same and the card's badge names the token, then sets `agent_uri` and `metadata_hash` in one `setAgentURI` transaction. `scripts/make-demo-card.ts` writes the demo agent's card.
+The owner side is `ops card set --uri <https url> --file <card.json> [--dry-run]`: it hashes the file, refuses unless the bytes served at the URL right now hash the same and the card's badge names the token, then sets `agent_uri` and `metadata_hash` in one `setAgentURI` transaction. `apps/demo/scripts/make-demo-card.ts` writes the demo agent's card.
 
 Live: the demo card was published as a public gist (the web editor dropped the file's trailing newline: the local file was updated to the 2,321 served bytes, which parse to identical JSON) and set in Concordium transaction `f6406258845cfa049972eb83af821d54850ead4460b8b1df0431438e87f90c20`. `allegedly card check` says VALID: served hash `5e33bc05ef828575c8d70f7f5896dc76c28616b8959e011a517be2328ff6bd63` equals the on-chain hash. The hosted `check-badge` for the same badge says `badge_valid: true` with every check true and no issues, and the hosted `verify-agent-card` says `match: true` with the same hash and 2,321 bytes. They agree on the verdict and on the hash and the size. They differ in what they check: the hosted `check-badge` also checks that the badge's owner and contracts match the chain, that the extension is well formed and conformant, and that the verification block is present and points at its own URL (ours does not), and it reports the token as a number (`1643`), ours as the hex id (`6b06000000000000`). A paid demo payment made after the card was set settled in `0xfeea04e8...` and its receipt (`5e83afbcbbb2...`) records the new `agentUri` and `metadataHash`; it replays PASS.
 
-### Accountability requirements as an x402 extension, and the agent preflight
+</details>
+
+<details>
+<summary><strong>Accountability requirements as an x402 extension, and the agent preflight</strong>: what a seller advertises and what the agent checks first</summary>
 
 A seller that runs the gate can say so. It registers an x402 v2 `ResourceServerExtension` under the key `allegedly-autonomous` and declares it on its paid routes, so its `PaymentRequired.extensions` carries: the spec version, the Concordium network and both registry addresses, the accepted namespaces, the mandate and module policy, and a `payee` field reserved for a later stage (null now). Every field is static (the seller's configuration, the same on every response), so an agent that echoes the extension must echo it exactly, and x402's echo validation refuses a changed field. The extension carries no payee address, amount, scheme or payment network and never changes `accepts`: the challenge is identical with and without it. The demo seller advertises by default (`AA_ADVERTISE=off` turns it off), from the same policy object the gate runs under.
 
@@ -433,7 +899,10 @@ The demo agent reads the extension before it signs (x402's `onBeforePaymentCreat
 
 Live: with the extension on, the agent's preflight passed (block 51598569) and the payment settled in `0x3a9848fca4e910c708c9822ca1484167be81bbafcfaa78cfffdd3b118d1a7c2a` (receipt `54bb645157c2...`, replay PASS). The old, revoked demo payer key's preflight refused `aa_not_accountable:key_revoked` before signing: the seller saw one unpaid request and no gate event, and the facilitator's request log did not change. The agent preflight and the gate give the same verdict on the same recorded states: a property test runs 150 random mandates and payments through both (`packages/core/test/fuzz/accountability.fuzz.test.ts`). Invariants 24 to 28 in `spec/threat-model.md`.
 
-### Module pinning
+</details>
+
+<details>
+<summary><strong>Module pinning</strong>: why a gate does not trust the code behind a registry</summary>
 
 The registry contracts can be upgraded by their admin. The first investigation found that 12801, 12802, 10081 and 10082 had been upgraded two to five times, so a gate does not take the code behind a registry on trust. `NETWORK_CONFIGS` in `packages/core/src/networks.ts` holds, for testnet (12801, 12802) and mainnet (10081, 10082), the full module references that run the registries today, each with a note on where it came from: `3236c12f...` for CIS-8 and `0e574737...` for CIS-8004, read in full from the nodes on 2026-12-02 (the same two on both networks).
 
@@ -443,7 +912,10 @@ A replay checks every read byte for byte whatever the module is, so a module out
 
 `allegedly modules --network testnet|mainnet` prints the module each registry runs now beside the trusted set, and exits 1 if any is not trusted. Run it before adding a new reference to the set, and check the new module's source first.
 
-### Nodes, failover and the cross-check
+</details>
+
+<details>
+<summary><strong>Nodes, failover and the cross-check</strong>: one block per resolution, failover, measurements</summary>
 
 The chain reader takes an ordered list of nodes (`AA_CONCORDIUM_ENDPOINTS=tls://host:port,plaintext://host:port`). Each node has its own pacer, with the same settings as before, and a per-call deadline of 5 seconds (`AA_NODE_DEADLINE_MS`). A call that times out, hits a transport error, is rate limited, or asks for a block the node does not have, is tried on the next node with the same arguments. With a second node to go to, a rate-limited node is retried once after the first backoff step (500 ms) and then left to the next node, instead of being retried for about 15 seconds (measured against a real local rate-limiting server: 619 ms to fail over); a reader with one node keeps the full backoff. A call the contract rejected, or whose answer had an unexpected shape, is not retried: another node would give the same answer. A node that just failed is left out of the order for 30 seconds, so a dead primary does not cost a deadline on every call.
 
@@ -457,7 +929,10 @@ The cross-check is off by default (`AA_CROSSCHECK=1`). When two nodes are up, th
 
 Measured on 2026-12-03 against the public testnet nodes, 10 trials each, alternating, under the unchanged pacer: one resolution of the demo payer key took a median of 635 ms with one TLS endpoint, 635 ms with a second endpoint configured and the cross-check off, and 643 ms with the cross-check on (added median 8 ms; the second node answers in about 10 ms and has its own pacer). One cross-check trial took 8.6 seconds. Inferred, not observed: the pacer's backoff after a rate limit from the public node (500, 1000, 2000 and 4000 ms). `apps/demo/scripts/latency.ts crosscheck` repeats the measurement, and `latency.ts namespaces` measures what reading a second namespace adds to one resolution.
 
-## Verifying receipts independently
+</details>
+
+<details>
+<summary><strong>Verifying receipts independently</strong>: the schema, the id, the signature, the vectors, the Python verifiers</summary>
 
 A receipt does not have to be trusted. The text below describes version 1; version 2 differs as described above. Everything needed to check one is public and documented in `spec/`.
 
@@ -488,7 +963,10 @@ To check a receipt fully, a verifier recomputes the payment digest and signer, t
 
 A receipt is a resolution record. It shows that, at one finalized Concordium block, the key that signed an x402 authorization was or was not bound to an active registered agent with a matching owner. It does not show that any payment settled. The optional settlement addendum is unsigned, and `replay` can only confirm that the named EVM transaction used the same authorization nonce.
 
-## Limits to know about
+</details>
+
+<details>
+<summary><strong>More limits</strong>: the longer list, with the details of each</summary>
 
 - Only payments signed by an ordinary EVM key (EIP-3009 `transferWithAuthorization`) can be resolved. Permit2 payments and smart contract wallet signatures (ERC-1271, ERC-6492) are refused as unsupported.
 - A stolen key is accepted as the agent until its owner revokes the agent. Revocation shows up on the next read of a finalized block.
@@ -504,3 +982,52 @@ A receipt is a resolution record. It shows that, at one finalized Concordium blo
 - On the native rail the sponsor pays the fee (about 5.7 CCD per settlement on testnet), the payer is identified by an account signature and a claimed agent token, not by a registered key, and a mandate written for an EVM network refuses a native payment under `enforce`. See "The native Concordium rail".
 - An owner attestation is not a verified human, and it is not carried in the payment header (it would be 12,956 bytes): the agent uploads it first. See "Owner attribute attestations".
 - More limits are in `spec/threat-model.md`. The ones to know first: an operator of an agent can transfer it; whoever holds an agent's key can force `binding_conflict` refusals by binding the key to their own account in another namespace; while the TLS primary is down, a plaintext failover node is the only source of truth for a resolution; and the trusted module set and the configured genesis are local, unsigned configuration.
+
+</details>
+
+## Hackathon rules and disclosure
+
+- **Built for:** the Concordium Trusted Agents Hackathon (December 2026).
+- **First commit:** `b54eeaf`, 2026-12-02 01:20:25 +0300. Check it with: `git log --reverse --format='%h %ad' --date=iso | head -1`.
+- **Existing product on another chain:** none.
+- **AI-assisted code:** Parts of the code were written with AI coding assistants and reviewed by the author.
+- **Keys in this repository:** none. `.env.example` holds names only, key files live outside the repository, and the secrets sweep (`scripts/secrets-sweep.mjs`) is run before the repository goes public.
+- **Licence:** MIT, Copyright (c) 2026 Taylan Bal. See [LICENSE](LICENSE).
+
+### Libraries behind the claims
+
+Exact versions, as the workspace pins them (the `package.json` of the package that uses each; `pnpm-lock.yaml` has the whole tree).
+
+| Library                                  | Version | What a claim rests on it                                                                                      |
+| ---------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `@concordium/web-sdk`                    | 12.1.0  | Reading the chain over gRPC-web, building and checking owner transactions, verifiable presentations           |
+| `@concordium/browser-wallet-api-helpers` | 3.3.0   | The owner's wallet in the browser (the app was tested with the Concordium Wallet for Web 2.12.2)              |
+| `@x402/core`                             | 2.32.0  | The payment protocol: payment requirements, the resource server and its hooks                                 |
+| `@x402/evm`                              | 2.32.0  | The EVM `exact` scheme and the facilitator's verify and settle                                                |
+| `@x402/fetch`                            | 2.32.0  | The client side of a paid request, for the demo agent                                                         |
+| `@x402/hono`                             | 2.32.0  | The payment middleware of the seller                                                                          |
+| `@x402/concordium`                       | 2.32.0  | The native Concordium `exact` scheme                                                                          |
+| `viem`                                   | 2.58.8  | EVM keys, typed data and signature recovery                                                                   |
+| `@noble/curves`                          | 2.4.0   | secp256k1 public key recovery in the browser-safe core                                                        |
+| `@noble/hashes`                          | 2.4.0   | SHA-256 for receipt ids                                                                                       |
+| `canonicalize`                           | 5.1.0   | RFC 8785 canonical JSON, so that a receipt id can be recomputed by anyone                                     |
+| `@modelcontextprotocol/sdk`              | 1.32.2  | The MCP server                                                                                                |
+| `zod`                                    | 4.6.7   | The input schemas of the MCP tools                                                                            |
+| `hono`                                   | 4.13.18 | The seller and the public service                                                                             |
+| `@hono/node-server`                      | 2.1.8   | Serving them on Node                                                                                          |
+| `@grpc/grpc-js`                          | 1.14.7  | The sponsor's own node client (the calls a reader does not offer)                                             |
+| `@scure/bip39`                           | 2.4.0   | The operator tool's seed phrase handling                                                                      |
+| `next`                                   | 16.5.1  | The site, the app and the docs                                                                                |
+| `react`                                  | 19.3.1  | The same                                                                                                      |
+| `motion`                                 | 15.0.1  | The site's motion (reduced motion respected)                                                                  |
+| `typescript`                             | 7.0.2   | The workspace's language and its typecheck                                                                    |
+| `vitest`                                 | 5.1.2   | The test runner                                                                                               |
+| `fast-check`                             | 4.10.0  | The property-based tests                                                                                      |
+| `fontkit`                                | 3.0.0   | Development only: reads the site's fonts to outline the logo kit's text (`apps/web/scripts/render-brand.mjs`) |
+| `sharp`                                  | 0.35.6  | Development only: rasterises the logo kit's SVG to PNG (the same script)                                      |
+
+Fonts, self-hosted from `@fontsource` packages and licensed under the SIL Open Font License 1.1: Schibsted Grotesk, Instrument Serif, IBM Plex Mono and Doto.
+
+## Licence
+
+MIT, Copyright (c) 2026 Taylan Bal. The logo kit in `assets/brand/` is under the same licence; the fonts its outlines come from are under the SIL Open Font License 1.1.
