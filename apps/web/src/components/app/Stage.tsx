@@ -21,7 +21,7 @@ import {
   type StepCopy,
   type UiStatus,
 } from '@/lib/app/case-model';
-import { messageFor } from '@/lib/app/refusals';
+import { liveLimitNote, messageFor } from '@/lib/app/refusals';
 import { MaskHeading } from '../MaskHeading';
 import { Rule } from '../Rule';
 import { SealMark } from '../SealMark';
@@ -71,11 +71,13 @@ function ErrorNotice({ error }: { error: AppError }) {
   const actionFor = useActionFor(c);
   const message = messageFor(error.reason);
   const act = noticeAction(error.reason);
+  // a daily-limit refusal says the number only when the service has reported it (GET /sponsor/info), never from this page's memory
+  const live = liveLimitNote(error.reason, c.service?.limits);
   return (
     <Notice
       kind={noticeKind(error.reason)}
       title={message.title}
-      body={message.next}
+      body={live ? `${message.next} ${live}` : message.next}
       {...(act ? { action: actionFor(act) } : {})}
       code={`${error.reason}${error.detail ? `: ${error.detail}` : ''}`}
     />
@@ -206,7 +208,7 @@ function ServiceDown() {
   const verify = actionFor('open_verifier');
   return (
     <div className="closed rise" style={rise(2)} role="alert">
-      <SealMark className="closed__seal" size="7.5rem" mark="var(--graphite)" />
+      <SealMark className="closed__seal" size="7.5rem" mark="var(--graphite)" text="" />
       <div>
         <p className="closed__title">
           {exhausted
@@ -682,7 +684,7 @@ export function Stage() {
 
   return (
     <section className="stage" aria-label="The current step">
-      <SealMark className="stage__watermark" size="26rem" mark="var(--line)" />
+      <SealMark className="stage__watermark" size="26rem" mark="var(--line)" text="" />
       <SealMoment />
       <AnimatePresence mode="wait" initial={false}>
         <m.div

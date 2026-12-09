@@ -306,7 +306,7 @@ export function VerifierApp() {
             </div>
           ) : !busy && !problem && !error ? (
             <div className="ev__empty vf__empty">
-              <SealMark className="ev__seal" size="11rem" mark="var(--graphite)" />
+              <SealMark className="ev__seal" size="11rem" mark="var(--graphite)" text="" />
               <p className="ev__empty-title">Nothing to verify yet.</p>
               <p className="ev__empty-body">
                 Paste a receipt or pick a sample. The replay runs here, in your browser, against a Concordium

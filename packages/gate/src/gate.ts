@@ -573,9 +573,10 @@ export class AccountabilityGate {
 
     if (verdict.decision === 'refuse') {
       this.pending.delete(key);
-      const detail = 'detail' in verdict && typeof verdict.detail === 'string' ? `:${verdict.detail}` : '';
+      // the same reason, with the same redaction, as the verify step gives (a binding conflict, an untrusted module and a failed
+      // cross-check name owners, registries and nodes in the receipt only, never in the response a stranger sees)
       return abort(
-        `aa_not_accountable:${verdict.reason}${detail}`,
+        refusalReason(verdict),
         `The payer changed between verify and settle (${verdict.reason}). Receipt ${receipt.id}.`,
       );
     }

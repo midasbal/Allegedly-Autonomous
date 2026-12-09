@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { PageView } from '@/components/docs/PageView';
 import { getDocsFacts } from '@/lib/docs/facts';
 import { inlineToText } from '@/lib/docs/model';
-import { INTRODUCTION, NAV_ITEMS } from '@/lib/docs/nav';
+import { INTRODUCTION, NAV_ITEMS, hrefOf } from '@/lib/docs/nav';
 import { getPage } from '@/lib/docs/pages';
 
 // Every docs page is generated at build time; a slug that is not in the sidebar is a 404.
@@ -17,7 +17,11 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const page = getPage(slug);
   if (!page) return {};
-  return { title: page.title, description: inlineToText(page.summary) };
+  return {
+    title: page.title,
+    description: inlineToText(page.summary),
+    alternates: { canonical: hrefOf(slug) },
+  };
 }
 
 export default async function DocsPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -26,5 +30,5 @@ export default async function DocsPage({ params }: { params: Promise<{ slug: str
   const facts = getDocsFacts();
   const page = getPage(slug, facts);
   if (!page) notFound();
-  return <PageView page={page} facts={facts} origin="" />;
+  return <PageView page={page} facts={facts} />;
 }

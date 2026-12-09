@@ -4,6 +4,7 @@ import { BackToTop } from '@/components/BackToTop';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { MotionProvider } from '@/components/MotionProvider';
+import { SITE_URL } from '@/lib/site';
 import { dot, grotesk, mono, serif } from './fonts';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -18,6 +19,7 @@ const description =
   "Bind an AI agent's payment key to an identity-backed owner on Concordium, so every payment it makes resolves to someone accountable, with a receipt anyone can replay.";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: { default: 'Allegedly Autonomous', template: '%s | Allegedly Autonomous' },
   description,
   applicationName: 'Allegedly Autonomous',

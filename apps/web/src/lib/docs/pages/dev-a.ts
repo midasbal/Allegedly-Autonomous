@@ -4,6 +4,7 @@
 import { architectureMarkdown } from '../diagrams';
 import type { DocsFacts } from '../facts';
 import type { Page } from '../model';
+import { MAINNET_SENTENCE } from '../../site';
 import { callout, code, h2, h3, p, source, table, ul, visual } from './build';
 
 const REASON_MEANING: Record<string, string> = {
@@ -353,7 +354,7 @@ export function devPagesA(f: DocsFacts): Page[] {
       callout(
         'note',
         'Where the names are written down',
-        'The repository’s `.env.example` lists most of them, but not the public service’s limits and secrets, which are in `apps/demo/src/public/config.ts`.',
+        'The repository’s `.env.example` lists the names of the variables of every part, including the public service’s and the web app’s, with no values: the secrets are named there and left empty. The public service’s own checks of them are in `apps/demo/src/public/config.ts`.',
       ),
       source(
         'package.json',
@@ -627,8 +628,8 @@ export function devPagesA(f: DocsFacts): Page[] {
       ),
       callout(
         'note',
-        'Mainnet is read only',
-        'The code knows the mainnet registries and can read them (`allegedly key status --network mainnet`, and the `modules` and `card` commands). It deploys nothing there and binds nothing, and the gate’s default registry addresses are the testnet deployment.',
+        'What the project does on mainnet',
+        `${MAINNET_SENTENCE} The code knows the mainnet registries (\`allegedly key status --network mainnet\`, and the \`modules\` and \`card\` commands read them); \`allegedly bind\` refuses \`--network mainnet\`, and the gate’s default registry addresses are the testnet deployment.`,
       ),
       h2('Module references'),
       p(

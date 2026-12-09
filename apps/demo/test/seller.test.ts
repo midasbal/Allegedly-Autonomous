@@ -173,6 +173,32 @@ describe('receipt endpoints', () => {
   });
 });
 
+describe('a handler is served only for a route that is configured as paid', () => {
+  it('does not answer GET /api/report, unpaid, when only GET /api/ping is a paid route (the public service)', async () => {
+    const s = await start(revoked);
+    // the payment middleware guards the routes it was given and lets every other path through: with the handler registered
+    // regardless, this call would have been a 200 for anyone
+    const response = await s.app.request('/api/report');
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'not_found' });
+    expect((await s.app.request('/api/report', { headers: { 'PAYMENT-SIGNATURE': 'x' } })).status).toBe(404);
+    expect(s.facilitator.unexpected).toEqual([]);
+  });
+
+  it('asks for payment on GET /api/report when it is a paid route, as in the local demo', async () => {
+    const s = await start(revoked, {
+      seller: {
+        paidRoutes: {
+          'GET /api/ping': { price: '$0.01', description: 'test route' },
+          'GET /api/report': { price: '$0.002', description: 'a second paid route' },
+        },
+      },
+    });
+    expect((await s.app.request('/api/report')).status).toBe(402);
+    expect((await s.app.request('/api/ping')).status).toBe(402);
+  });
+});
+
 describe('hardening', () => {
   it.each(['POST', 'PUT', 'DELETE', 'PATCH'])('refuses %s with 405', async (method) => {
     const s = await start(revoked);

@@ -234,7 +234,8 @@ describe('Exhibit E: the FAQ keeps the threat model facts', () => {
     expect(answer('Which payments')).toContain(
       'Permit2 and smart contract wallet signatures are refused as unsupported',
     );
-    expect(answer('Does it run on mainnet')).toContain('reads mainnet and writes nothing there');
+    expect(answer('Does it run on mainnet')).toContain('this project sends no mainnet transactions');
+    expect(answer('Does it run on mainnet')).toContain('binding on mainnet is refused');
     expect(answer('Does it run on mainnet')).toContain('Concordium testnet and Base Sepolia');
   });
 });

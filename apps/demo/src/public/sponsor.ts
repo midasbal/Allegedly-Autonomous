@@ -148,12 +148,18 @@ export function createPublicSponsorApp(options: PublicSponsorOptions): Hono {
   // the reports that settled lately (id -> the transaction and the fee), so that a repeat of one is answered as the first was.
   // In memory only: a repeat after a restart is a 404, which the website treats as "nothing more to report".
   const settledRecently = new Map<string, { at: number; hash: string; feeMicroCcd: string | null }>();
+  // and the transaction each of them settled, so that one transaction cannot settle a second reservation (same bounds, same memory)
+  const settledHashes = new Map<string, string>();
   const rememberSettled = (id: string, hash: string, feeMicroCcd: string | null): void => {
     settledRecently.set(id, { at: now(), hash, feeMicroCcd });
+    settledHashes.set(hash, id);
     while (settledRecently.size > MAX_SETTLED_MEMORY) {
       const oldest = settledRecently.keys().next();
       if (oldest.done === true) break;
+      const gone = settledRecently.get(oldest.value);
       settledRecently.delete(oldest.value);
+      if (gone !== undefined && settledHashes.get(gone.hash) === oldest.value)
+        settledHashes.delete(gone.hash);
     }
   };
   const rateTtl = options.rateTtlMs ?? 300_000;
@@ -513,8 +519,27 @@ export function createPublicSponsorApp(options: PublicSponsorOptions): Hono {
       return refuse(c, 503, 'chain_unavailable');
     }
     if (found === null || !found.finalized) return c.json({ status: 'pending' }, 202);
+    // The reservation settles only for the transaction that was sponsored. What the node reports of a transaction is its sender, its
+    // sponsor, its kind and its cost: it does not report the nonce or the expiry, and the sponsor cannot compute the transaction's
+    // hash (the hash covers the sender's signature, which the sponsor never sees). So the match is made of what can be known:
+    //   - the sender is the account the reservation was made for, and the sponsor is this service;
+    //   - it is a contract update (the only thing this service signs), failed or not: a failed one is still paid for;
+    //   - the account's nonce of the reservation has been used on chain (the next nonce is past it);
+    //   - the transaction has not already settled another reservation (one transaction pays for one reservation).
     if (found.sponsor !== options.sponsor || found.sender !== open.account)
       return refuse(c, 403, 'report_mismatch');
+    if (found.type !== 'update' && found.type !== 'failed') return refuse(c, 403, 'report_mismatch');
+    if (settledHashes.get(hash) !== undefined && settledHashes.get(hash) !== id)
+      return refuse(c, 403, 'report_mismatch');
+    if (open.nonce !== undefined) {
+      let next: bigint;
+      try {
+        next = await chain.nextNonce(open.account);
+      } catch {
+        return refuse(c, 503, 'chain_unavailable');
+      }
+      if (next <= BigInt(open.nonce)) return refuse(c, 403, 'report_mismatch');
+    }
     budget.handle(id).commit(found.cost === null ? null : BigInt(found.cost));
     rememberSettled(id, hash, found.cost);
     log('info', 'public_sponsor_fee', {

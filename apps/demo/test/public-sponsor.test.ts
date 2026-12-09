@@ -688,6 +688,8 @@ describe('the budget', () => {
       transaction: hash,
     });
     expect(pending.status).toBe(202);
+    // the transaction was finalized, so the account's nonce 7 is used and the next one is 8
+    r.nonces[owner.address] = 8n;
     r.transactions[hash] = {
       hash,
       blockHash: 'e'.repeat(64),
@@ -695,7 +697,7 @@ describe('the budget', () => {
       success: true,
       sender: owner.address,
       sponsor: sponsor.address,
-      type: 'updateContract',
+      type: 'update',
       recipient: null,
       amount: '0',
       cost: '21000000',
@@ -742,7 +744,13 @@ describe('the budget', () => {
       }) as unknown as TransactionRecord;
     const report = (reservationId: unknown, transaction = HASH_A) =>
       send('/sponsor/report', { reservationId, transaction });
-    const open = async () => (await journey(await unsigned({ nonce: 7 }))).body!['reservationId'] as string;
+    // a reservation for the account's nonce 7; the transaction that used it was finalized, so the next nonce on chain is 8
+    const open = async () => {
+      const id = (await journey(await unsigned({ nonce: 7 }))).body!['reservationId'] as string;
+      r.nonces[owner.address] = 8n;
+      return id;
+    };
+    const HASH_B = '5e'.repeat(32);
 
     it('is pending (202), not chain_unavailable, while the node has it in a block that is not final yet', async () => {
       const id = await open();
@@ -812,9 +820,74 @@ describe('the budget', () => {
       expect((await json(mismatch))['reason']).toBe('report_mismatch');
       // two reports at once commit once
       const second2 = await open();
-      const both = await Promise.all([report(second2), report(second2)]);
+      r.transactions[HASH_B] = record({ hash: HASH_B });
+      const both = await Promise.all([report(second2, HASH_B), report(second2, HASH_B)]);
       expect(both.map((x) => x.status)).toEqual([200, 200]);
       expect(r.budget.snapshot()).toMatchObject({ reserved: '0', spent: '47066834', count: 2 });
+    });
+
+    describe('settles a reservation only for the transaction that was sponsored (403 report_mismatch otherwise)', () => {
+      const refused = async (answer: Response) => {
+        expect(answer.status).toBe(403);
+        expect((await json(answer))['reason']).toBe('report_mismatch');
+      };
+
+      it('refuses a transaction that is not a contract update, and keeps the reservation open', async () => {
+        const id = await open();
+        for (const type of ['transfer', 'registerData', 'updateCredentials']) {
+          r.transactions[HASH_A] = record({ type });
+          await refused(await report(id));
+        }
+        expect(r.budget.pending().map((p) => p.id)).toEqual([id]);
+        expect(r.budget.snapshot()).toMatchObject({ spent: '0', count: 0 });
+      });
+
+      it('settles a failed contract update: the sponsor paid for it all the same', async () => {
+        const id = await open();
+        r.transactions[HASH_A] = record({ type: 'failed', success: false });
+        expect((await report(id)).status).toBe(200);
+        expect(r.budget.snapshot()).toMatchObject({ reserved: '0', spent: '23533417', count: 1 });
+      });
+
+      it('refuses a transaction of the account when the reservation’s nonce has not been used on chain', async () => {
+        const id = await open();
+        // the account's next nonce is still 7: nonce 7 is not used, so this transaction cannot be the one that was sponsored
+        r.nonces[owner.address] = 7n;
+        r.transactions[HASH_A] = record();
+        await refused(await report(id));
+        expect(r.budget.pending().map((p) => p.id)).toEqual([id]);
+        // once it is used, the same report settles
+        r.nonces[owner.address] = 8n;
+        expect((await report(id)).status).toBe(200);
+      });
+
+      it('answers 503 chain_unavailable, and keeps the reservation, when the nonce cannot be read', async () => {
+        const id = await open();
+        r.transactions[HASH_A] = record();
+        const read = r.chain.nextNonce;
+        r.chain.nextNonce = () =>
+          Promise.reject(new ChainReadError('network', 'connection reset by the node'));
+        const down = await report(id);
+        expect(down.status).toBe(503);
+        expect((await json(down))['reason']).toBe('chain_unavailable');
+        expect(r.budget.pending().map((p) => p.id)).toEqual([id]);
+        r.chain.nextNonce = read;
+        expect((await report(id)).status).toBe(200);
+      });
+
+      it('lets one transaction settle one reservation: a second reservation cannot be settled with the same hash', async () => {
+        const first = await open();
+        const second = await open();
+        r.transactions[HASH_A] = record();
+        expect((await report(first)).status).toBe(200);
+        await refused(await report(second));
+        expect(r.budget.pending().map((p) => p.id)).toEqual([second]);
+        expect(r.budget.snapshot()).toMatchObject({ spent: '23533417', count: 1 });
+        // its own transaction does settle it
+        r.transactions[HASH_B] = record({ hash: HASH_B });
+        expect((await report(second, HASH_B)).status).toBe(200);
+        expect(r.budget.snapshot()).toMatchObject({ reserved: '0', spent: '47066834', count: 2 });
+      });
     });
 
     it('answers an unknown reservation 404, and forgets a settled one after an hour', async () => {

@@ -7,6 +7,7 @@ import {
   copyOf,
   evidenceItems,
   isExpectedRefusal,
+  refusalNote,
   type EvidenceId,
   type EvidenceItem,
 } from '@/lib/app/case-model';
@@ -192,7 +193,7 @@ export function CardBody({ id, journey }: { id: EvidenceId; journey: Journey }) 
     case 'refusal': {
       const r = journey.refusal;
       if (r === undefined) return null;
-      const message = messageFor(r.reason ?? undefined);
+      const message = refusalNote(r.reason);
       return (
         <>
           {r.status === 200 ? (
@@ -281,7 +282,7 @@ export function EvidenceColumn() {
       <div id="ev-body" className="ev__body" hidden={!open}>
         {items.length === 0 ? (
           <div className="ev__empty">
-            <SealMark className="ev__seal" size="9rem" mark="var(--graphite)" />
+            <SealMark className="ev__seal" size="9rem" mark="var(--graphite)" text="" />
             <p className="ev__empty-title">The dossier is empty.</p>
             <p className="ev__empty-body">
               Each step files its evidence here, with a link you can check yourself. Nothing is filed until it

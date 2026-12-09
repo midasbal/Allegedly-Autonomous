@@ -33,6 +33,7 @@ import {
   type SponsoredPhase,
   type UiStatus,
 } from '@/lib/app/case-model';
+import type { SponsorDailyLimits } from '@/lib/app/api';
 import type { ConcordiumConnection } from '@/lib/app/concordium-wallet';
 import type { MetaMaskConnection } from '@/lib/app/metamask';
 import { useNotify } from './notify';
@@ -59,6 +60,8 @@ export interface ServiceState {
   error?: AppError;
   exhausted?: boolean;
   remaining?: number;
+  /** the daily limits the service reported in GET /sponsor/info, when it did */
+  limits?: SponsorDailyLimits;
 }
 
 /** A moment that gets the seal: the agent was bound, or a payment was refused. */
@@ -154,11 +157,17 @@ export function CaseProvider({ children }: { children: ReactNode }) {
   const recheckService = useCallback(async () => {
     setService(null);
     try {
-      const { callApi } = await import('@/lib/app/api');
+      const { callApi, sponsorDailyLimits } = await import('@/lib/app/api');
       const info = (
         await callApi<{ budget: { exhausted: boolean; remainingCount: number } }>('GET', 'sponsor/info')
       ).body;
-      setService({ ok: true, exhausted: info.budget.exhausted, remaining: info.budget.remainingCount });
+      const limits = sponsorDailyLimits(info);
+      setService({
+        ok: true,
+        exhausted: info.budget.exhausted,
+        remaining: info.budget.remainingCount,
+        ...(limits ? { limits } : {}),
+      });
     } catch (error) {
       setService({ ok: false, error: toAppError(error, 'backend_unreachable') });
     }

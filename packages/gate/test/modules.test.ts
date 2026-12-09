@@ -121,4 +121,50 @@ describe('a failed cross-check in the gate', () => {
     });
     expect(schemaErrors(receipt)).toEqual([]);
   });
+
+  it('refuses at the settle step with the same redaction: the payer is told "crosscheck", not which nodes', async () => {
+    // The payment is verified while the two nodes agree. Before settle the finalized block moves (so the settle step reads again,
+    // it does not reuse the verify result), and the second node does not confirm the new block.
+    const MOVED = 'dd'.repeat(32);
+    let moved = false;
+    const recorded = (): ChainReader => new RecordedChainReader(c.calls);
+    const node = (confirms: boolean): ChainReader =>
+      ({
+        ...recorded(),
+        finalizedBlock: async () => ({
+          ...(await recorded().finalizedBlock()),
+          ...(moved ? { hash: MOVED } : {}),
+        }),
+        blockInfo: async (hash: string) => {
+          const info = await recorded().blockInfo(
+            hash === MOVED ? (await recorded().finalizedBlock()).hash : hash,
+          );
+          return hash === MOVED ? { ...info, hash: confirms ? MOVED : 'cc'.repeat(32) } : info;
+        },
+      }) as ChainReader;
+    const reader = new FailoverChainReader({
+      expectedGenesis: NETWORK_CONFIGS.testnet.genesisHash,
+      endpoints: [
+        { host: 'a.test', port: 20000, transport: 'tls' },
+        { host: 'b.test', port: 20000, transport: 'tls' },
+      ],
+      crossCheck: true,
+      makeReader: (config) => node(config.host === 'a.test'),
+    });
+    const h = await make({ reader });
+    expect(await h.gate.beforeVerify(hookContext(c))).toBeUndefined();
+    moved = true;
+    const result = await h.gate.beforeSettle(hookContext(c));
+    expect(result).toMatchObject({ abort: true, reason: 'aa_not_accountable:chain_read_failed:crosscheck' });
+    // neither the reason nor the message names a node
+    expect(JSON.stringify(result)).not.toContain('a.test');
+    expect(JSON.stringify(result)).not.toContain('b.test');
+    // the receipt of the settle step does name both, as the verify step's refusal does
+    const receipt = await lastReceipt(h);
+    expect(receipt.body.settle?.mode).toBe('reread');
+    expect(receipt.body.verdict).toMatchObject({
+      reason: 'chain_read_failed',
+      detail: { kind: 'crosscheck_disagreement', endpoints: ['a.test:20000', 'b.test:20000'] },
+    });
+  });
 });

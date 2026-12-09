@@ -6,7 +6,10 @@ type Props = {
   className?: string;
   /** the colour of the single index mark; the rest of the seal is currentColor */
   mark?: string;
-  /** the text set around the ring */
+  /**
+   * the text set around the ring. An empty string draws the seal without words: a decorative seal that is not part of a card
+   * (the stage's watermark, the notice's impression, the empty dossier) must not carry a legible line that reads as stray text.
+   */
   text?: string;
 };
 
@@ -35,9 +38,11 @@ export function SealMark({
       stroke="currentColor"
       strokeWidth="0.7"
     >
-      <defs>
-        <path id={`${id}-ring`} d="M 0 -68 A 68 68 0 1 1 -0.01 -68" />
-      </defs>
+      {text === '' ? null : (
+        <defs>
+          <path id={`${id}-ring`} d="M 0 -68 A 68 68 0 1 1 -0.01 -68" />
+        </defs>
+      )}
       <circle r="96" />
       <circle r="92" />
       <circle r="62" />
@@ -60,18 +65,20 @@ export function SealMark({
           />
         );
       })}
-      <text
-        fill="currentColor"
-        stroke="none"
-        style={{ fontFamily: 'var(--face-data)' }}
-        fontSize="7.4"
-        fontWeight="500"
-        letterSpacing="0.6"
-      >
-        <textPath href={`#${id}-ring`} startOffset="0" textLength="424" lengthAdjust="spacing">
-          {text}
-        </textPath>
-      </text>
+      {text === '' ? null : (
+        <text
+          fill="currentColor"
+          stroke="none"
+          style={{ fontFamily: 'var(--face-data)' }}
+          fontSize="7.4"
+          fontWeight="500"
+          letterSpacing="0.6"
+        >
+          <textPath href={`#${id}-ring`} startOffset="0" textLength="424" lengthAdjust="spacing">
+            {text}
+          </textPath>
+        </text>
+      )}
       <path d="M -10 0 H 10 M 0 -10 V 10" />
       <circle r="2.4" fill="currentColor" stroke="none" />
       <circle cx="0" cy="-96" r="3" fill={mark} stroke="none" />

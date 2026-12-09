@@ -308,7 +308,7 @@ describe('the explanations of warnings and skips', () => {
 describe('Copy as Markdown', () => {
   it('exists on every page and contains its title, its summary and every heading', () => {
     expect(read('src/components/docs/PageView.tsx')).toContain(
-      '<CopyMarkdown markdown={toMarkdown(page, origin)} />',
+      '<CopyMarkdown markdown={toMarkdown(page)} />',
     );
     for (const page of pages) {
       const md = toMarkdown(page);

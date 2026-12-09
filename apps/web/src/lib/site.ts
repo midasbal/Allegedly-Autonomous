@@ -1,5 +1,19 @@
 // Constants and copy for the public site. No import from the core packages: the landing page builds on its own.
 
+/**
+ * Where the site is served. The one place that names it: the docs' "Copy as Markdown" makes its links absolute with it (a copied
+ * page is read elsewhere, where /docs/... would lead nowhere), and the page metadata uses it as the base of its addresses.
+ */
+export const SITE_URL = 'https://allegedly-autonomous.vercel.app';
+
+/**
+ * What is true of mainnet, in one sentence, for every place the site and the docs mention it. Against the code: the network table
+ * of the core package holds the mainnet registries (10081 and 10082) and the verifier reads them (`key status --network mainnet`);
+ * nothing in the repository sends a mainnet transaction; and `allegedly bind` refuses `--network mainnet` (packages/cli bind.ts).
+ */
+export const MAINNET_SENTENCE =
+  'The app and demo run on Concordium testnet. The verifier can read the registries on mainnet, but this project sends no mainnet transactions, and binding on mainnet is refused.';
+
 export const GITHUB_URL = 'https://github.com/midasbal/Allegedly-Autonomous';
 export const REPO_FILE_BASE = `${GITHUB_URL}/blob/main`;
 
@@ -213,7 +227,7 @@ export const FAQ: readonly FaqItem[] = [
   },
   {
     q: 'Does it run on mainnet?',
-    a: 'It reads mainnet and writes nothing there. Every binding, agent and payment in this repository is on Concordium testnet and Base Sepolia, where the money is as real as the identities.',
+    a: `${MAINNET_SENTENCE} Every binding, agent and payment in this repository is on Concordium testnet and Base Sepolia, where the money is as real as the identities.`,
   },
 ];
 

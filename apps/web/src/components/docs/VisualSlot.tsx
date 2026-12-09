@@ -13,6 +13,7 @@ import { ArchitectureDiagram } from './ArchitectureDiagram';
 import { LabelledReceipt } from './LabelledReceipt';
 import { LifecycleDiagram } from './LifecycleDiagram';
 import { LiveBudget } from './LiveBudget';
+import { LiveLimits } from './LiveLimits';
 import { LiveReplay } from './LiveReplay';
 
 // The named visuals of the docs. Each is one block of a page; the block's `md` is its text in "Copy as Markdown".
@@ -205,6 +206,9 @@ export function VisualSlot({ block, facts }: { block: Extract<Block, { t: 'visua
       break;
     case 'stats':
       body = <Stats f={facts} />;
+      break;
+    case 'live-limits':
+      body = <LiveLimits />;
       break;
     case 'app-steps':
       body = <AppSteps f={facts} />;

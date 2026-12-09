@@ -152,7 +152,7 @@ const SPONSOR: Record<string, Message> = {
   ),
   rate_limited_account: m(
     'This account has used its daily allowance of sponsored transactions.',
-    'The sponsor pays for six a day per account. Try again tomorrow, or pay the fee yourself with the CLI.',
+    'The sponsor pays for a limited number a day for each account. Try again tomorrow.',
   ),
   rate_limited_client_daily: m(
     'Your connection has used its daily allowance of sponsored transactions.',
@@ -567,6 +567,27 @@ export function reasonKey(code: string): string | null {
         ? `unavailable_${inner}`
         : inner;
   return key !== undefined && ALL[key] !== undefined ? key : null;
+}
+
+/**
+ * The live number behind a daily-limit refusal, as a sentence, or null. The limits are the deployment's own (the service reports
+ * them in GET /sponsor/info), so no message above carries a number: this one is added only when the service has told the page.
+ */
+export function liveLimitNote(
+  reason: string | undefined,
+  limits: { account: number; client: number; global: number } | null | undefined,
+): string | null {
+  if (reason === undefined || !limits) return null;
+  switch (reasonKey(reason)) {
+    case 'rate_limited_account':
+      return `The sponsor allows ${limits.account} a day for each account.`;
+    case 'rate_limited_client_daily':
+      return `The sponsor allows ${limits.client} a day for each connection.`;
+    case 'rate_limited_global':
+      return `The sponsor allows ${limits.global} a day in all.`;
+    default:
+      return null;
+  }
 }
 
 /** The message for a reason code; a code that is truly unknown is shown as itself, honestly. */

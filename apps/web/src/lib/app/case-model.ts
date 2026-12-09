@@ -193,6 +193,20 @@ export function isExpectedRefusal(reason: string | null | undefined): boolean {
 }
 
 /**
+ * What the dossier card says about the refusal. Step H of this case is built to end in the expected refusal, and there the card
+ * says what happened (the owner revoked the agent in step G), not the general advice for the code ("register an agent, or the
+ * agent was revoked"), which stays the message for this code everywhere else. Any other refusal gets its own message.
+ */
+export function refusalNote(reason: string | null | undefined): { title: string; next: string } {
+  return isExpectedRefusal(reason)
+    ? {
+        title: 'The owner revoked the agent, so no active agent stands behind the key.',
+        next: 'That is the refusal you came to see.',
+      }
+    : messageFor(reason ?? undefined);
+}
+
+/**
  * What the rail and the strip show for a step. The last step, when it ended in the refusal it was built to end in, is a seal
  * impression in the verdict colour ("refused, as expected"), not a cross: a cross reads as failed. A refusal for any other
  * reason is a refusal ("Refused", the cross). Every other step shows its status.

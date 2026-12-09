@@ -4,7 +4,7 @@
 import { lifecycleMarkdown } from '../diagrams';
 import { fmt, type DocsFacts } from '../facts';
 import type { Page } from '../model';
-import { FAQ } from '../../site';
+import { FAQ, MAINNET_SENTENCE } from '../../site';
 import { messageFor, REFUSAL_GROUPS } from '../../app/refusals';
 import { CHECK_NOTE_LIST } from '../../app/check-notes';
 import { STEP_COPY } from '../../app/case-model';
@@ -55,7 +55,7 @@ export function userPages(f: DocsFacts): Page[] {
       ),
       h2('Where it runs'),
       p(
-        `The registries and the owner’s account are on Concordium testnet, and payments are on Base Sepolia (the demo seller asks for ${price} USDC). Mainnet is read only: the code can read the registries there, and nothing is bound, registered or sent on mainnet.`,
+        `The registries and the owner’s account are on Concordium testnet, and payments are on Base Sepolia (the demo seller asks for ${price} USDC). ${MAINNET_SENTENCE}`,
       ),
       h2('Where to go next'),
       cards(
@@ -207,7 +207,7 @@ export function userPages(f: DocsFacts): Page[] {
       callout(
         'note',
         'Everything is test money',
-        'The app runs on Concordium testnet and Base Sepolia only. Nothing here touches mainnet, and the progress it keeps lives in your browser: “Start over” clears it and changes nothing on any chain.',
+        `The app runs on Concordium testnet and Base Sepolia only. ${MAINNET_SENTENCE} The progress it keeps lives in your browser: “Start over” clears it and changes nothing on any chain.`,
       ),
       h2('The steps'),
       p(
@@ -222,7 +222,7 @@ export function userPages(f: DocsFacts): Page[] {
       table(['Step', 'Wallet', 'What it asks', 'Why'], stepRows, 'What each wallet is asked, by step'),
       h2('What it costs you'),
       p(
-        `Nothing on Concordium: the sponsor pays the fees of the bind, the registration and the revoke, within limits. A journey is three sponsored transactions. The sponsor allows ${f.n.sponsoredAccountPerDay} per account and ${f.n.sponsoredClientPerDay} per client address in any rolling day, and ${f.n.sponsoredGlobalPerDay} in all, against a daily budget of ${fmt(f.n.sponsorDailyCcd)} CCD. On Base Sepolia, the payment is ${price} USDC of test money.`,
+        `Nothing on Concordium: the sponsor pays the fees of the bind, the registration and the revoke, within limits. A journey is three sponsored transactions. The sponsor allows a fixed number in any rolling day for each account, for each client address and in all, against a daily budget of ${fmt(f.n.sponsorDailyCcd)} CCD. The code’s defaults are ${f.n.sponsoredAccountPerDay}, ${f.n.sponsoredClientPerDay} and ${f.n.sponsoredGlobalPerDay}; the running service sets its own and reports them, and the app and [Safety and limits](/docs/safety-and-limits) show what it reports. On Base Sepolia, the payment is ${price} USDC of test money.`,
       ),
       h2('If something goes wrong'),
       p(
@@ -395,7 +395,7 @@ export function userPages(f: DocsFacts): Page[] {
     blocks: [
       h2('What is real, and what is test'),
       ul(
-        'The registries and the owner’s account are on **Concordium testnet**, and payments are on **Base Sepolia**, in test USDC. Mainnet is read only.',
+        `The registries and the owner’s account are on **Concordium testnet**, and payments are on **Base Sepolia**, in test USDC. ${MAINNET_SENTENCE}`,
         'The testnet identity provider checks no document and takes made-up attributes. On testnet, “identity-backed owner” says nothing about a real person, and every demo party shares one identity.',
         'The demo seller and the public service are a demonstration of the system, not a payment service.',
       ),
@@ -417,9 +417,18 @@ export function userPages(f: DocsFacts): Page[] {
         [
           ['Requests a minute, per client address', String(f.n.reqClientPerMinute)],
           ['Requests a minute, per account', String(f.n.reqAccountPerMinute)],
-          ['Sponsored transactions in a rolling day, per account', String(f.n.sponsoredAccountPerDay)],
-          ['Sponsored transactions in a rolling day, per client address', String(f.n.sponsoredClientPerDay)],
-          ['Sponsored transactions in a rolling day, in all', String(f.n.sponsoredGlobalPerDay)],
+          [
+            'Sponsored transactions in a rolling day, per account',
+            `${f.n.sponsoredAccountPerDay} (default in the code)`,
+          ],
+          [
+            'Sponsored transactions in a rolling day, per client address',
+            `${f.n.sponsoredClientPerDay} (default in the code)`,
+          ],
+          [
+            'Sponsored transactions in a rolling day, in all',
+            `${f.n.sponsoredGlobalPerDay} (default in the code)`,
+          ],
           ['Daily sponsor budget', `${fmt(f.n.sponsorDailyCcd)} CCD`],
           ['Daily gas budget on Base Sepolia', `${f.gasDailyEth} ETH`],
           ['Largest payment the facilitator settles', `${price} USDC, to the seller’s address only`],
@@ -427,6 +436,14 @@ export function userPages(f: DocsFacts): Page[] {
           ['Longest validity of a sponsored transaction', `${f.n.maxOwnerExpiry} seconds`],
         ],
         'The public service’s limits',
+      ),
+      p(
+        'The three daily limits are defaults. A deployment sets its own with environment variables, so the values the running service uses are read from it, not written here:',
+      ),
+      visual(
+        'live-limits',
+        'The daily limits the running service reports',
+        'The running service reports its own daily limits in `limits.sponsoredPerDay` of `GET /sponsor/info`; the table above gives the defaults in the code.',
       ),
       p(
         'When a limit is reached the app says so with the code and a next step: see [Refusals explained](/docs/refusals-explained).',

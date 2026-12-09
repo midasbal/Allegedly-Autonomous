@@ -251,7 +251,60 @@ export function devPagesB(f: DocsFacts): Page[] {
         'The commands',
       ),
       p(
-        'Exit codes are the same across commands: `0` means accepted or no check failed, `1` means a payment was refused or a check failed or a chain read failed, and `2` means bad usage or unreadable input. Input files are size-limited, and everything the tool prints passes a guard that replaces control, bidirectional and zero-width characters.',
+        'Three exit codes exist: `0` for success, `1` for a refusal or a failed check (a refusal is not an error, so a script can branch on it), and `2` for bad usage or unreadable input. What counts as success differs by command, so the table below gives each one as the code has it. Input files are size-limited, and everything the tool prints passes a guard that replaces control, bidirectional and zero-width characters.',
+      ),
+      table(
+        ['Command', 'Exit 0', 'Exit 1'],
+        [
+          ['`resolve`', 'The verdict is accept.', 'The verdict is a refusal, whatever the reason.'],
+          ['`replay`', 'The report is ok: no check failed.', 'A check failed.'],
+          ['`bundle`', 'The report is ok, or the bundle was made.', 'A check of the bundle failed.'],
+          [
+            '`bind request`, `bind sign`',
+            'The request or the proof was written.',
+            '`bind sign` only: the signer did not confirm, and nothing was signed.',
+          ],
+          ['`bind verify`', 'Every check of the proof passed.', 'A check failed.'],
+          [
+            '`bind status`',
+            'The registry was read, **whatever the verdict**: a refusal verdict still exits 0, and the verdict is in the output.',
+            'The registry could not be read.',
+          ],
+          [
+            '`key status`',
+            'The verdict is accept.',
+            'The verdict is a refusal, the `--block` is not finalized, or the registry could not be read.',
+          ],
+          [
+            '`modules`',
+            'Every module is trusted and the network is the right one.',
+            'A module is not trusted, the network is wrong, or the node could not be read.',
+          ],
+          ['`log`', 'Every check passed.', 'A check failed.'],
+          [
+            '`attest`',
+            'A presentation was built, or the one checked is valid.',
+            'It could not be built, it is not valid, or the chain could not be read.',
+          ],
+          ['`card`', 'The badge is valid.', 'The badge is not valid, or the chain could not be read.'],
+          ['`link`', 'The two-way link holds.', 'It does not, or a chain could not be read.'],
+          [
+            '`mandate`',
+            'A value was built, or the payment is accepted by the mandate.',
+            'The payment is refused by the mandate.',
+          ],
+          [
+            '`audit`',
+            'The agent’s log holds against the seller’s receipts.',
+            'The log is not valid, or an omission was found.',
+          ],
+        ],
+        'Exit codes of each command',
+      ),
+      callout(
+        'note',
+        'bind status and key status differ',
+        '`bind status` exits `0` after it has read the registry, even when its verdict is a refusal, and exits `1` only when the registry cannot be read. `key status` exits `1` for a refusal verdict. A script that needs the verdict should read it from the output (`--json`) for `bind status`, and may use the exit code for `key status`.',
       ),
       h2('The usage, as the tool states it'),
       code('text', usage, 'Usage lines'),
@@ -382,6 +435,11 @@ export function devPagesB(f: DocsFacts): Page[] {
       p(
         `At most ${f.n.mcpInFlight} calls run at once: a third is refused as \`busy\`, not queued. A call that runs past ${f.n.mcpDeadlineSeconds} seconds is told it timed out. Input and message sizes are bounded, and a result’s untrusted text is capped.`,
       ),
+      callout(
+        'limit',
+        'Online bundle verification does not check settlements',
+        '`verify_bundle` with `online` replays every receipt and reads every anchor from the chain, but it gives the replay no settlement checker: it never asks a Base Sepolia endpoint whether a settlement transaction really settled the payment. The command line does, when it is given `--evm-rpc` or `AA_EVM_RPC_URL` (`allegedly bundle verify <file> --online`). For a bundle whose settlements matter, use the command line; the tool is the same read-only check without that step.',
+      ),
       h2('Connecting it'),
       p(
         'Build first (`pnpm build`). The server is `packages/mcp/dist/bin.js`, started with `node`, and it speaks MCP on stdin and stdout; diagnostics go to stderr. The repository’s README shows a client configuration of this shape, which Claude Desktop, Claude Code, Cursor and others read:',
@@ -436,9 +494,9 @@ export function devPagesB(f: DocsFacts): Page[] {
         '**Info.** `GET /sponsor/info` says what to build.',
         '**Challenge.** `POST /sponsor/challenge` with the `account` and the **unsigned** version 1 transaction (and a `tokenId` for a revoke). The service checks the transaction against its allow-list and answers with a `challengeId`, the `message` to sign, an expiry, the call and the transaction’s digest.',
         '**Sign.** The wallet signs the message with `signMessage`. The message is plain text that names the account, the call, the first part of the digest, a nonce and an expiry, and says that signing it moves no funds.',
-        '**Transaction.** `POST /sponsor/transaction` with the `challengeId`, the `signature` (credential index, then key index, then 128 hex) and the same transaction. The service reads the account’s keys from the node at a finalized block, verifies the signature against them, checks the transaction again, takes the visitor’s daily slots, computes the worst-case fee, runs a dry run on the node as the sender, reserves the budget and co-signs. It answers with the transaction carrying the sponsor’s signature, a `reservationId`, an expiry and the reserved worst case.',
+        '**Transaction.** `POST /sponsor/transaction` with the `challengeId`, the `signature` (credential index, then key index, then 128 hex) and the same transaction. The challenge is used up first, whatever follows. The service checks the transaction against its allow-list again and against the challenge’s digest, then reads at a finalized block that both registries run trusted modules and reads the account’s keys, and verifies the signature against them. For a revoke it reads the agent. Only then does it take the visitor’s daily slots, compute the worst-case fee, run a dry run on the node as the sender, reserve the budget and co-sign. So the allow-list is checked before the signature is, and nothing is taken, reserved or signed before the signature has been verified. It answers with the transaction carrying the sponsor’s signature, a `reservationId`, an expiry and the reserved worst case.',
         '**Submit.** The wallet adds the sender’s signature and submits the transaction itself, through its own node.',
-        '**Report.** `POST /sponsor/report` with the `reservationId` and the transaction’s hash. Once the transaction is finalized, the reserved worst case is replaced by the real fee. A repeat of a settled report gets the same answer.',
+        '**Report.** `POST /sponsor/report` with the `reservationId` and the transaction’s hash. Once the node shows the transaction finalized, the reserved worst case is replaced by the real fee, provided it is a contract update (a failed one counts) of the reserved account, sponsored by this service, that used the reservation’s nonce and has not settled another reservation. Any other transaction is a 403 `report_mismatch`; one the node does not have yet, or has not finalized, is a 202 `pending`, and the website asks again. A repeat of a settled report gets the same answer.',
       ),
       code(
         'text',
@@ -477,7 +535,7 @@ export function devPagesB(f: DocsFacts): Page[] {
           ['Requests a minute, per client address', String(f.n.reqClientPerMinute)],
           ['Requests a minute, per account', String(f.n.reqAccountPerMinute)],
           [
-            'Sponsored transactions in a rolling day: per account, per client address, in all',
+            'Sponsored transactions in a rolling day: per account, per client address, in all (defaults)',
             `${f.n.sponsoredAccountPerDay}, ${f.n.sponsoredClientPerDay}, ${f.n.sponsoredGlobalPerDay}`,
           ],
           ['Daily sponsor budget', `${fmt(f.n.sponsorDailyCcd)} CCD`],
@@ -488,6 +546,11 @@ export function devPagesB(f: DocsFacts): Page[] {
           ],
         ],
         'Defaults of the public service',
+      ),
+      visual(
+        'live-limits',
+        'The daily limits the running service reports',
+        'The running service reports its own daily limits in `limits.sponsoredPerDay` of `GET /sponsor/info`; the table above gives the defaults in the code.',
       ),
       p(
         'Each is set by an environment variable (see [Running locally](/docs/running-locally)). The windows, the budgets and the open reservations are kept in the service’s state file, so a restart gives no fresh allowance. The per-minute buckets are in memory.',
@@ -622,11 +685,13 @@ export function devPagesB(f: DocsFacts): Page[] {
       h2('The public service'),
       p('Section 8 is about the service behind this site.'),
       ul(
-        '**What is exposed:** one HTTP port. Everything but `GET /health` is behind a shared secret that only the site’s server holds. The facilitator is not on that port.',
+        '**What is exposed:** one HTTP port. Everything but `GET /health` is behind a shared secret that only the site’s server holds. The facilitator is not on that port. A paid route’s handler is served only when the route is configured as paid, so the service has `GET /api/ping` and no `GET /api/report`.',
         '**The shared secret** authenticates the site’s server, not a visitor: whoever holds it can call every route and claim any client address, so it is a secret of the same rank as the keys. The client address is believed only because the secret was present.',
-        '**The requester’s proof** is a signed request that names the account, the exact transaction, a nonce and an expiry. It shows control of the account’s keys at that moment, not identity.',
+        '**The requester’s proof** is a signed request that names the account, the exact transaction, a nonce and an expiry. It shows control of the account’s keys at that moment, not identity. The allow-list is checked at the challenge and again at the transaction, before the signature is verified; nothing is taken, reserved or signed before the signature has been.',
+        '**A stranger can name another account** at the challenge step, because the proof comes at the next one. That uses up the account’s request rate and its open challenges for a minute or two. It takes no daily slot, signs nothing and costs the sponsor nothing, and it is not prevented.',
+        '**The report** settles a reservation only for a contract update of the reserved account that this service sponsored, that used the reserved nonce and has not settled another reservation. It does not compare the transaction’s own nonce, expiry or hash, which the node does not give and the service cannot compute.',
         `**What the sponsor signs:** the allow-listed calls only, within energy caps, expiring within ${f.n.maxOwnerExpiry} seconds, with a revoke only for an active agent the requester owns.`,
-        `**Fees:** the worst case is reserved before signing, and the real fee replaces it when the site reports the transaction. Limits: ${f.n.reqClientPerMinute} requests a minute per client address and ${f.n.reqAccountPerMinute} per account; ${f.n.sponsoredAccountPerDay} sponsored transactions a rolling day per account, ${f.n.sponsoredClientPerDay} per client address and ${f.n.sponsoredGlobalPerDay} in all; a daily sponsor budget of ${fmt(f.n.sponsorDailyCcd)} CCD and a daily gas budget of ${f.gasDailyEth} ETH.`,
+        `**Fees:** the worst case is reserved before signing, and the real fee replaces it when the site reports the transaction. Limits: ${f.n.reqClientPerMinute} requests a minute per client address and ${f.n.reqAccountPerMinute} per account; sponsored transactions in a rolling day per account, per client address and in all (defaults ${f.n.sponsoredAccountPerDay}, ${f.n.sponsoredClientPerDay} and ${f.n.sponsoredGlobalPerDay}, set per deployment); a daily sponsor budget of ${fmt(f.n.sponsorDailyCcd)} CCD and a daily gas budget of ${f.gasDailyEth} ETH.`,
         '**If the service is compromised,** the exposure is what is in its environment and volume: the gas account’s ETH on Base Sepolia, the sponsor account’s testnet CCD (the largest thing at stake), the ability to sign receipts that look like the seller’s (a forged receipt still has to replay), and calling the routes as the site within the limits. No owner key, agent key or seed is ever in the service.',
         '**Out of scope:** the platform’s own security, the website and its server, what the wallet shows the visitor, network-level denial of service, and a second replica: the state is a file on one volume.',
       ),

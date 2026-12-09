@@ -17,7 +17,11 @@ import type {
   Verdict,
 } from './types.js';
 
-/** The registered ids of contract reads. getMetadata, getAgentWallet and operatorOf are reserved for later passes. */
+/**
+ * The registered ids of contract reads. getMetadata (the mandate and the attestation anchor) and getAgentWallet (a native payment's
+ * wallet) are read, recorded and replayed. Only operatorOf is registered without being replayed yet: a receipt may carry it, and
+ * a replay skips it.
+ */
 export const REGISTERED_READ_IDS = [
   'ownerOfKey',
   'agentByExternalReference',
@@ -28,7 +32,7 @@ export const REGISTERED_READ_IDS = [
 ] as const;
 export type RegisteredReadId = (typeof REGISTERED_READ_IDS)[number];
 
-/** The read ids this software knows how to replay. The reserved ones are accepted in a receipt but skipped. */
+/** The read ids this software knows how to replay. A registered id that is not in this list (operatorOf) is accepted in a receipt but skipped. */
 export const REPLAYABLE_READ_IDS = [
   'ownerOfKey',
   'agentByExternalReference',

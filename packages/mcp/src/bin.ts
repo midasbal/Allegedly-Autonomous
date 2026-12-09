@@ -10,7 +10,7 @@ const readers = new Map<ConfiguredNetworkName, ChainReader>();
 const reader = (network: ConfiguredNetworkName): ChainReader => {
   let found = readers.get(network);
   if (found === undefined) {
-    // endpoints, deadline and cross-check come from the operator's environment (AA_NODE_URLS and the others), never from a tool call
+    // endpoints, deadline and cross-check come from the operator's environment (AA_CONCORDIUM_ENDPOINTS and the others), never from a tool call
     found = readerFromEnv(process.env, network);
     readers.set(network, found);
   }

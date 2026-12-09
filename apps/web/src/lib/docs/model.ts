@@ -3,6 +3,8 @@
 //
 // Inline text is a small subset of Markdown: `code`, **bold**, and [text](href). Nothing else, so the Markdown of a page is its text.
 
+import { SITE_URL } from '../site';
+
 export type Group = 'user' | 'dev';
 
 export const GROUP_TITLE: Record<Group, string> = { user: 'User docs', dev: 'Developer docs' };
@@ -17,6 +19,7 @@ export type VisualName =
   | 'refusal-table'
   | 'check-table'
   | 'stats'
+  | 'live-limits'
   | 'app-steps';
 
 export type Callout = 'note' | 'limit' | 'proof';
@@ -126,8 +129,11 @@ export const linksOf = (text: string): string[] =>
 
 const cell = (text: string): string => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 
-/** The page as clean Markdown. A visual becomes a short text description. */
-export function toMarkdown(page: Page, origin = ''): string {
+/**
+ * The page as clean Markdown. A visual becomes a short text description. A link to another page of the site is absolute
+ * (`SITE_URL`), because the Markdown is read away from the site.
+ */
+export function toMarkdown(page: Page, origin: string = SITE_URL): string {
   const abs = (text: string): string =>
     text.replace(/\]\((\/[^)\s]*)\)/g, (_m, path: string) => `](${origin}${path})`);
   const out: string[] = [`# ${page.title}`, '', abs(page.summary), ''];

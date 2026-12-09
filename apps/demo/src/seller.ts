@@ -384,11 +384,20 @@ export function createSeller(options: SellerOptions): Hono {
   });
   app.use('*', paymentMiddlewareFromHTTPServer(httpServer, undefined, undefined, false));
 
-  // paid handlers
-  app.get('/api/ping', (c) => c.json({ pong: true, at: new Date(now()).toISOString() }));
-  app.get('/api/report', (c) =>
-    c.json({ report: 'All systems nominal.', generatedAt: new Date(now()).toISOString(), items: [1, 2, 3] }),
-  );
+  // Paid handlers. A handler is served only for a route that is configured as paid: the payment middleware guards the routes it is
+  // given and lets every other path through, so a handler for a route that is not among them would answer anyone, unpaid. The
+  // public service configures `GET /api/ping` only, and so serves no `/api/report`.
+  const paid = options.paidRoutes ?? PAID_ROUTES;
+  if ('GET /api/ping' in paid)
+    app.get('/api/ping', (c) => c.json({ pong: true, at: new Date(now()).toISOString() }));
+  if ('GET /api/report' in paid)
+    app.get('/api/report', (c) =>
+      c.json({
+        report: 'All systems nominal.',
+        generatedAt: new Date(now()).toISOString(),
+        items: [1, 2, 3],
+      }),
+    );
 
   // free handlers
   app.get('/health', (c) =>

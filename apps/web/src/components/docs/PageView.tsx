@@ -166,7 +166,7 @@ function Blocks({ page, facts }: { page: Page; facts: DocsFacts }) {
   );
 }
 
-export function PageView({ page, facts, origin }: { page: Page; facts: DocsFacts; origin: string }) {
+export function PageView({ page, facts }: { page: Page; facts: DocsFacts }) {
   const { prev, next } = neighbours(page.slug);
   const index = NAV_ITEMS.findIndex((n) => n.slug === page.slug) + 1;
   return (
@@ -185,7 +185,7 @@ export function PageView({ page, facts, origin }: { page: Page; facts: DocsFacts
           <p className="dx-head__summary">
             <Inline text={page.summary} />
           </p>
-          <CopyMarkdown markdown={toMarkdown(page, origin)} />
+          <CopyMarkdown markdown={toMarkdown(page)} />
         </header>
 
         <div className="dx-body">

@@ -61,5 +61,28 @@ export interface SponsorInfo {
   calls: Record<string, { registry: 'keyRegistry' | 'agentRegistry'; maxExecutionEnergy: number }>;
   revoke: { entrypoint: string; reason: string };
   challengeTtlSeconds: number;
+  /** what the running service allows (`limits.sponsoredPerDay` among others); an older service may not send it */
+  limits?: { sponsoredPerDay?: unknown };
   budget: { remainingCount: number; exhausted: boolean };
+}
+
+/** How many sponsored transactions the sponsor allows in a rolling 24 hours: per account, per client address, and in all. */
+export interface SponsorDailyLimits {
+  account: number;
+  client: number;
+  global: number;
+}
+
+/**
+ * The daily limits a `GET /sponsor/info` answer reports, or null when it does not report all three as whole numbers above
+ * zero. The app and the docs show these live values or none: the deployment sets its own (the code's defaults are only the
+ * fallback of the service), so a number written into this site would go stale.
+ */
+export function sponsorDailyLimits(info: unknown): SponsorDailyLimits | null {
+  const limits = (info as { limits?: { sponsoredPerDay?: Record<string, unknown> } } | null)?.limits;
+  const day = limits?.sponsoredPerDay;
+  if (typeof day !== 'object' || day === null) return null;
+  const { account, client, global } = day;
+  const whole = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+  return whole(account) && whole(client) && whole(global) ? { account, client, global } : null;
 }
