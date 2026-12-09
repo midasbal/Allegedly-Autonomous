@@ -61,7 +61,7 @@ export function HowItWorks() {
             setActive(next);
             gsap.to(view, {
               ...zoomFor(next),
-              duration: 1.1,
+              duration: 1.5,
               ease: 'power3.inOut',
               overwrite: true,
               onUpdate: apply,

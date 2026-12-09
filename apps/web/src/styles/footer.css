@@ -1,0 +1,137 @@
+/*
+ * The footer: a full-width block in the accent colour with --on-accent text (ink on yellow, ochre and verdigris, paper on
+ * ultramarine). Text stays at full strength: a lower opacity would take it under AA on some accents.
+ */
+.footer {
+  background: var(--accent);
+  color: var(--on-accent);
+  padding-top: clamp(3.5rem, 7vw, 6rem);
+  overflow: hidden;
+}
+
+.footer :focus-visible {
+  outline-color: var(--on-accent);
+}
+
+.footer a {
+  text-decoration-color: currentColor;
+}
+
+.footer__top {
+  display: grid;
+  gap: clamp(2.5rem, 6vw, 5rem);
+}
+
+@media (min-width: 1000px) {
+  .footer__top {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr);
+  }
+}
+
+.footer__tagline {
+  max-width: 12ch;
+  font-size: var(--step-4);
+  line-height: 0.98;
+}
+
+.footer__sentence {
+  max-width: 24rem;
+  margin-block: 1.2rem 1.8rem;
+  font-size: var(--step-0);
+  line-height: 1.5;
+}
+
+.footer__cols {
+  display: grid;
+  gap: 2.2rem 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+
+@media (min-width: 640px) {
+  .footer__cols {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.footer__h {
+  margin: 0 0 1rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid currentColor;
+  font-size: var(--step--2);
+  font-weight: 500;
+  letter-spacing: 0.16em;
+}
+
+.footer__col ul {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.footer__col a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--step--1);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.footer__col a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* a network is a small dot: filled where it is written to, hollow where it is only read */
+.footer__dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.footer__dot[data-network='read'] {
+  background: transparent;
+}
+
+.footer__rule {
+  margin-top: clamp(2.5rem, 5vw, 4rem);
+  background: currentColor;
+  opacity: 0.45;
+}
+
+.footer__legal {
+  padding-block: 1.1rem 0;
+  font-size: var(--step--2);
+  line-height: 1.7;
+  letter-spacing: 0.06em;
+}
+
+/* the wordmark, across the full width, with the seal beside it */
+.footer__giant {
+  container-type: inline-size;
+  /* room below for the descenders and for the back-to-top button, so it never covers the wordmark or the seal */
+  padding-block: clamp(1.5rem, 3vw, 2.5rem) 5rem;
+}
+
+.footer__mark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 7.7cqw;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.footer__mark .wm {
+  font-size: 1em;
+  color: var(--on-accent);
+}
+
+.footer__seal {
+  flex: none;
+  margin-left: 0.3em;
+  color: var(--on-accent);
+}

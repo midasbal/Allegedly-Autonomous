@@ -3,22 +3,14 @@
   display: flex;
   flex-direction: column;
   min-height: 100svh;
-  padding-top: clamp(6.5rem, 12vh, 9rem);
+  padding-top: clamp(6rem, 11vh, 8.5rem);
   overflow: hidden;
   isolation: isolate;
 }
 
-.hero__field {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-
 .hero__copy {
   display: flex;
+  flex: none;
   flex-direction: column;
   align-items: center;
   text-align: center;
@@ -28,7 +20,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;
-  margin-bottom: clamp(1.4rem, 3vh, 2.2rem);
+  margin-bottom: clamp(1.2rem, 2.6vh, 2rem);
   padding: 0.4rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: 1rem;
@@ -40,10 +32,11 @@
 }
 
 .hero__chip-dot {
+  flex: none;
   width: 0.45rem;
   height: 0.45rem;
   border-radius: 50%;
-  background: var(--stamp);
+  background: var(--accent);
 }
 
 .hero__title {
@@ -79,7 +72,7 @@
 
 .hero__sub {
   max-width: 40rem;
-  margin-top: clamp(1.2rem, 3vh, 2rem);
+  margin-top: clamp(1rem, 2.4vh, 1.8rem);
   font-size: var(--step-1);
   line-height: 1.5;
   color: var(--graphite-soft);
@@ -91,15 +84,58 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.75rem;
-  margin-top: clamp(1.4rem, 3.5vh, 2.2rem);
+  margin-top: clamp(1.2rem, 3vh, 2rem);
   animation-delay: 1.7s;
 }
 
 .hero__note {
-  margin-top: 1.2rem;
+  margin-top: 1rem;
   font-size: var(--step--2);
   color: var(--graphite);
   animation-delay: 1.9s;
+}
+
+/* the stage: fills what is left of the first screen, never under the copy */
+.hero__stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: clamp(18rem, 40vh, 30rem);
+  margin-top: clamp(0.5rem, 2vh, 1.5rem);
+  animation: stage-in 1.4s var(--ease-out) 0.4s both;
+}
+
+.hero__field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.hero__label {
+  position: absolute;
+  bottom: clamp(0.8rem, 3vh, 1.8rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: var(--step--2);
+  letter-spacing: 0.06em;
+  color: var(--graphite);
+}
+
+.hero__label span {
+  color: var(--graphite-soft);
+  letter-spacing: 0.14em;
+}
+
+.hero__label--agent {
+  left: clamp(1.25rem, 6vw, 5rem);
+}
+
+.hero__label--owner {
+  right: clamp(1.25rem, 6vw, 5rem);
+  align-items: flex-end;
+  text-align: right;
 }
 
 @keyframes word-in {
@@ -158,22 +194,24 @@
   }
 }
 
-/* small screens: the text first, then a shorter stage with lighter dots below it */
+@keyframes stage-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 759px) {
   .hero {
     min-height: auto;
-    padding-bottom: 0;
   }
 
-  .hero__field {
-    position: relative;
-    order: 2;
-    height: 300px;
-    margin-top: 1.5rem;
-  }
-
-  .hero__copy {
-    order: 1;
+  .hero__stage {
+    min-height: 20rem;
+    margin-top: 1rem;
   }
 
   .hero__actions {
@@ -183,10 +221,9 @@
   .hero__actions .btn {
     flex: 1 1 100%;
   }
-}
 
-@media (min-width: 760px) {
-  .hero__copy {
-    padding-bottom: 8rem;
+  .hero__label--owner span,
+  .hero__label--agent span {
+    display: none;
   }
 }

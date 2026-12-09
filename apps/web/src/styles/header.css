@@ -48,7 +48,7 @@
   inset-inline: -0.04em;
   top: 56%;
   height: max(1px, 0.07em);
-  background: var(--stamp);
+  background: var(--accent);
 }
 
 .wm__first {
@@ -57,7 +57,7 @@
   font-weight: 400;
   font-size: 1.22em;
   line-height: 0.8;
-  color: var(--stamp);
+  color: var(--accent-text);
   margin-inline-end: -0.04em;
 }
 
@@ -113,7 +113,7 @@
   right: 0;
   bottom: 0;
   height: 1px;
-  background: var(--stamp);
+  background: var(--accent);
   transform: scaleX(0);
   transform-origin: left;
   transition: transform var(--dur) var(--ease-out);

@@ -1,8 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
+import { BackToTop } from '@/components/BackToTop';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { MotionProvider } from '@/components/MotionProvider';
+import { ACCENT_BOOT_SCRIPT } from '@/lib/accent';
 import { dot, grotesk, mono, serif } from './fonts';
 import '../styles/tokens.css';
 import '../styles/base.css';
@@ -10,6 +12,7 @@ import '../styles/header.css';
 import '../styles/hero.css';
 import '../styles/how.css';
 import '../styles/sections.css';
+import '../styles/footer.css';
 import '../styles/brand.css';
 
 const description =
@@ -34,22 +37,32 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+// without script, nothing that is revealed by motion may stay hidden
+const NOSCRIPT_STYLE =
+  '.reveal,.mask__inner,.rule-draw,.pay__type,.pay__redact{opacity:1!important;transform:none!important;filter:none!important;clip-path:none!important}.pay__stamp{opacity:1!important;transform:rotate(-8deg)!important}';
+
 export default function RootLayout({ children }: { children: ReactNode }) {
   const faces = [grotesk, serif, mono, dot].map((face) => face.variable).join(' ');
   return (
-    <html lang="en" className={faces}>
+    // suppressHydrationWarning: the boot script below may set data-accent on <html> before React hydrates
+    <html lang="en" className={faces} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: ACCENT_BOOT_SCRIPT }} />
+      </head>
       <body>
-        {/* without script, a reveal must never hide its content */}
         <noscript>
-          <style>{'.reveal{opacity:1!important;transform:none!important;filter:none!important}'}</style>
+          <style>{NOSCRIPT_STYLE}</style>
         </noscript>
         <a className="skip-link" href="#main">
           Skip to content
         </a>
         <MotionProvider>
           <Header />
-          <main id="main">{children}</main>
+          <main id="main" tabIndex={-1}>
+            {children}
+          </main>
           <Footer />
+          <BackToTop />
         </MotionProvider>
       </body>
     </html>

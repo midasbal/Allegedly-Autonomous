@@ -63,7 +63,7 @@ a {
 }
 
 a:hover {
-  text-decoration-color: var(--stamp);
+  text-decoration-color: var(--accent-text);
 }
 
 button {
@@ -72,13 +72,13 @@ button {
 }
 
 ::selection {
-  background: var(--stamp);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-/* keyboard focus: a stamp-red ring with an ink gap, visible on every section */
+/* keyboard focus: an accent ring with an ink gap, visible on every section */
 :focus-visible {
-  outline: 2px solid var(--stamp);
+  outline: 2px solid var(--accent-text);
   outline-offset: 3px;
   border-radius: var(--radius);
 }
@@ -122,7 +122,13 @@ button {
 .section {
   position: relative;
   padding-block: clamp(5rem, 11vw, 10rem);
-  border-top: 1px solid var(--line);
+}
+
+/* the hairline on top of a section draws itself (components/Rule.tsx) */
+.section__rule {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 /* type */
@@ -148,7 +154,33 @@ button {
 .eyebrow__rule {
   flex: 0 0 2.5rem;
   height: 1px;
+  overflow: hidden;
+}
+
+/* a hairline that draws itself when it enters the view (see components/Rule.tsx) */
+.rule-draw {
+  display: block;
+  width: 100%;
+  height: 1px;
   background: var(--line);
+  transform-origin: left center;
+}
+
+.eyebrow__rule .rule-draw {
+  background: var(--graphite);
+}
+
+/* a heading revealed through a mask, line by line (see components/MaskHeading.tsx) */
+.mask__line {
+  display: block;
+  overflow: hidden;
+  padding: 0.1em 0.08em;
+  margin: -0.1em -0.08em;
+}
+
+.mask__inner {
+  display: block;
+  will-change: transform;
 }
 
 .display {
@@ -216,15 +248,28 @@ button {
   transform: translateY(1px);
 }
 
-.btn--stamp {
-  border-color: var(--stamp);
-  background: var(--stamp);
+.btn--accent {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.btn--accent:hover {
+  background: var(--paper);
+  border-color: var(--paper);
   color: var(--ink);
 }
 
-.btn--stamp:hover {
+/* on an accent-coloured surface (the footer): an ink button */
+.btn--ink {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.btn--ink:hover {
   background: var(--paper);
-  border-color: var(--paper);
+  border-color: var(--ink);
   color: var(--ink);
 }
 
@@ -246,7 +291,9 @@ button {
     scroll-behavior: auto;
   }
 
-  .reveal {
+  .reveal,
+  .mask__inner,
+  .rule-draw {
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;

@@ -3,29 +3,38 @@ import type { DiagramPart } from '@/lib/site';
 
 /*
  * One diagram for all five steps: the agent key, the owner, the agent, the receipt and the finalized block.
- * `focus` says which parts a step is about. `zoom` is the transform of the inner group; the pinned scene animates it
- * and the stacked version leaves it at the whole view.
+ * `focus` says which parts a step is about. `zoom` is the transform of the inner group: the pinned scene animates it
+ * (an eased camera) and the stacked version leaves it at the whole view.
+ *
+ * Geometry: everything sits on a 40 unit grid. The view is 800 by 520 units starting at y = 80, so the margin is 40
+ * units on every side of the content. Step 01's framing is the whole view, which is the identity transform, so the
+ * first frame of the pinned section is exactly step 01 (see zoomFor(0)).
  */
 
 export type Zoom = { x: number; y: number; s: number };
 
 export const WHOLE: Zoom = { x: 0, y: 0, s: 1 };
 
-// the centre of each step's view, and how far to go in (the viewBox is 800 by 600)
+const VIEW_X = 0;
+const VIEW_Y = 80;
 const VIEW_W = 800;
-const VIEW_H = 600;
+const VIEW_H = 520;
+const CENTER_X = VIEW_X + VIEW_W / 2;
+const CENTER_Y = VIEW_Y + VIEW_H / 2;
+
+// where the camera looks (cx, cy in diagram units) and how far in it goes, per step
 const TARGETS: readonly { cx: number; cy: number; s: number }[] = [
-  { cx: 400, cy: 215, s: 1.08 },
-  { cx: 200, cy: 310, s: 1.3 },
-  { cx: 400, cy: 385, s: 1.08 },
-  { cx: 515, cy: 225, s: 1.45 },
-  { cx: 400, cy: 470, s: 1.08 },
+  { cx: CENTER_X, cy: CENTER_Y, s: 1 },
+  { cx: 200, cy: 340, s: 1.12 },
+  { cx: 400, cy: 420, s: 1.08 },
+  { cx: 520, cy: 260, s: 1.5 },
+  { cx: 400, cy: 500, s: 1.08 },
 ];
 
 export function zoomFor(step: number): Zoom {
   const t = TARGETS[step] ?? TARGETS[0];
   if (!t) return WHOLE;
-  return { x: VIEW_W / 2 - t.cx * t.s, y: VIEW_H / 2 - t.cy * t.s, s: t.s };
+  return { x: CENTER_X - t.cx * t.s, y: CENTER_Y - t.cy * t.s, s: t.s };
 }
 
 export function zoomTransform(z: Zoom): string {
@@ -34,15 +43,16 @@ export function zoomTransform(z: Zoom): string {
 
 type NodeSpec = { part: DiagramPart; x: number; y: number; tag: string; title: string; sub: string };
 
-const NODE_W = 230;
-const NODE_H = 96;
+const NODE_W = 240;
+const NODE_H = 120;
 
+// centres on the grid: columns 160, 400, 640; rows 180, 340, 500
 const NODES: readonly NodeSpec[] = [
-  { part: 'key', x: 170, y: 150, tag: 'EXHIBIT 01', title: 'Agent key', sub: 'signs the payment' },
-  { part: 'owner', x: 630, y: 150, tag: 'EXHIBIT 02', title: 'Owner', sub: 'Concordium account' },
-  { part: 'agent', x: 400, y: 300, tag: 'EXHIBIT 03', title: 'Agent', sub: 'CIS-8004 token' },
-  { part: 'receipt', x: 170, y: 470, tag: 'EXHIBIT 04', title: 'Receipt', sub: 'id = SHA-256(body)' },
-  { part: 'block', x: 630, y: 470, tag: 'EXHIBIT 05', title: 'Finalized block', sub: 'Concordium' },
+  { part: 'key', x: 160, y: 180, tag: 'EXHIBIT 01', title: 'Agent key', sub: 'signs the payment' },
+  { part: 'owner', x: 640, y: 180, tag: 'EXHIBIT 02', title: 'Owner', sub: 'Concordium account' },
+  { part: 'agent', x: 400, y: 340, tag: 'EXHIBIT 03', title: 'Agent', sub: 'CIS-8004 token' },
+  { part: 'receipt', x: 160, y: 500, tag: 'EXHIBIT 04', title: 'Receipt', sub: 'id = SHA-256(body)' },
+  { part: 'block', x: 640, y: 500, tag: 'EXHIBIT 05', title: 'Finalized block', sub: 'Concordium' },
 ];
 
 type EdgeSpec = {
@@ -55,38 +65,53 @@ type EdgeSpec = {
   anchor?: 'start' | 'middle' | 'end';
 };
 
+// orthogonal routes between node edges, all on the grid
 const EDGES: readonly EdgeSpec[] = [
-  { id: 'bind', d: 'M 285 150 H 515', on: ['bind'], label: 'CIS-8 key registry', lx: 400, ly: 130 },
+  { id: 'bind', d: 'M 280 180 H 520', on: ['bind'], label: 'CIS-8 key registry', lx: 400, ly: 164 },
   {
     id: 'ref',
-    d: 'M 215 198 L 318 262',
+    d: 'M 240 240 V 340 H 280',
     on: ['bind'],
     label: 'key reference',
-    lx: 205,
-    ly: 244,
+    lx: 228,
+    ly: 296,
     anchor: 'end',
   },
   {
     id: 'owns',
-    d: 'M 585 198 L 482 262',
+    d: 'M 560 240 V 340 H 520',
     on: ['bind', 'revoke'],
     label: 'owns',
-    lx: 598,
-    ly: 244,
+    lx: 572,
+    ly: 262,
     anchor: 'start',
   },
-  { id: 'pay', d: 'M 170 198 V 422', on: ['pay'], label: 'x402 payment', lx: 156, ly: 314, anchor: 'end' },
+  { id: 'pay', d: 'M 80 240 V 440', on: ['pay'], label: 'x402 payment', lx: 92, ly: 372, anchor: 'start' },
   {
     id: 'read',
-    d: 'M 482 338 L 585 422',
+    d: 'M 480 400 V 480 H 520',
     on: ['resolve'],
     label: 'read at one block',
-    lx: 566,
-    ly: 372,
-    anchor: 'start',
+    lx: 468,
+    ly: 444,
+    anchor: 'end',
   },
-  { id: 'replay', d: 'M 285 470 H 515', on: ['replay'], label: 'same block, same verdict', lx: 400, ly: 452 },
+  { id: 'replay', d: 'M 280 520 H 520', on: ['replay'], label: 'same block, same verdict', lx: 400, ly: 504 },
 ];
+
+/** registration marks: an L at each corner of a node, just outside it */
+function marks(x: number, y: number): string {
+  const o = 8;
+  const l = 14;
+  const x2 = x + NODE_W;
+  const y2 = y + NODE_H;
+  return [
+    `M ${x - o} ${y - o + l} V ${y - o} H ${x - o + l}`,
+    `M ${x2 + o - l} ${y - o} H ${x2 + o} V ${y - o + l}`,
+    `M ${x2 + o} ${y2 + o - l} V ${y2 + o} H ${x2 + o - l}`,
+    `M ${x - o + l} ${y2 + o} H ${x - o} V ${y2 + o - l}`,
+  ].join(' ');
+}
 
 type Props = {
   focus: readonly DiagramPart[];
@@ -104,24 +129,24 @@ export function HowDiagram({ focus, zoom = WHOLE, groupRef, uid, className }: Pr
   return (
     <svg
       className={`dg${className ? ` ${className}` : ''}`}
-      viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+      viewBox={`${VIEW_X} ${VIEW_Y} ${VIEW_W} ${VIEW_H}`}
       role="img"
       aria-label="Diagram: the agent key, the owner, the agent, the receipt and the finalized block, and how they connect."
     >
       <defs>
-        <pattern id={`${uid}-dots`} width="20" height="20" patternUnits="userSpaceOnUse">
-          <circle cx="10" cy="10" r="1" className="dg__grid" />
+        <pattern id={`${uid}-grid`} width="40" height="40" patternUnits="userSpaceOnUse">
+          <path d="M -3 0 H 3 M 0 -3 V 3" className="dg__plus" />
         </pattern>
       </defs>
 
       <g ref={groupRef} transform={zoomTransform(zoom)}>
-        <rect x="-600" y="-500" width="2000" height="1600" fill={`url(#${uid}-dots)`} />
+        <rect x="-800" y="-600" width="2400" height="2000" fill={`url(#${uid}-grid)`} />
 
         {EDGES.map((edge) => {
           const active = isOn(edge.on);
-          const red = revoked && edge.id === 'owns';
+          const refused = revoked && edge.id === 'owns';
           return (
-            <g key={edge.id} className="dg__edge" data-active={active} data-red={red}>
+            <g key={edge.id} className="dg__edge" data-active={active} data-refused={refused}>
               <path d={edge.d} />
               <text x={edge.lx} y={edge.ly} textAnchor={edge.anchor ?? 'middle'}>
                 {edge.label}
@@ -132,8 +157,8 @@ export function HowDiagram({ focus, zoom = WHOLE, groupRef, uid, className }: Pr
 
         {revoked && (
           <g className="dg__revoked">
-            <path d="M 522 218 l 22 22 m 0 -22 l -22 22" />
-            <text x="533" y="270" textAnchor="middle">
+            <path d="M 548 280 l 24 24 m 0 -24 l -24 24" />
+            <text x="560" y="328" textAnchor="start" dx="14">
               REVOKED
             </text>
           </g>
@@ -145,15 +170,15 @@ export function HowDiagram({ focus, zoom = WHOLE, groupRef, uid, className }: Pr
           const y = node.y - NODE_H / 2;
           return (
             <g key={node.part} className="dg__node" data-active={active}>
-              <rect x={x} y={y} width={NODE_W} height={NODE_H} rx="2" />
-              <path className="dg__tick" d={`M ${x} ${y} h 22`} />
-              <text className="dg__tag" x={x + 16} y={y + 26}>
+              <rect x={x} y={y} width={NODE_W} height={NODE_H} />
+              <path className="dg__marks" d={marks(x, y)} />
+              <text className="dg__tag" x={x + 20} y={y + 32}>
                 {node.tag}
               </text>
-              <text className="dg__title" x={x + 16} y={y + 55}>
+              <text className="dg__title" x={x + 20} y={y + 70}>
                 {node.title}
               </text>
-              <text className="dg__sub" x={x + 16} y={y + 78}>
+              <text className="dg__sub" x={x + 20} y={y + 96}>
                 {node.sub}
               </text>
             </g>

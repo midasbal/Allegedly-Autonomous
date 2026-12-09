@@ -1,34 +1,7 @@
-/* ---- capabilities ---- */
-.caps__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 1.5rem;
-}
-
+/* ---- Exhibit C: capabilities ---- */
 .caps__title {
   max-width: 19ch;
   font-size: var(--step-3);
-}
-
-.caps__toggle {
-  padding: 0.55rem 0.95rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: transparent;
-  font-size: var(--step--2);
-  letter-spacing: 0.06em;
-  color: var(--graphite-soft);
-  cursor: pointer;
-  transition:
-    color var(--dur-fast) var(--ease-out),
-    border-color var(--dur-fast) var(--ease-out);
-}
-
-.caps__toggle:hover {
-  border-color: var(--graphite);
-  color: var(--paper);
 }
 
 .caps__grid {
@@ -50,9 +23,14 @@
   }
 }
 
+.caps__slot {
+  display: flex;
+}
+
 .caps__card {
   position: relative;
   display: flex;
+  width: 100%;
   min-height: 16rem;
   flex-direction: column;
   padding: 1.4rem 1.4rem 1.3rem;
@@ -111,13 +89,9 @@
   .caps__card {
     transform: none;
   }
-
-  .caps__toggle {
-    display: none;
-  }
 }
 
-/* ---- evidence ---- */
+/* ---- Exhibit D: evidence ---- */
 .evidence__title {
   max-width: 16ch;
   font-size: var(--step-3);
@@ -133,91 +107,100 @@
 
 @media (min-width: 960px) {
   .evidence__grid {
-    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
   }
 }
 
+/* the receipt, set as a document in the spirit of a passport data page */
 .receipt {
   position: relative;
-  padding: 1.6rem 1.6rem 1.4rem;
+  container-type: inline-size;
+  overflow: hidden;
+  padding: 1.5rem 1.6rem 0;
   border: 1px solid var(--graphite);
   border-radius: var(--radius);
   background: var(--panel);
-  /* flat emboss: two hairline frames, no blur and no gradient */
   box-shadow:
     inset 0 0 0 5px var(--panel),
     inset 0 0 0 6px var(--line);
 }
 
-.receipt::before {
-  content: '';
+/* the content sits above the watermark (the stamp keeps its own absolute position) */
+.receipt__head,
+.receipt__kind,
+.receipt__grid,
+.receipt__rule,
+.receipt__true,
+.receipt__mrz {
+  position: relative;
+}
+
+/* a faint flat outline of the seal, as a watermark */
+.receipt__seal {
   position: absolute;
-  inset: 0 0 auto 0;
-  border-top: 4px dotted var(--line);
-  transform: translateY(-9px);
+  right: -5.5rem;
+  bottom: 4.5rem;
+  color: var(--line);
+  pointer-events: none;
 }
 
 .receipt__head {
   display: flex;
+  align-items: baseline;
   justify-content: space-between;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--graphite);
   font-size: var(--step--2);
-  letter-spacing: 0.14em;
+  letter-spacing: 0.16em;
   color: var(--graphite);
 }
 
-.receipt__amount {
-  margin-top: 1.8rem;
-  line-height: 1;
-}
-
-.receipt__figure {
-  font-size: var(--step-5);
-  font-weight: 800;
-  letter-spacing: -0.05em;
-}
-
-.receipt__unit {
+.receipt__title {
   font-size: var(--step-1);
-  letter-spacing: 0.1em;
-  color: var(--graphite-soft);
+  font-weight: 500;
+  letter-spacing: 0.34em;
+  color: var(--paper);
 }
 
-.receipt__rail {
-  margin-top: 0.8rem;
-  font-size: var(--step--1);
-  color: var(--graphite-soft);
+.receipt__kind {
+  margin-top: 0.7rem;
+  font-size: var(--step--2);
+  letter-spacing: 0.04em;
+  color: var(--graphite);
+}
+
+@container (max-width: 30rem) {
+  /* a narrow receipt: the line beside the stamp wraps before it */
+  .receipt__kind {
+    max-width: 52%;
+  }
 }
 
 .receipt__stamp {
   position: absolute;
-  top: 3.4rem;
-  right: 1.4rem;
+  top: 5.1rem;
+  right: 1.5rem;
   padding: 0.4rem 0.85rem;
   border: 2px solid var(--verdict);
   border-radius: var(--radius);
   outline: 1px solid var(--verdict);
   outline-offset: 3px;
+  background: var(--panel);
   color: var(--verdict);
   font-size: var(--step--1);
   font-weight: 500;
   letter-spacing: 0.22em;
-  text-shadow: 1px 1px 0 var(--ink);
   transform: rotate(-6deg);
 }
 
-.receipt__rows {
-  margin-top: 2rem;
-}
-
-.receipt__rows > div {
+.receipt__grid {
   display: grid;
-  grid-template-columns: 8.2rem minmax(0, 1fr);
-  gap: 1rem;
-  padding-block: 0.7rem;
-  border-top: 1px dotted var(--graphite);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem 1.5rem;
+  margin-top: 2.6rem;
 }
 
-.receipt__rows dt {
+.receipt__cell dt {
   font-family: var(--face-data);
   font-size: var(--step--2);
   letter-spacing: 0.1em;
@@ -225,9 +208,14 @@
   color: var(--graphite);
 }
 
-.receipt__rows dd {
+.receipt__cell dd {
+  margin-top: 0.25rem;
   font-size: var(--step--1);
   overflow-wrap: anywhere;
+}
+
+.receipt__cell--wide {
+  grid-column: 1 / -1;
 }
 
 .receipt__hash {
@@ -236,20 +224,82 @@
   letter-spacing: 0.02em;
 }
 
-.receipt__foot {
-  margin-top: 1rem;
-  padding-top: 1.1rem;
-  border-top: 1px solid var(--line);
+.receipt__rule {
+  margin: 1.6rem 0 1.1rem;
+  border: 0;
+  border-top: 1px dashed var(--graphite);
 }
 
-.receipt__label {
+.receipt__true {
+  display: grid;
+  gap: 0.7rem;
+  font-size: var(--step--1);
+}
+
+@container (min-width: 30rem) {
+  .receipt__true {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+
+.receipt__true li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 0.55rem;
+  line-height: 1.35;
+}
+
+.receipt__tick {
+  position: relative;
+  width: 0.55rem;
+  height: 0.85rem;
+  margin-top: 0.05rem;
+}
+
+.receipt__tick::before {
+  content: '';
+  position: absolute;
+  inset: 0 0.1rem 0.15rem 0;
+  border: solid var(--verdict);
+  border-width: 0 2px 2px 0;
+  transform: rotate(40deg);
+}
+
+.receipt__true-note {
+  grid-column: 2;
+  margin-top: 0.15rem;
+  font-size: var(--step--2);
+  color: var(--graphite);
+}
+
+/* the machine-readable lines, edge to edge at the bottom of the page */
+.receipt__mrz {
+  display: grid;
+  gap: 0.2em;
+  margin: 1.3rem -1.6rem 0;
+  padding: 0.85rem 1.6rem 0.95rem;
+  border-top: 1px solid var(--graphite);
+  background: var(--ink);
+  font-size: calc(100cqw / 27.6);
+  line-height: 1.15;
+  letter-spacing: 0;
+  color: var(--graphite-soft);
+  white-space: nowrap;
+}
+
+.evidence__check {
+  margin-top: 1.4rem;
+}
+
+.evidence__check-label {
   font-size: var(--step--2);
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--graphite);
 }
 
-.receipt__cmd {
+.evidence__cmd {
   display: block;
   margin-top: 0.55rem;
   padding: 0.6rem 0.8rem;
@@ -261,10 +311,15 @@
   white-space: nowrap;
 }
 
-.receipt__note {
-  margin-top: 0.8rem;
+.evidence__links {
+  margin-top: 0.7rem;
   font-size: var(--step--2);
   line-height: 1.6;
+  color: var(--graphite);
+  overflow-wrap: anywhere;
+}
+
+.evidence__links a {
   color: var(--graphite-soft);
 }
 
@@ -287,6 +342,20 @@
 .fact__value {
   font-size: var(--step-4);
   letter-spacing: -0.05em;
+}
+
+/* the ghost holds the final width, so a counting number never shifts the layout */
+.count {
+  display: inline-grid;
+}
+
+.count__ghost,
+.count__live {
+  grid-area: 1 / 1;
+}
+
+.count__ghost {
+  visibility: hidden;
 }
 
 .fact__label {
@@ -313,25 +382,14 @@
   color: var(--graphite-soft);
 }
 
-.evidence__path {
-  margin-top: 2.5rem;
-  font-size: var(--step--2);
-  color: var(--graphite);
-}
-
-.evidence__path span {
-  overflow-wrap: anywhere;
-  color: var(--graphite-soft);
-}
-
-/* ---- built on ---- */
+/* ---- Exhibit E: built on ---- */
 .builton {
   overflow: hidden;
 }
 
 .marquee {
   margin-top: 0.5rem;
-  padding-block: clamp(1.2rem, 3vw, 2rem);
+  padding-block: clamp(1rem, 2.4vw, 1.6rem);
   border-block: 1px solid var(--line);
   overflow: hidden;
 }
@@ -339,7 +397,7 @@
 .marquee__track {
   display: flex;
   width: max-content;
-  animation: marquee 56s linear infinite;
+  animation: marquee 52s linear infinite;
   will-change: transform;
 }
 
@@ -350,7 +408,7 @@
 .marquee__item {
   display: flex;
   align-items: center;
-  font-size: clamp(2.8rem, 9vw, 7.5rem);
+  font-size: clamp(2rem, 5.2vw, 4.4rem);
   font-weight: 800;
   line-height: 1;
   letter-spacing: -0.045em;
@@ -359,10 +417,10 @@
 
 .marquee__item::after {
   content: '';
-  width: 0.5rem;
-  height: 0.5rem;
-  margin-inline: clamp(1.8rem, 5vw, 4rem);
-  background: var(--graphite);
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline: clamp(1.5rem, 4vw, 3.2rem);
+  background: var(--accent);
 }
 
 .builton__note {
@@ -391,7 +449,7 @@
   }
 }
 
-/* ---- FAQ ---- */
+/* ---- Exhibit F: FAQ ---- */
 .faq__grid {
   display: grid;
   gap: clamp(2rem, 6vw, 5rem);
@@ -423,7 +481,7 @@
   border-top: 1px solid var(--line);
 }
 
-.faq__item:last-child {
+.faq__list > .reveal:last-child .faq__item {
   border-bottom: 1px solid var(--line);
 }
 
@@ -477,8 +535,9 @@
   transform: rotate(0deg);
 }
 
-.faq__item[open] .faq__q-text {
-  color: var(--paper);
+.faq__item[open] .faq__icon::before,
+.faq__item[open] .faq__icon::after {
+  background: var(--accent-text);
 }
 
 .faq__a {
@@ -489,11 +548,31 @@
 }
 
 /* ---- enter the app ---- */
+/* tags arrive from beyond the edges; clip them to the section so the page never gets wider */
+.enter {
+  overflow: clip;
+}
+
 .enter__stage {
   position: relative;
   display: grid;
-  min-height: clamp(30rem, 62vw, 40rem);
+  min-height: clamp(32rem, 62vw, 42rem);
   place-items: center;
+}
+
+.enter__orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.enter__orbit ellipse {
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .enter__ring {
@@ -501,11 +580,13 @@
   inset: 0;
 }
 
-.enter__tag {
+.enter__slot {
   position: absolute;
-  left: var(--left);
-  top: var(--top);
   translate: -50% -50%;
+}
+
+.enter__tag {
+  display: inline-block;
   padding: 0.45rem 0.8rem;
   border: 1px solid var(--graphite);
   border-radius: var(--radius);
@@ -523,7 +604,7 @@
 }
 
 .enter__tag:hover {
-  border-color: var(--paper);
+  border-color: var(--accent-text);
   color: var(--paper);
 }
 
@@ -567,6 +648,10 @@
     text-align: center;
   }
 
+  .enter__orbit {
+    display: none;
+  }
+
   .enter__ring {
     position: static;
     display: flex;
@@ -576,10 +661,18 @@
     margin-bottom: 2.5rem;
   }
 
-  .enter__tag {
+  .enter__slot {
     position: static;
     translate: none;
+    left: auto !important;
+    top: auto !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .enter__tag {
     rotate: none !important;
+    transform: none !important;
     cursor: default;
   }
 
@@ -588,27 +681,49 @@
   }
 }
 
-/* ---- footer ---- */
-.footer {
-  padding-block: 2.5rem 3rem;
-  border-top: 1px solid var(--line);
+/* ---- back to top ---- */
+.to-top {
+  position: fixed;
+  right: clamp(0.9rem, 2.5vw, 1.75rem);
+  bottom: clamp(0.9rem, 2.5vw, 1.75rem);
+  z-index: 90;
+  display: grid;
+  width: 2.9rem;
+  height: 2.9rem;
+  place-items: center;
+  border: 1px solid var(--graphite);
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--paper);
+  cursor: pointer;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity var(--dur) var(--ease-out),
+    transform var(--dur) var(--ease-out),
+    visibility 0s linear var(--dur),
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
 
-.footer__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1.5rem;
+.to-top[data-visible='true'] {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
 }
 
-.footer__brand {
-  text-decoration: none;
+.to-top:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-.footer__links {
-  display: flex;
-  gap: 1.75rem;
-  font-size: var(--step--1);
-  color: var(--graphite-soft);
+@media (max-width: 719px) {
+  .to-top {
+    width: 2.6rem;
+    height: 2.6rem;
+  }
 }

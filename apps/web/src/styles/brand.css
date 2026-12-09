@@ -124,7 +124,7 @@
 
 .brand__current {
   padding: 0.1rem 0.4rem;
-  border: 1px solid var(--stamp);
+  border: 1px solid var(--accent);
   color: var(--paper);
   font-size: 0.68rem;
   letter-spacing: 0.1em;
@@ -150,11 +150,6 @@
   line-height: 1;
 }
 
-.brand__sample--data {
-  font-size: var(--step--1);
-  line-height: 1.6;
-}
-
 .brand__sample--dot {
   font-size: var(--step-3);
   font-weight: 700;
@@ -176,10 +171,6 @@
   font-family: var(--face-hedge);
 }
 
-.face-current-mono {
-  font-family: var(--face-data);
-}
-
 .face-current-dot {
   font-family: var(--face-dot);
 }
@@ -198,14 +189,6 @@
 
 .face-alt-serif-b {
   font-family: var(--alt-serif-b), 'Times New Roman', serif;
-}
-
-.face-alt-mono-a {
-  font-family: var(--alt-mono-a), ui-monospace, monospace;
-}
-
-.face-alt-mono-b {
-  font-family: var(--alt-mono-b), ui-monospace, monospace;
 }
 
 .face-alt-dot-a {
@@ -251,4 +234,184 @@
 
 .brand__mark-panel {
   background: var(--panel);
+}
+
+/* the accent switcher and what is in use now */
+.switcher {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1.4rem;
+}
+
+.switcher__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  padding: 0.5rem 1rem 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-size: var(--step--1);
+  text-transform: capitalize;
+  cursor: pointer;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.switcher__btn:hover {
+  border-color: var(--graphite);
+}
+
+.switcher__btn[aria-pressed='true'] {
+  border-color: var(--paper);
+}
+
+.switcher__chip {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+}
+
+.switcher__default {
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+.brand__live {
+  margin-top: 2rem;
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.brand__live-label {
+  font-size: var(--step--2);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+.brand__live-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.9rem;
+}
+
+.brand__live-text {
+  color: var(--accent-text);
+  font-size: var(--step--1);
+}
+
+.brand__live-chip {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid;
+  font-size: var(--step--2);
+}
+
+.brand__sem {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+  border: 2px solid;
+  border-radius: var(--radius);
+  font-size: var(--step--1);
+  font-weight: 500;
+  letter-spacing: 0.18em;
+}
+
+.brand__table-wrap {
+  margin-top: 2rem;
+  overflow-x: auto;
+}
+
+.brand__table {
+  width: 100%;
+  min-width: 46rem;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.brand__table th,
+.brand__table td {
+  padding: 0.85rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.brand__table thead th {
+  font-size: var(--step--2);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--graphite);
+}
+
+.brand__table tbody th {
+  font-weight: 500;
+  text-transform: capitalize;
+}
+
+.brand__table-note {
+  display: block;
+  max-width: 18rem;
+  margin-top: 0.3rem;
+  font-size: var(--step--2);
+  font-weight: 400;
+  text-transform: none;
+  line-height: 1.5;
+  color: var(--graphite-soft);
+}
+
+.brand__fill {
+  display: inline-block;
+  padding: 0.3rem 0.7rem;
+}
+
+.brand__semantics {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  margin-top: 2rem;
+}
+
+.brand__sem-card {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+/* the data face in use */
+.brand__monos {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  margin-top: 2rem;
+}
+
+.brand__mono-col {
+  display: grid;
+  min-width: 0;
+  gap: 1rem;
+  align-content: start;
+}
+
+.brand__labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.brand__label {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--line);
+  font-size: var(--step--2);
+  letter-spacing: 0.06em;
+  color: var(--graphite-soft);
 }

@@ -1,12 +1,19 @@
-/* ---- the problem ---- */
+/* ---- Exhibit A: the problem ---- */
+.problem__grid {
+  display: grid;
+  gap: clamp(2.5rem, 6vw, 5rem);
+  align-items: center;
+}
+
+@media (min-width: 1000px) {
+  .problem__grid {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  }
+}
+
 .problem__line {
   font-size: var(--step-4);
   max-width: 18ch;
-}
-
-.problem__line + .problem__line {
-  margin-top: 0.15em;
-  color: var(--graphite);
 }
 
 .problem__line .mono {
@@ -19,14 +26,206 @@
   vertical-align: 0.06em;
 }
 
-.problem__caption {
-  margin-top: clamp(2rem, 4vw, 3.5rem);
-  max-width: 44rem;
-  font-size: var(--step--1);
+.problem__muted {
   color: var(--graphite);
 }
 
-/* ---- how it works: diagram ---- */
+.problem__caption {
+  margin-top: clamp(1.6rem, 3vw, 2.6rem);
+  max-width: 40rem;
+  font-size: var(--step--1);
+  line-height: 1.7;
+  color: var(--graphite);
+}
+
+/* the payment as it arrives */
+.pay {
+  position: relative;
+  padding: 1.3rem 1.4rem 1.5rem;
+  border: 1px solid var(--graphite);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow:
+    inset 0 0 0 5px var(--panel),
+    inset 0 0 0 6px var(--line);
+}
+
+.pay__head {
+  display: flex;
+  justify-content: space-between;
+  padding-bottom: 0.9rem;
+  border-bottom: 1px dashed var(--graphite);
+  font-size: var(--step--2);
+  letter-spacing: 0.14em;
+  color: var(--graphite);
+}
+
+.pay__rows {
+  margin-top: 0.4rem;
+  font-size: var(--step--1);
+}
+
+.pay__row {
+  display: grid;
+  grid-template-columns: 6.2rem minmax(0, 1fr);
+  gap: 0.8rem;
+  align-items: center;
+  padding-block: 0.6rem;
+  border-bottom: 1px dotted var(--line);
+}
+
+.pay__row dt {
+  color: var(--graphite);
+}
+
+.pay__row dd {
+  position: relative;
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+
+/* the fields are written in, one after another, character by character */
+.pay__type {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.pay[data-inview='false'] .pay__type {
+  clip-path: inset(0 100% 0 0);
+}
+
+.pay[data-inview='true'] .pay__type {
+  animation: pay-type calc(var(--ch) * 26ms) steps(var(--ch)) both;
+  animation-delay: calc(0.25s + var(--i) * 0.34s);
+}
+
+@keyframes pay-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* the owner: the word, and a redaction bar over it */
+.pay__owner {
+  position: relative;
+  display: inline-block;
+}
+
+.pay__unknown {
+  color: var(--graphite-soft);
+}
+
+/* the bar hugs the word; the word shows faintly through it, so it reads "unknown" behind a redaction */
+.pay__redact {
+  position: absolute;
+  inset: -0.25em -0.5em;
+  background: rgb(5 5 4 / 0.9);
+  border: 1px solid var(--graphite);
+  transform-origin: left center;
+}
+
+.pay[data-inview='false'] .pay__redact {
+  transform: scaleX(0);
+}
+
+.pay[data-inview='true'] .pay__redact {
+  animation: pay-redact 0.6s var(--ease-inout) both;
+  animation-delay: calc(0.25s + var(--i) * 0.34s + 0.5s);
+}
+
+@keyframes pay-redact {
+  from {
+    transform: scaleX(0);
+  }
+
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.pay__caption {
+  max-width: 55%;
+  min-height: 4.2rem;
+  margin-top: 1rem;
+  font-size: var(--step--2);
+  line-height: 1.6;
+  color: var(--graphite);
+}
+
+@media (max-width: 560px) {
+  /* on a narrow card the stamp has its own band under the caption */
+  .pay__caption {
+    max-width: none;
+    min-height: 0;
+    margin-bottom: 4rem;
+  }
+}
+
+/* the stamp lands last, in the accent colour */
+.pay__stamp {
+  position: absolute;
+  right: 1.4rem;
+  bottom: 1.6rem;
+  padding: 0.45rem 0.9rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+  background: var(--panel);
+  color: var(--accent-text);
+  font-size: var(--step-0);
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  transform: rotate(-8deg);
+}
+
+.pay[data-inview='false'] .pay__stamp {
+  opacity: 0;
+  transform: rotate(-14deg) scale(1.5);
+}
+
+.pay[data-inview='true'] .pay__stamp {
+  animation: pay-stamp 0.5s cubic-bezier(0.3, 0, 0.2, 1) both;
+  animation-delay: calc(0.25s + var(--rows, 8) * 0.34s + 0.9s);
+}
+
+@keyframes pay-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-14deg) scale(1.5);
+  }
+
+  60% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+  }
+}
+
+/* without script, or with reduced motion: everything shown */
+@media (prefers-reduced-motion: reduce) {
+  .pay .pay__type,
+  .pay .pay__stamp,
+  .pay .pay__redact {
+    animation: none !important;
+    clip-path: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .pay .pay__stamp {
+    transform: rotate(-8deg) !important;
+  }
+}
+
+/* ---- Exhibit B: the diagram ---- */
 .dg {
   width: 100%;
   height: auto;
@@ -35,21 +234,15 @@
   background: var(--panel);
 }
 
-.dg__grid {
-  fill: var(--line);
-}
-
-.dg__node rect {
-  fill: var(--ink);
+.dg__plus {
+  fill: none;
   stroke: var(--line);
-  stroke-width: 1.5;
-  transition:
-    stroke var(--dur) var(--ease-out),
-    opacity var(--dur) var(--ease-out);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 
 .dg__node {
-  opacity: 0.4;
+  opacity: 0.38;
   transition: opacity var(--dur) var(--ease-out);
 }
 
@@ -57,20 +250,29 @@
   opacity: 1;
 }
 
+.dg__node rect {
+  fill: var(--ink);
+  stroke: var(--graphite);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--dur) var(--ease-out);
+}
+
 .dg__node[data-active='true'] rect {
   stroke: var(--paper);
 }
 
-.dg__tick {
+/* registration marks at the corners; they take the accent when the node is the subject of the step */
+.dg__marks {
   fill: none;
-  stroke: var(--stamp);
-  stroke-width: 3;
-  opacity: 0;
-  transition: opacity var(--dur) var(--ease-out);
+  stroke: var(--graphite);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--dur) var(--ease-out);
 }
 
-.dg__node[data-active='true'] .dg__tick {
-  opacity: 1;
+.dg__node[data-active='true'] .dg__marks {
+  stroke: var(--accent-text);
 }
 
 .dg__tag {
@@ -94,16 +296,8 @@
   font-size: 15px;
 }
 
-.dg__edge path {
-  fill: none;
-  stroke: var(--graphite);
-  stroke-width: 1.5;
-  stroke-dasharray: 3 6;
-  transition: stroke var(--dur) var(--ease-out);
-}
-
 .dg__edge {
-  opacity: 0.55;
+  opacity: 0.5;
   transition: opacity var(--dur) var(--ease-out);
 }
 
@@ -111,49 +305,65 @@
   opacity: 1;
 }
 
+.dg__edge path {
+  fill: none;
+  stroke: var(--graphite);
+  stroke-width: 1;
+  stroke-dasharray: 2 6;
+  vector-effect: non-scaling-stroke;
+  transition: stroke var(--dur) var(--ease-out);
+}
+
 .dg__edge text {
   fill: var(--graphite);
   font-family: var(--face-data);
   font-size: 15px;
-  transition: fill var(--dur) var(--ease-out);
 }
 
+/* a slow dash flow along the active edge */
 .dg__edge[data-active='true'] path {
   stroke: var(--paper);
-  stroke-dasharray: 6 5;
-  animation: dg-flow 1.4s linear infinite;
+  stroke-dasharray: 7 6;
+  animation: dg-flow 3.2s linear infinite;
 }
 
 .dg__edge[data-active='true'] text {
   fill: var(--graphite-soft);
 }
 
-.dg__edge[data-red='true'] path {
-  stroke: var(--stamp);
+.dg__edge[data-refused='true'] path {
+  stroke: var(--refused);
 }
 
 .dg__revoked path {
   fill: none;
-  stroke: var(--stamp);
-  stroke-width: 3;
+  stroke: var(--refused);
+  stroke-width: 2;
   stroke-linecap: square;
+  vector-effect: non-scaling-stroke;
 }
 
 .dg__revoked text {
-  fill: var(--stamp);
+  fill: var(--refused);
   font-family: var(--face-data);
   font-weight: 500;
-  font-size: 13px;
+  font-size: 14px;
   letter-spacing: 0.16em;
 }
 
 @keyframes dg-flow {
   to {
-    stroke-dashoffset: -11;
+    stroke-dashoffset: -13;
   }
 }
 
-/* ---- how it works: shared step type ---- */
+@media (prefers-reduced-motion: reduce) {
+  .dg__edge[data-active='true'] path {
+    animation: none;
+  }
+}
+
+/* ---- Exhibit B: step type ---- */
 .how__numeral {
   font-family: var(--face-dot);
   font-weight: 700;
@@ -319,7 +529,7 @@
   }
 
   .how__nav-btn[aria-current='step'] {
-    border-color: var(--stamp);
+    border-color: var(--accent);
     color: var(--paper);
   }
 

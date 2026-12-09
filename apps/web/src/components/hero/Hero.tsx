@@ -5,12 +5,13 @@ import { HeroField } from './HeroField';
 /*
  * The headline is plain server-rendered text. Its reveal is CSS only (see hero.css), so the largest contentful paint
  * does not wait for any script and the text is present without one. "allegedly" arrives last and settles differently.
+ *
+ * Layout: the copy on top, the stage (canvas and two exhibit labels) below it, so the dots never sit under the text
+ * and the composition holds at every width.
  */
 export function Hero() {
   return (
     <section className="hero" aria-labelledby="hero-title">
-      <HeroField />
-
       <div className="hero__copy wrap">
         <p className="hero__chip mono">
           <span className="hero__chip-dot" aria-hidden="true" />
@@ -32,7 +33,7 @@ export function Hero() {
         </p>
 
         <div className="hero__actions">
-          <Link href={ENTER_APP_HREF} className="btn btn--stamp">
+          <Link href={ENTER_APP_HREF} className="btn btn--accent">
             Enter app{' '}
             <span className="btn__arrow" aria-hidden="true">
               &rarr;
@@ -44,6 +45,16 @@ export function Hero() {
         </div>
 
         <p className="hero__note mono">On testnet the identity is self-asserted. See the questions below.</p>
+      </div>
+
+      <div className="hero__stage">
+        <HeroField />
+        <p className="hero__label hero__label--agent mono" aria-hidden="true">
+          <span>EXHIBIT 01</span> The agent, loose
+        </p>
+        <p className="hero__label hero__label--owner mono" aria-hidden="true">
+          <span>EXHIBIT 02</span> The owner, on record
+        </p>
       </div>
     </section>
   );

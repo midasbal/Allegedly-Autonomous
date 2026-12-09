@@ -10,8 +10,8 @@ type Props = {
 /**
  * The logo is a wordmark, no symbol.
  *  1. "allegedly" in serif italic, "AUTONOMOUS" in heavy grotesk (the default)
- *  2. both words in grotesk, a thin stamp-red strike through "Allegedly"
- *  3. both words in grotesk, only the first A of "Allegedly" in stamp-red serif italic
+ *  2. both words in grotesk, a thin accent-colour strike through "Allegedly"
+ *  3. both words in grotesk, only the first A of "Allegedly" in accent-colour serif italic
  */
 export function Wordmark({ variant = 1, size, className }: Props) {
   const style = size ? { fontSize: size } : undefined;

@@ -19,9 +19,27 @@ export const RECEIPT = {
   blockHeight: '51592523',
   blockSlotTime: '2026-12-02T20:42:48.605Z',
   settlementTx: '0x1998c028bbb7cb7acbba0a270423c99b902184e7dcc5428467c252f88dd0cb8d',
+  /** the key that signed the receipt (the receipt file carries its signature) */
+  recorder: '0xde14d2E731dD2a0d06270dC89D7280be0C9eA1d6',
+  network: 'eip155:84532',
 } as const;
 
 export const SETTLEMENT_URL = `https://sepolia.basescan.org/tx/${RECEIPT.settlementTx}`;
+
+/**
+ * The x402 payment as it arrived, from the same receipt file (`body.payment`: `accepted`, `authorization`, `signature`).
+ * The signature is shortened here to its first 12 and last 8 characters; the test checks both ends against the file.
+ */
+export const PAYMENT = {
+  scheme: 'exact',
+  network: 'eip155:84532',
+  asset: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+  amount: '1000',
+  payTo: '0xBf7020fBd4AB35d800ecE4ab240c0e7B59C38F5f',
+  from: '0x999cC0E436d368FA77126eb5c956996FF060eDC0',
+  signatureHead: '0xcc8defe637',
+  signatureTail: '62b21b1b',
+} as const;
 
 export type Fact = {
   value: string;

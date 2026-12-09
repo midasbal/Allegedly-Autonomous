@@ -13,6 +13,80 @@ export const NAV: readonly NavItem[] = [
   { label: 'GitHub', href: GITHUB_URL, external: true },
 ];
 
+export const REPO_TREE_BASE = `${GITHUB_URL}/tree/main`;
+
+export type FooterLink = { label: string; href: string; external?: boolean; network?: 'live' | 'read' };
+export type FooterColumn = { title: string; links: readonly FooterLink[] };
+
+/**
+ * The footer's link columns. A page that does not exist yet points at the nearest real target: a section anchor of this
+ * page, the README, the threat model or a folder of the repository on GitHub (those resolve once the repository is
+ * public). Every repository path below is checked by apps/web/test/site-facts.test.ts.
+ */
+export const FOOTER_COLUMNS: readonly FooterColumn[] = [
+  {
+    title: 'PRODUCT',
+    links: [
+      { label: 'Enter app', href: '/app' },
+      { label: 'Verify a receipt', href: '/#evidence' },
+      { label: 'How it works', href: '/#how' },
+      { label: 'Evidence', href: '/#evidence' },
+    ],
+  },
+  {
+    title: 'LEARN',
+    links: [
+      { label: 'Docs', href: '/docs' },
+      { label: 'FAQ', href: '/#faq' },
+      {
+        label: 'What you are trusting',
+        href: `${REPO_FILE_BASE}/spec/threat-model.md#1-what-is-being-protected`,
+        external: true,
+      },
+      { label: 'Limits', href: `${REPO_FILE_BASE}/README.md#limits-to-know-about`, external: true },
+    ],
+  },
+  {
+    title: 'BUILD',
+    links: [
+      { label: 'GitHub', href: GITHUB_URL, external: true },
+      { label: 'Threat model', href: `${REPO_FILE_BASE}/spec/threat-model.md`, external: true },
+      { label: 'Spec and vectors', href: `${REPO_TREE_BASE}/spec`, external: true },
+      { label: 'MCP server', href: `${REPO_TREE_BASE}/packages/mcp`, external: true },
+      { label: 'CLI', href: `${REPO_TREE_BASE}/packages/cli`, external: true },
+    ],
+  },
+  {
+    title: 'NETWORKS',
+    links: [
+      {
+        label: 'Concordium testnet',
+        href: `${REPO_FILE_BASE}/evidence/README.md#transactions`,
+        external: true,
+        network: 'live',
+      },
+      {
+        label: 'Base Sepolia',
+        href: `${REPO_FILE_BASE}/evidence/README.md#transactions`,
+        external: true,
+        network: 'live',
+      },
+      {
+        label: 'Concordium mainnet read only',
+        href: `${REPO_FILE_BASE}/README.md#mainnet-read-only`,
+        external: true,
+        network: 'read',
+      },
+    ],
+  },
+];
+
+export const FOOTER_TAGLINE = 'Autonomy, with a paper trail.';
+export const FOOTER_SENTENCE =
+  "Bind an agent's key to an owner on Concordium, and keep a receipt that anyone can replay.";
+export const FOOTER_LEGAL =
+  '2026 ALLEGEDLY AUTONOMOUS, TESTNET PROTOTYPE BUILT FOR THE CONCORDIUM TRUSTED AGENTS HACKATHON (DEC 2026), NOT FINANCIAL ADVICE';
+
 export const ENTER_APP_HREF = '/app';
 export const DOCS_HREF = '/docs';
 
@@ -112,35 +186,35 @@ export type FaqItem = { q: string; a: string };
 export const FAQ: readonly FaqItem[] = [
   {
     q: 'Can it stop a stolen key?',
-    a: "No. A stolen key is accepted as the agent until its owner revokes the agent, and the revocation shows on the next read of a finalized block. What it gives you instead is a record: every accepted payment names the owner, the block and the registries read. A seller can also run the owner's mandate to limit what it accepts.",
+    a: "No, and it will not pretend to. A stolen key is accepted as the agent until its owner revokes the agent, and the revocation shows on the next read of a finalized block. What you get instead is a paper trail: every accepted payment names an owner, a block and the registries read. A seller that runs the owner's mandate can also limit what it accepts.",
   },
   {
-    q: 'Is the owner verified as a person?',
-    a: 'Not on testnet. The testnet identity provider issues an identity from a form filled with made-up attributes and checks no document, so "identity-backed owner" says nothing about a real person there. An attestation presented to a seller is not a verified human either.',
+    q: 'So the owner is a verified person?',
+    a: 'On testnet, no. The identity provider issues an identity from a form filled with made-up attributes and checks no document, so "identity-backed owner" says nothing about a real person there. An attestation shown to a seller is not a verified human either.',
   },
   {
     q: 'What does "replayable" mean?',
-    a: 'A receipt records every chain read behind its verdict. A replay re-reads the chain at the same block, recomputes the verdict and checks the id and the recorder signature. It shows that the receipt is consistent with the registries it names. It does not show that those are the right registries.',
+    a: "Anyone can re-read the chain at the receipt's block, recompute the verdict and check the id and the recorder's signature. That shows the receipt agrees with the registries it names. It does not show that those are the right registries, which is a separate argument, and one for you.",
   },
   {
     q: 'Does a receipt prove the payment settled?',
-    a: 'No. A receipt records what was resolved at one finalized block. Settlement is recorded as an addendum, and a replay with an EVM node can check it against the chain.',
+    a: 'No. A receipt says what was resolved at one finalized block, and nothing about money moving. Settlement is added later as an addendum, and a replay with an EVM node can check that the named transaction used the same authorization. Think witness statement, not bank statement.',
   },
   {
     q: 'Can it unmask an owner or freeze funds?',
-    a: 'No. This is traceability plus evidence, not enforcement. It cannot unmask the owner, freeze funds or stop a payment by itself. A gate that refuses stops its own seller from accepting, nothing more.',
+    a: 'No. This is traceability plus evidence, not enforcement: it cannot unmask the owner, freeze funds or stop a payment by itself. A gate that refuses only keeps its own seller from accepting. Think smoke detector, not fire brigade.',
   },
   {
     q: 'What is stored where?',
-    a: 'Keys, agents, mandates and log anchors are on Concordium. Receipts are kept by the seller that made them, and the seller may publish them once they are settled or expired. If the owner presented an attestation, a published receipt carries its proof and credential id, not the attributes. The receipt store never rotates.',
+    a: 'Keys, agents, mandates and log anchors live on Concordium. Receipts live with the seller that made them, who may publish them once they are settled or expired. If the owner presented an attestation, a published receipt carries its proof and credential id, never the attributes. The receipt store never rotates, so the operator has to archive it.',
   },
   {
     q: 'Which payments can it resolve?',
-    a: 'Payments signed by an ordinary EVM key (EIP-3009), and native Concordium payments from an agent that has a registered wallet. Permit2 and smart contract wallet signatures are refused as unsupported.',
+    a: 'Payments signed by an ordinary EVM key (EIP-3009), and native Concordium payments from an agent with a registered wallet. Permit2 and smart contract wallet signatures are refused as unsupported. It is a short list, and it says so.',
   },
   {
     q: 'Does it run on mainnet?',
-    a: 'It reads mainnet and writes nothing there. Bindings, agents and payments in this repository are on Concordium testnet and Base Sepolia.',
+    a: 'It reads mainnet and writes nothing there. Every binding, agent and payment in this repository is on Concordium testnet and Base Sepolia, where the money is as real as the identities.',
   },
 ];
 

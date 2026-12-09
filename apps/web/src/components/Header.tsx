@@ -60,7 +60,7 @@ export function Header() {
           </ul>
         </nav>
 
-        <Link href={ENTER_APP_HREF} className="btn btn--stamp btn--small header__cta">
+        <Link href={ENTER_APP_HREF} className="btn btn--accent btn--small header__cta">
           Enter app
         </Link>
 
@@ -93,7 +93,7 @@ export function Header() {
             </li>
           ))}
           <li>
-            <Link href={ENTER_APP_HREF} className="btn btn--stamp" onClick={() => setOpen(false)}>
+            <Link href={ENTER_APP_HREF} className="btn btn--accent" onClick={() => setOpen(false)}>
               Enter app
             </Link>
           </li>
