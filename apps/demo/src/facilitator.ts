@@ -80,6 +80,22 @@ export function ccdExactRegistration(options: {
 }
 
 /** Builds the official x402 facilitator with the given schemes registered. */
+/**
+ * The fee a FINALIZED settlement cost the sponsor, in microCCD, read from the node, or null when it cannot be read: the node does
+ * not know the transaction, or has it only in a block that is not final, or has no cost for it. A reader that throws is left to
+ * the caller (the settlement keeps the reservation at its worst case then). A cost from a block that is not final is not taken:
+ * the block could be dropped and the transaction run again, and the reservation stays at its worst case, as it did before the
+ * reader reported such a transaction instead of failing.
+ */
+export async function sponsorFeeOf(
+  reader: { transactionByHash?(hash: string): Promise<{ finalized: boolean; cost: string | null } | null> },
+  hash: string,
+): Promise<bigint | null> {
+  if (reader.transactionByHash === undefined) return null;
+  const found = await reader.transactionByHash(hash);
+  return found === null || !found.finalized || found.cost === null ? null : BigInt(found.cost);
+}
+
 export function buildFacilitator(registrations: SchemeRegistration[]): x402Facilitator {
   const facilitator = new x402Facilitator();
   for (const register of registrations) register(facilitator);

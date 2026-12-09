@@ -82,6 +82,9 @@ async function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+/** What a node answers (percent-encoded, as its grpc-message is) when it does not know a transaction. */
+const TRANSACTION_NOT_FOUND = /transaction(?:%20|\+|\s)+not(?:%20|\+|\s)+found/i;
+
 const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer =>
   bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 
@@ -334,14 +337,43 @@ export class GrpcWebChainReader implements ChainReader {
     };
   }
 
+  /**
+   * The transaction with this hash once the node has it in a block (`finalized` says whether that block is final), or null when
+   * the node does not know it yet or has only received it. Both are ordinary states right after a transaction is submitted (to
+   * another node, as a browser wallet does), so neither is a failure: a node that answers NOT_FOUND for a transaction is an
+   * answer of "not known here", and a transaction that is committed to a block but not finalized has its summary under
+   * `outcomes`, not `outcome`.
+   */
   async transactionByHash(hash: string): Promise<TransactionRecord | null> {
-    const status = await this.guarded(`transaction:${hash}`, () =>
-      this.client.getBlockItemStatus(TransactionHash.fromHexString(hash)),
-    );
+    let status;
+    try {
+      status = await this.guarded(`transaction:${hash}`, () =>
+        this.client.getBlockItemStatus(TransactionHash.fromHexString(hash)),
+      );
+    } catch (error) {
+      if (
+        error instanceof ChainReadError &&
+        error.kind === 'block_unavailable' &&
+        TRANSACTION_NOT_FOUND.test(error.message)
+      )
+        return null;
+      throw error;
+    }
     if (status === undefined || status === null) return null;
     if (status.status === 'received') return null;
-    const outcome = (status as { outcome: { blockHash: BlockHash.Type; summary: Record<string, any> } })
-      .outcome;
+    type InBlock = { blockHash: BlockHash.Type; summary: Record<string, any> };
+    // finalized: one outcome. committed: the outcomes in the blocks that hold it (the same transaction, so the first will do).
+    const outcome: InBlock | undefined =
+      status.status === 'finalized'
+        ? (status as unknown as { outcome: InBlock }).outcome
+        : (status as unknown as { outcomes?: InBlock[] }).outcomes?.[0];
+    if (
+      outcome === undefined ||
+      outcome === null ||
+      outcome.summary === undefined ||
+      outcome.summary === null
+    )
+      return null;
     const summary = outcome.summary;
     if (summary['type'] !== 'accountTransaction') return null;
     const kind = String(summary['transactionType']);

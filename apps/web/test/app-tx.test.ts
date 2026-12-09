@@ -8,8 +8,12 @@ import {
 import { describe, expect, it } from 'vitest';
 import { sendSponsored, signMessageAs } from '../src/lib/app/concordium-wallet';
 import { strictWallet, type StrictWallet } from './helpers/strict-concordium';
+import { AppError } from '../src/lib/app/errors';
 import {
+  REPORT_ATTEMPTS,
+  REPORT_BACKOFF_MS,
   buildUnsignedTransaction,
+  isRetryableReport,
   runSponsoredCall,
   signedEnergy,
   type SponsoredDeps,
@@ -129,9 +133,16 @@ function harness(
   over: {
     failOnChain?: boolean;
     reject?: 'sign' | 'send';
+    /** What the sponsor answers to the nth report (1 based): a status, or an AppError for a failed call. Default: 200. */
+    report?: (attempt: number) => number | AppError;
+    /** The transaction is final only this long (ms of the fake clock) after the wallet submitted it. Default: at once. */
+    finalAfterMs?: number;
   } = {},
 ) {
   const log: string[] = [];
+  const reportTimes: number[] = [];
+  const slept: number[] = [];
+  let submittedAt = 0;
   // the wallet is the real wallet module over a stand-in provider that rejects any call that is not in the package's shapes
   const stub: StrictWallet = strictWallet({
     signerKeyHex: SENDER_KEY,
@@ -162,9 +173,12 @@ function harness(
       encodeParameter: () => Promise.resolve('0a0b0c'),
       transactionByHash: (hash: string) => {
         log.push(`node:transactionByHash`);
+        const final = clock - submittedAt >= (over.finalAfterMs ?? 0);
+        // before it is final: unknown to the node at first, then in a block (as a node answers right after a submission)
+        if (!final && clock - submittedAt < (over.finalAfterMs ?? 0) / 2) return Promise.resolve(null);
         return Promise.resolve({
           hash,
-          finalized: true,
+          finalized: final,
           success: over.failOnChain !== true,
           blockHash: 'ef'.repeat(32),
           cost: '1234',
@@ -203,6 +217,16 @@ function harness(
           }),
         );
       }
+      if (path === 'sponsor/report') {
+        reportTimes.push(clock);
+        const answer = over.report?.(reportTimes.length) ?? 200;
+        if (answer instanceof Error) return Promise.reject(answer);
+        return Promise.resolve({
+          status: answer,
+          body: { status: answer === 200 ? 'settled' : 'pending' },
+          headers: new Headers(),
+        });
+      }
       return Promise.resolve({ status: 200, body: { status: 'ok' }, headers: new Headers() });
     }) as never,
     wallet: {
@@ -214,16 +238,18 @@ function harness(
       sendSponsored: (account, transaction) => {
         log.push('wallet:send');
         bodies['sent'] = transaction;
+        submittedAt = clock;
         return sendSponsored(stub.provider, account, transaction);
       },
     },
     now: () => clock,
     sleep: (ms) => {
+      slept.push(ms);
       clock += ms;
       return Promise.resolve();
     },
   };
-  return { deps, log, bodies, stub };
+  return { deps, log, bodies, stub, reportTimes, slept, started: NOW * 1000 };
 }
 
 const REVOKE = {
@@ -349,6 +375,80 @@ describe('a sponsored call, in the backend’s order', () => {
     expect(h.log.filter((l) => l.startsWith('wallet:send'))).toEqual(['wallet:send']);
     expect(h.stub.calls.filter((c) => c === 'sendSponsoredTransaction')).toHaveLength(1);
     expect(h.log).not.toContain('POST sponsor/report');
+  });
+
+  describe('the report of the fee to the sponsor', () => {
+    const unavailable = () => new AppError('chain_unavailable', undefined, 503);
+
+    it('is tried again after a 503, in step with the wait for finalization, and the step is not blocked by it', async () => {
+      const h = harness({ report: (n) => (n === 1 ? unavailable() : 200) });
+      const result = await runSponsoredCall(h.deps, REVOKE);
+      // the first try failed, the second (after the transaction was final, at once) settled it
+      expect(h.reportTimes).toHaveLength(2);
+      expect(result.reportNote).toBeNull();
+      // the transaction was final at the first look: the visitor waited for nothing on account of the report
+      expect(h.slept).toEqual([]);
+    });
+
+    it('is tried again while the sponsor says "pending" (202), with a growing wait between tries', async () => {
+      // the transaction is final 60 s after it was submitted; the sponsor says pending until it has it
+      const h = harness({ finalAfterMs: 60_000, report: (n) => (n < 4 ? 202 : 200) });
+      const result = await runSponsoredCall(h.deps, REVOKE);
+      expect(h.reportTimes.length).toBe(4);
+      const gaps = h.reportTimes.slice(1).map((t, i) => t - h.reportTimes[i]!);
+      // each gap is at least the wait that follows that try (the loop looks every 2.5 s, so a try is made at the first look after it)
+      gaps.forEach((gap, i) => expect(gap).toBeGreaterThanOrEqual(REPORT_BACKOFF_MS[i]!));
+      expect(gaps[1]!).toBeGreaterThanOrEqual(gaps[0]!);
+      expect(result.reportNote).toBeNull();
+      // and it never delayed the finalization: every sleep was the loop's own 2.5 s
+      expect(new Set(h.slept)).toEqual(new Set([2500]));
+    });
+
+    it('is tried a small, bounded number of times, then given up, and the step still succeeds', async () => {
+      const h = harness({ finalAfterMs: 120_000, report: unavailable });
+      const result = await runSponsoredCall(h.deps, REVOKE);
+      expect(h.reportTimes.length).toBeLessThanOrEqual(REPORT_ATTEMPTS);
+      expect(h.reportTimes.length).toBe(REPORT_ATTEMPTS);
+      expect(result.transaction).toBe('1'.repeat(64));
+      expect(result.reportNote).toMatch(/chain_unavailable/);
+      expect(result.reportNote).toMatch(/given up after 8 tries/);
+      expect(result.reportNote).toMatch(/settles it after the transaction's expiry/);
+    });
+
+    it('is tried only once when a repeat cannot change the answer', async () => {
+      for (const status of [400, 403, 404, 429]) {
+        const h = harness({
+          finalAfterMs: 20_000,
+          report: () => new AppError(`refused_${status}`, undefined, status),
+        });
+        const result = await runSponsoredCall(h.deps, REVOKE);
+        expect(h.reportTimes, String(status)).toHaveLength(1);
+        expect(result.reportNote, String(status)).toBe(`refused_${status}`);
+      }
+    });
+
+    it('is tried again when the service is unreachable or slow, not for anything else', () => {
+      expect(isRetryableReport(new AppError('backend_unreachable'))).toBe(true);
+      expect(isRetryableReport(new AppError('backend_timeout', undefined, 504))).toBe(true);
+      expect(isRetryableReport(new AppError('chain_unavailable', undefined, 503))).toBe(true);
+      expect(isRetryableReport(new AppError('internal_error', undefined, 502))).toBe(true);
+      expect(isRetryableReport(new Error('something odd'))).toBe(true);
+      for (const status of [400, 403, 404, 409, 429])
+        expect(isRetryableReport(new AppError('x', undefined, status))).toBe(false);
+    });
+
+    it('sends the same report each time: the reservation and the transaction, nothing else', async () => {
+      const bodies: unknown[] = [];
+      const h = harness({ finalAfterMs: 20_000, report: (n) => (n < 3 ? 202 : 200) });
+      const original = h.deps.api!;
+      h.deps.api = ((method: string, path: string, body?: unknown) => {
+        if (path === 'sponsor/report') bodies.push(body);
+        return original(method, path, body);
+      }) as never;
+      await runSponsoredCall(h.deps, REVOKE);
+      expect(bodies.length).toBeGreaterThanOrEqual(3);
+      for (const body of bodies) expect(body).toEqual({ reservationId: 'r1', transaction: '1'.repeat(64) });
+    });
   });
 
   it('says a transaction that failed on chain failed, with its hash', async () => {

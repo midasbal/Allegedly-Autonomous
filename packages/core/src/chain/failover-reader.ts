@@ -309,8 +309,11 @@ export class FailoverChainReader implements ChainReader {
     tracker: Tracker,
     fn: (reader: ChainReader) => Promise<T>,
     after?: (handle: Handle, result: T) => void,
+    /** A result that means "this node does not know it": the next node is asked, and the miss is returned if none knows it. */
+    isMiss?: (result: T) => boolean,
   ): Promise<T> {
     let last: unknown;
+    let miss: { result: T } | undefined;
     for (const handle of this.order()) {
       try {
         await this.verifyNetwork(handle);
@@ -318,6 +321,10 @@ export class FailoverChainReader implements ChainReader {
         handle.downUntil = 0;
         tracker.served.add(handle.index);
         after?.(handle, result);
+        if (isMiss?.(result) === true) {
+          miss = { result };
+          continue;
+        }
         return result;
       } catch (error) {
         last = error;
@@ -326,6 +333,8 @@ export class FailoverChainReader implements ChainReader {
         if (DOWN_KINDS.has(kind)) handle.downUntil = this.now() + this.cooldownMs;
       }
     }
+    // a node that answered "not known" is an answer; a node that failed is not, and does not turn it into a failure
+    if (miss !== undefined) return miss.result;
     throw last;
   }
 
@@ -378,12 +387,18 @@ export class FailoverChainReader implements ChainReader {
           return r.accountKeys(address, blockHash);
         });
       },
+      // a transaction one node does not know yet may be known to another (null is a miss, so the next node is asked)
       transactionByHash: async (hash) =>
-        this.route(tracker, (r) => {
-          if (r.transactionByHash === undefined)
-            throw new ChainReadError('unexpected_shape', 'this node reader cannot read transactions');
-          return r.transactionByHash(hash);
-        }),
+        this.route(
+          tracker,
+          (r) => {
+            if (r.transactionByHash === undefined)
+              throw new ChainReadError('unexpected_shape', 'this node reader cannot read transactions');
+            return r.transactionByHash(hash);
+          },
+          undefined,
+          (result) => result === null,
+        ),
       // a token's decimals at the pinned block only; the price of energy is not tied to a resolution
       tokenInfo: async (tokenId, blockHash) => {
         this.sameBlock(tracker, blockHash);

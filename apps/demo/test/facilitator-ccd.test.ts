@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFacilitatorApp, type FacilitatorLike } from '../src/facilitator.js';
+import { createFacilitatorApp, sponsorFeeOf, type FacilitatorLike } from '../src/facilitator.js';
 import { CCD_NETWORK, NETWORK } from '../src/config.js';
 import { silentLogger } from '../src/log.js';
 import { SponsorBudget } from '../src/sponsor-budget.js';
@@ -237,6 +237,30 @@ describe('the reservation is the derived worst case of the asset, per settlement
     });
     expect(reached).toEqual({ verify: 0, settle: 0 });
     expect(budget.snapshot().settlements).toBe(0);
+  });
+});
+
+describe('the fee read of a finalized settlement', () => {
+  const record = (over: Record<string, unknown> = {}) => ({ finalized: true, cost: '5689316', ...over });
+
+  it('is the cost of a finalized transaction, and nothing else is trusted as the sponsor’s fee', async () => {
+    expect(await sponsorFeeOf({ transactionByHash: () => Promise.resolve(record()) }, HASH)).toBe(5_689_316n);
+    // the node does not know it (the reader answers null for that): the reservation stays at its worst case
+    expect(await sponsorFeeOf({ transactionByHash: () => Promise.resolve(null) }, HASH)).toBeNull();
+    // in a block that is not final yet (the reader reports that as a record now): its cost is not taken
+    expect(
+      await sponsorFeeOf({ transactionByHash: () => Promise.resolve(record({ finalized: false })) }, HASH),
+    ).toBeNull();
+    expect(
+      await sponsorFeeOf({ transactionByHash: () => Promise.resolve(record({ cost: null })) }, HASH),
+    ).toBeNull();
+    expect(await sponsorFeeOf({}, HASH)).toBeNull();
+  });
+
+  it('leaves a reader that cannot be read to the caller, which keeps the worst case', async () => {
+    await expect(
+      sponsorFeeOf({ transactionByHash: () => Promise.reject(new Error('node down')) }, HASH),
+    ).rejects.toThrow('node down');
   });
 });
 

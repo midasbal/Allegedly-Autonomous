@@ -39,7 +39,9 @@ import type { ChallengeStore, RollingWindows } from './limits.js';
 //      verifies the signature against them, re-checks everything, takes its limits and a worst-case fee reservation, and only
 //      then adds the sponsor's signature. It answers with the sponsored transaction in the form the wallet takes.
 //   4. POST /sponsor/report        optional: the website says which transaction it submitted, so the reservation is replaced by
-//      the real fee. If it never does, the reservation is settled after the transaction's expiry (below).
+//      the real fee. If it never does, the reservation is settled after the transaction's expiry (below). A transaction this
+//      service's node does not know yet, or has not finalized, is answered 202 "pending" and the website asks again (it submitted
+//      through the wallet's node); only a node that cannot be read is a 503. A repeat of a settled report gets the same answer.
 //
 // The reservation: the sponsor pays for a transaction the sender may never submit. The worst case of the fee is reserved when the
 // sponsor signs, and held until the transaction's expiry (at most ten minutes). After the expiry, if the sender's next nonce on
@@ -76,6 +78,9 @@ export const PUBLIC_REVOKE_REASON = 'revoked by its owner on the demo site';
 
 const DAY_MS = 86_400_000;
 const SETTLE_GRACE_MS = 120_000;
+/** How long, and how many, settled reports are remembered to answer a repeat of one. */
+const SETTLED_MEMORY_MS = 3_600_000;
+const MAX_SETTLED_MEMORY = 500;
 const MAX_BODY_BYTES = 16_384;
 const ACCOUNT = /^[1-9A-HJ-NP-Za-km-z]{50}$/;
 const TOKEN_ID = /^[0-9a-f]{16}$/;
@@ -140,6 +145,17 @@ export function createPublicSponsorApp(options: PublicSponsorOptions): Hono {
     },
     now,
   );
+  // the reports that settled lately (id -> the transaction and the fee), so that a repeat of one is answered as the first was.
+  // In memory only: a repeat after a restart is a 404, which the website treats as "nothing more to report".
+  const settledRecently = new Map<string, { at: number; hash: string; feeMicroCcd: string | null }>();
+  const rememberSettled = (id: string, hash: string, feeMicroCcd: string | null): void => {
+    settledRecently.set(id, { at: now(), hash, feeMicroCcd });
+    while (settledRecently.size > MAX_SETTLED_MEMORY) {
+      const oldest = settledRecently.keys().next();
+      if (oldest.done === true) break;
+      settledRecently.delete(oldest.value);
+    }
+  };
   const rateTtl = options.rateTtlMs ?? 300_000;
   let cachedRate: { at: number; rate: { numerator: string; denominator: string } } | undefined;
   const app = new Hono();
@@ -472,18 +488,35 @@ export function createPublicSponsorApp(options: PublicSponsorOptions): Hono {
     if (typeof id !== 'string' || !/^[0-9a-f]{24}$/.test(id) || typeof hash !== 'string' || !HASH.test(hash))
       return refuse(c, 400, 'malformed_request');
     const open = budget.pending().find((r) => r.id === id);
-    if (open === undefined) return refuse(c, 404, 'reservation_unknown');
+    if (open === undefined) {
+      // a repeat of a report that already settled (the answer was lost, or the website asked twice) gets the same answer again
+      const done = settledRecently.get(id);
+      if (done !== undefined && now() - done.at < SETTLED_MEMORY_MS)
+        return done.hash === hash
+          ? c.json({ status: 'settled', feeMicroCcd: done.feeMicroCcd })
+          : refuse(c, 403, 'report_mismatch');
+      return refuse(c, 404, 'reservation_unknown');
+    }
     if (chain.reader.transactionByHash === undefined) return refuse(c, 503, 'internal_error');
+    // A transaction the node does not know yet, or has only received, or has in a block that is not final yet, is PENDING: the
+    // reader answers null or a record that is not finalized (the wallet submits to its own node, so right after the submission
+    // this service's node may not have it), and the website asks again. Only a node that cannot be read is a 503.
     let found;
     try {
       found = await chain.reader.transactionByHash(hash);
-    } catch {
+    } catch (error) {
+      log('warn', 'public_sponsor_report_unavailable', {
+        name: error instanceof Error ? error.name : 'unknown',
+        kind: error instanceof Error && 'kind' in error ? String((error as { kind: unknown }).kind) : 'none',
+        message: error instanceof Error ? error.message.slice(0, 120) : '',
+      });
       return refuse(c, 503, 'chain_unavailable');
     }
     if (found === null || !found.finalized) return c.json({ status: 'pending' }, 202);
     if (found.sponsor !== options.sponsor || found.sender !== open.account)
       return refuse(c, 403, 'report_mismatch');
     budget.handle(id).commit(found.cost === null ? null : BigInt(found.cost));
+    rememberSettled(id, hash, found.cost);
     log('info', 'public_sponsor_fee', {
       transaction: hash,
       reservation: id,

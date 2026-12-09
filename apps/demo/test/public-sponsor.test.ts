@@ -17,6 +17,7 @@ import {
   signMessage,
 } from '@concordium/web-sdk';
 import {
+  ChainReadError,
   TESTNET_REGISTRY,
   sponsorSignOwnerTransaction,
   type OwnerTransactionRecord,
@@ -116,6 +117,7 @@ interface Rig {
   dir: string;
   nonces: Record<string, bigint>;
   transactions: Record<string, TransactionRecord>;
+  lookup: { behave?: (hash: string) => Promise<TransactionRecord | null> };
   chain: PublicSponsorChain;
 }
 
@@ -137,10 +139,13 @@ async function rig(
   });
   const nonces: Record<string, bigint> = {};
   const transactions: Record<string, TransactionRecord> = {};
+  // `lookup.behave`, when a test sets it, replaces what the reader says of a transaction (a failure, a delay)
+  const lookup: { behave?: (hash: string) => Promise<TransactionRecord | null> } = {};
   const reader = {
     ...nativeReader(world),
     energyRate: () => Promise.resolve(RATE),
-    transactionByHash: (hash: string) => Promise.resolve(transactions[hash] ?? null),
+    transactionByHash: (hash: string) =>
+      lookup.behave ? lookup.behave(hash) : Promise.resolve(transactions[hash] ?? null),
   };
   const signed: OwnerTransactionRecord[] = [];
   const simulated: number[] = [];
@@ -198,6 +203,7 @@ async function rig(
     dir,
     nonces,
     transactions,
+    lookup,
     chain,
   };
 }
@@ -715,6 +721,112 @@ describe('the budget', () => {
     });
     expect(mismatch.status).toBe(403);
     expect((await json(mismatch))['reason']).toBe('report_mismatch');
+  });
+
+  describe('the report of a transaction the wallet has only just submitted', () => {
+    const HASH_A = '4d'.repeat(32);
+    const record = (over: Record<string, unknown> = {}) =>
+      ({
+        hash: HASH_A,
+        blockHash: 'e'.repeat(64),
+        finalized: true,
+        success: true,
+        sender: owner.address,
+        sponsor: sponsor.address,
+        type: 'update',
+        recipient: null,
+        amount: null,
+        asset: null,
+        cost: '23533417',
+        ...over,
+      }) as unknown as TransactionRecord;
+    const report = (reservationId: unknown, transaction = HASH_A) =>
+      send('/sponsor/report', { reservationId, transaction });
+    const open = async () => (await journey(await unsigned({ nonce: 7 }))).body!['reservationId'] as string;
+
+    it('is pending (202), not chain_unavailable, while the node has it in a block that is not final yet', async () => {
+      const id = await open();
+      r.transactions[HASH_A] = record({ finalized: false });
+      const answer = await report(id);
+      expect(answer.status).toBe(202);
+      expect(await json(answer)).toEqual({ status: 'pending' });
+      // nothing was spent or released: the reservation waits for the report that follows
+      expect(r.budget.pending().map((p) => p.id)).toEqual([id]);
+      expect(r.budget.snapshot()).toMatchObject({ spent: '0', count: 0 });
+    });
+
+    it('is pending (202) while the node does not know the transaction yet, and settles when it does', async () => {
+      const id = await open();
+      expect((await report(id)).status).toBe(202);
+      expect((await report(id)).status).toBe(202);
+      r.transactions[HASH_A] = record();
+      const settled = await report(id);
+      expect(settled.status).toBe(200);
+      expect(await json(settled)).toMatchObject({ status: 'settled', feeMicroCcd: '23533417' });
+      expect(r.budget.snapshot()).toMatchObject({ reserved: '0', spent: '23533417', count: 1 });
+    });
+
+    it('is a 503 chain_unavailable only when the node cannot be read, keeps the reservation, and the next report can settle it', async () => {
+      const id = await open();
+      r.lookup.behave = () => Promise.reject(new ChainReadError('network', 'connection reset by the node'));
+      const down = await report(id);
+      expect(down.status).toBe(503);
+      expect(await json(down)).toEqual({ error: 'refused', reason: 'chain_unavailable' });
+      expect(r.budget.pending().map((p) => p.id)).toEqual([id]);
+      // the cause is in the log, as scalars (the kind and the message), not only in the status
+      const entry = r.logs
+        .map((l) => JSON.parse(l) as Record<string, unknown>)
+        .find((l) => l['msg'] === 'public_sponsor_report_unavailable');
+      expect(entry).toMatchObject({ level: 'warn', name: 'ChainReadError', kind: 'network' });
+      delete r.lookup.behave;
+      r.transactions[HASH_A] = record();
+      expect((await report(id)).status).toBe(200);
+    });
+
+    it('a failure of any other kind (a rate limit, an error nobody expected) is a 503 too, and never settles', async () => {
+      const id = await open();
+      for (const failure of [
+        new ChainReadError('rate_limited', '429'),
+        new TypeError('boom'),
+        new Error('x'),
+      ]) {
+        r.lookup.behave = () => Promise.reject(failure);
+        expect((await report(id)).status, failure.message).toBe(503);
+      }
+      expect(r.budget.snapshot()).toMatchObject({ spent: '0', count: 0 });
+    });
+
+    it('is idempotent: a repeat of a settled report gets the same answer, and the fee is counted once', async () => {
+      const id = await open();
+      r.transactions[HASH_A] = record();
+      const first = await report(id);
+      const second = await report(id);
+      expect(second.status).toBe(200);
+      expect(await json(second)).toEqual(await json(first));
+      expect(r.budget.snapshot()).toMatchObject({ reserved: '0', spent: '23533417', count: 1 });
+      // the same reservation with another transaction is not the report that settled it
+      const other = 'ee'.repeat(32);
+      r.transactions[other] = record({ hash: other });
+      const mismatch = await report(id, other);
+      expect(mismatch.status).toBe(403);
+      expect((await json(mismatch))['reason']).toBe('report_mismatch');
+      // two reports at once commit once
+      const second2 = await open();
+      const both = await Promise.all([report(second2), report(second2)]);
+      expect(both.map((x) => x.status)).toEqual([200, 200]);
+      expect(r.budget.snapshot()).toMatchObject({ reserved: '0', spent: '47066834', count: 2 });
+    });
+
+    it('answers an unknown reservation 404, and forgets a settled one after an hour', async () => {
+      expect((await report('0'.repeat(24))).status).toBe(404);
+      const id = await open();
+      r.transactions[HASH_A] = record();
+      expect((await report(id)).status).toBe(200);
+      r.clock.now += 3_700_000;
+      const late = await report(id);
+      expect(late.status).toBe(404);
+      expect((await json(late))['reason']).toBe('reservation_unknown');
+    });
   });
 
   it('is kept across a restart: the spend, the open reservation and the used challenge', async () => {

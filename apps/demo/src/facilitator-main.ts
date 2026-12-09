@@ -13,6 +13,7 @@ import {
   ccdExactRegistration,
   createFacilitatorApp,
   evmExactRegistration,
+  sponsorFeeOf,
 } from './facilitator.js';
 import { readCcdKeyFile, readKeyFile, readTokenFile } from './key-file.js';
 import { createWorstCaseFee } from './fee-rate.js';
@@ -86,10 +87,7 @@ const app = createFacilitatorApp({
           maxAmount: ccd.maxAmount,
           sponsor: sponsorBudget,
           worstCaseFee,
-          feeOf: async (hash: string) => {
-            const found = await feeReader.transactionByHash(hash);
-            return found === null || found.cost === null ? null : BigInt(found.cost);
-          },
+          feeOf: (hash: string) => sponsorFeeOf(feeReader, hash),
         },
       }
     : {}),
