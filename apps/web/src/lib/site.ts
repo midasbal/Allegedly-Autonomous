@@ -5,12 +5,11 @@ export const REPO_FILE_BASE = `${GITHUB_URL}/blob/main`;
 
 export type NavItem = { label: string; href: string; external?: boolean };
 
+// The header carries the three sections of the page and the button. Docs and GitHub live in the footer.
 export const NAV: readonly NavItem[] = [
   { label: 'How it works', href: '/#how' },
   { label: 'Capabilities', href: '/#capabilities' },
   { label: 'Evidence', href: '/#evidence' },
-  { label: 'Docs', href: '/docs' },
-  { label: 'GitHub', href: GITHUB_URL, external: true },
 ];
 
 export const REPO_TREE_BASE = `${GITHUB_URL}/tree/main`;
@@ -28,7 +27,7 @@ export const FOOTER_COLUMNS: readonly FooterColumn[] = [
     title: 'PRODUCT',
     links: [
       { label: 'Enter app', href: '/app' },
-      { label: 'Verify a receipt', href: '/#evidence' },
+      { label: 'Verify a receipt', href: '/app/verify' },
       { label: 'How it works', href: '/#how' },
       { label: 'Evidence', href: '/#evidence' },
     ],

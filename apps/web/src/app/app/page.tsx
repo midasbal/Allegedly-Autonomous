@@ -1,7 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
-import { JourneyApp } from '@/components/app/JourneyApp';
-import { Eyebrow } from '@/components/Eyebrow';
+import { CaseView } from '@/components/app/CaseView';
 
 export const metadata: Metadata = {
   title: 'The case file',
@@ -11,18 +9,9 @@ export const metadata: Metadata = {
 
 export default function AppPage() {
   return (
-    <section className="section app">
-      <div className="wrap app__wrap">
-        <Eyebrow tag="Case file" label="Testnet" />
-        <h1 className="app__title display">The case file.</h1>
-        <p className="lede app__lede">
-          Eight steps, in order, with real wallets on Concordium testnet and Base Sepolia. Nothing here is a
-          mock: each step leaves evidence you can check yourself. You will need the Concordium Browser Wallet
-          with a testnet account, and MetaMask. Our sponsor pays the Concordium fees. Just want to check a
-          receipt? Use the <Link href="/app/verify">verifier</Link>.
-        </p>
-        <JourneyApp />
-      </div>
-    </section>
+    <div className="cf-page">
+      <h1 className="visually-hidden">The case file</h1>
+      <CaseView />
+    </div>
   );
 }

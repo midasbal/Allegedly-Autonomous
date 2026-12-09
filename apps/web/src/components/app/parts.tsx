@@ -1,83 +1,21 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { baseTxUrl, ccdTxUrl } from '@/lib/app/config';
-import type { AppError } from '@/lib/app/errors';
-import type { CheckLine, StepStatus, TxEvidence } from '@/lib/app/journey';
-import { messageFor } from '@/lib/app/refusals';
+import type { CheckLine, TxEvidence } from '@/lib/app/journey';
+import { replayVerdict } from '@/lib/app/case-model';
+import { useCase } from './case-context';
+import { Notice } from './notify';
 
-export const STATUS_TEXT: Record<StepStatus, string> = {
-  todo: 'To do',
-  active: 'In progress',
-  done: 'Done',
-  refused: 'Refused',
-};
-
-export function StatusChip({ status }: { status: StepStatus }) {
-  return (
-    <span className="chip mono" data-status={status}>
-      <span className="chip__dot" aria-hidden="true" />
-      {STATUS_TEXT[status]}
-    </span>
-  );
-}
-
-export function StepCard({
-  letter,
-  title,
-  status,
-  children,
-}: {
-  letter: string;
-  title: string;
-  status: StepStatus;
-  children: ReactNode;
-}) {
-  return (
-    <section className="step" data-status={status} aria-labelledby={`step-${letter}`}>
-      <header className="step__head">
-        <span className="step__letter mono" aria-hidden="true">
-          {letter.toUpperCase()}
-        </span>
-        <h2 id={`step-${letter}`} className="step__title display">
-          {title}
-        </h2>
-        <StatusChip status={status} />
-      </header>
-      <div className="step__body">{children}</div>
-    </section>
-  );
-}
-
-/** A refusal or failure, explained in plain English, with what to do next and the code for anyone who wants it. */
-export function ErrorNote({ error }: { error: AppError | undefined }) {
-  if (error === undefined) return null;
-  const message = messageFor(error.reason);
-  return (
-    <div className="note note--refused" role="alert">
-      <p className="note__title">{message.title}</p>
-      <p className="note__next">{message.next}</p>
-      <p className="note__code mono">
-        {error.reason}
-        {error.detail ? `: ${error.detail}` : ''}
-      </p>
-    </div>
-  );
-}
-
-export function Progress({ text, seconds }: { text: string; seconds: number }) {
-  return (
-    <p className="progress mono" role="status">
-      <span className="progress__dot" aria-hidden="true" />
-      {text}
-      <span className="progress__time">{seconds}s</span>
-    </p>
-  );
-}
+// Small pieces shared by the stage, the evidence column and the verifier.
 
 const short = (hash: string) => `${hash.slice(0, 10)}…${hash.slice(-6)}`;
 
-/** A transaction with its explorer link. `chain` picks the explorer. */
+/** The CCD amount a sponsor paid, in CCD, from micro-CCD. */
+export const ccdFee = (micro: string): string =>
+  (Number(micro) / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '');
+
+/** A transaction with its explorer link and, for a Concordium transaction, the fee our sponsor paid. */
 export function TxLine({
   label,
   evidence,
@@ -89,28 +27,62 @@ export function TxLine({
 }) {
   const url = chain === 'ccd' ? ccdTxUrl(evidence.hash) : baseTxUrl(evidence.hash);
   return (
-    <p className="evidence-line mono">
-      <span className="evidence-line__label">{label}</span>
-      <a href={url} target="_blank" rel="noopener noreferrer">
-        {short(evidence.hash)}
-        <span className="visually-hidden"> on the explorer (opens in a new tab)</span>
-      </a>
-      {evidence.costMicroCcd ? (
-        <span className="evidence-line__note">
-          paid by the sponsor:{' '}
-          {(Number(evidence.costMicroCcd) / 1e6).toFixed(6).replace(/0+$/, '').replace(/\.$/, '')} CCD
-        </span>
-      ) : null}
+    <p className="kv mono">
+      <span className="kv__label">{label}</span>
+      <span className="kv__value">
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          {short(evidence.hash)}
+          <span className="visually-hidden"> on the explorer (opens in a new tab)</span>
+        </a>
+        {evidence.costMicroCcd ? (
+          <span className="kv__note"> paid by the sponsor: {ccdFee(evidence.costMicroCcd)} CCD</span>
+        ) : null}
+      </span>
     </p>
   );
 }
 
-export function Fact({ label, value }: { label: string; value: ReactNode }) {
+/** A labelled value. With `copy`, a small button puts the full value on the clipboard (and says so in a toast). */
+export function Fact({ label, value, copy }: { label: string; value: ReactNode; copy?: string }) {
+  const c = useCase();
   return (
-    <p className="evidence-line mono">
-      <span className="evidence-line__label">{label}</span>
-      <span className="evidence-line__value">{value}</span>
+    <p className="kv mono">
+      <span className="kv__label">{label}</span>
+      <span className="kv__value">
+        {value}
+        {copy ? (
+          <button
+            type="button"
+            className="kv__copy"
+            onClick={() => c.copy(copy, label)}
+            aria-label={`Copy ${label}`}
+          >
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false">
+              <path d="M5.5 5.5h7v7h-7zM3.5 10.5v-7h7" fill="none" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+          </button>
+        ) : null}
+      </span>
     </p>
+  );
+}
+
+/** The notice for a replay that did not pass: a real difference, or only reads the node did not answer (not a finding). */
+export function ReplayNotice({ replay }: { replay: { ok: boolean; checks: readonly CheckLine[] } }) {
+  const verdict = replayVerdict(replay.checks, replay.ok);
+  if (verdict.kind === 'pass') return null;
+  return verdict.kind === 'unreadable' ? (
+    <Notice
+      kind="warning"
+      title="The node did not answer for some reads."
+      body={`${verdict.unreadable} of the checks could not be made, because the public Concordium node did not answer your browser (it sometimes drops a request). That says nothing about the receipt. Replay again.`}
+    />
+  ) : (
+    <Notice
+      kind="warning"
+      title="The replay found a difference."
+      body="At least one check did not match. A failed check is a finding, not a fault of this page: read it below."
+    />
   );
 }
 
@@ -121,19 +93,30 @@ const RESULT_TEXT: Record<CheckLine['result'], string> = {
   skip: 'SKIP',
 };
 
-/** Every check of a replay, with its result and what it compared. */
+export function countsOf(checks: readonly CheckLine[]): string {
+  return (['pass', 'warn', 'skip', 'fail'] as const)
+    .map((r) => `${checks.filter((c) => c.result === r).length} ${r}`)
+    .join(', ');
+}
+
+/**
+ * Every check of a replay, with its result and what it compared. The checks are revealed one after another, a short stagger
+ * from the top: the replay returns them all together, so this is how the finished list is shown, not a live stream.
+ */
 export function Checks({ checks, ok }: { checks: readonly CheckLine[]; ok: boolean }) {
-  const counts = (['pass', 'warn', 'skip', 'fail'] as const).map(
-    (r) => `${checks.filter((c) => c.result === r).length} ${r}`,
-  );
   return (
     <div className="checks">
       <p className="checks__summary mono" data-ok={ok}>
-        {ok ? 'REPLAY PASSED' : 'REPLAY FAILED'}: {counts.join(', ')}
+        {ok ? 'REPLAY PASSED' : 'REPLAY FAILED'}: {countsOf(checks)}
       </p>
       <ul className="checks__list">
-        {checks.map((c) => (
-          <li key={c.name} className="check" data-result={c.result}>
+        {checks.map((c, i) => (
+          <li
+            key={c.name}
+            className="check"
+            data-result={c.result}
+            style={{ '--i': Math.min(i, 24) } as CSSProperties}
+          >
             <span className="check__result mono">{RESULT_TEXT[c.result]}</span>
             <span className="check__name mono">{c.name}</span>
             <span className="check__detail">{c.detail}</span>

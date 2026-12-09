@@ -297,7 +297,7 @@ describe('the footer', () => {
 
   it('every link goes to something real: a route, a section anchor, or a path that exists in the repository', () => {
     const page = readWeb('src/components/Evidence.tsx') + readWeb('src/components/how/HowItWorks.tsx');
-    const routes = new Set(['/app', '/docs']);
+    const routes = new Set(['/app', '/app/verify', '/docs']);
     for (const link of FOOTER_COLUMNS.flatMap((c) => c.links)) {
       if (link.href.startsWith('/#')) {
         const id = link.href.slice(2);

@@ -143,7 +143,8 @@ describe('claims in the copy follow the repository', () => {
 
   it('the links and names the brief fixes', () => {
     expect(GITHUB_URL).toBe('https://github.com/midasbal/Allegedly-Autonomous');
-    expect(NAV.map((n) => n.label)).toEqual(['How it works', 'Capabilities', 'Evidence', 'Docs', 'GitHub']);
+    // the header carries the three sections; Docs and GitHub are in the footer (checked in round2.test.ts)
+    expect(NAV.map((n) => n.label)).toEqual(['How it works', 'Capabilities', 'Evidence']);
     expect(BUILT_ON).toEqual(['Concordium', 'CIS-8', 'CIS-8004', 'x402', 'Base', 'ERC-8004', 'MCP']);
   });
 });
