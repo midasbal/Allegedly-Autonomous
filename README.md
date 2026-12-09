@@ -1,4 +1,4 @@
-<!-- BANNER -->
+<img width="1852" height="866" alt="autban" src="https://github.com/user-attachments/assets/735b68dc-3372-4611-a02c-cd475a994de3" />
 
 # Allegedly Autonomous
 
@@ -21,7 +21,7 @@ This is traceability plus evidence, not enforcement. It cannot unmask the owner,
 <a href="https://allegedly-autonomous.vercel.app/app">Live app</a> ·
 <a href="https://allegedly-autonomous.vercel.app/app/verify">Verifier</a> ·
 <a href="https://allegedly-autonomous.vercel.app/docs">Docs</a> ·
-<!-- VIDEO_URL -->Demo video (link added at submission) ·
+<a href="https://youtu.be/iCx7Hz7HF-Q">Demo video</a> ·
 <a href="evidence/README.md">Evidence</a> ·
 <a href="spec/threat-model.md">Threat model</a> ·
 <a href="spec/">Spec</a>
