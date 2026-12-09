@@ -2091,8 +2091,8 @@
  },
  {
   "file": "test-runs/summary.md",
-  "bytes": 6714,
-  "sha256": "05e65e31f2533ae5df9db49dfaef2923d2761e0320433662f083d9b4dd78d9c8"
+  "bytes": 7753,
+  "sha256": "bb46014de41f1465fb160fed985f42d2816aceb510647dfe775b2ee57a6894e6"
  },
  {
   "file": "verifiers/python-binding-proof-v1.txt",

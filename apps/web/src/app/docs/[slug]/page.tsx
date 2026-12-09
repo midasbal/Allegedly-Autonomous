@@ -5,6 +5,7 @@ import { getDocsFacts } from '@/lib/docs/facts';
 import { inlineToText } from '@/lib/docs/model';
 import { INTRODUCTION, NAV_ITEMS, hrefOf } from '@/lib/docs/nav';
 import { getPage } from '@/lib/docs/pages';
+import { pageMetadata } from '@/lib/seo';
 
 // Every docs page is generated at build time; a slug that is not in the sidebar is a 404.
 export const dynamicParams = false;
@@ -17,11 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const page = getPage(slug);
   if (!page) return {};
-  return {
-    title: page.title,
-    description: inlineToText(page.summary),
-    alternates: { canonical: hrefOf(slug) },
-  };
+  return pageMetadata({ title: page.title, description: inlineToText(page.summary), path: hrefOf(slug) });
 }
 
 export default async function DocsPage({ params }: { params: Promise<{ slug: string }> }) {

@@ -1,6 +1,7 @@
 // The one receipt the evidence card shows, and the numbers beside it. Each value has its source in the repository, and
 // apps/web/test/site-facts.test.ts checks every one of them against that file. Change them there, not by hand.
 
+import generated from './docs/facts.generated.json';
 import { REPO_FILE_BASE } from './site';
 
 export const RECEIPT_SOURCE = 'evidence/key-binding/caip2-binding/c-settle-receipt.json';
@@ -50,27 +51,34 @@ export type Fact = {
   note: string;
 };
 
+// The four numbers are read from the docs' facts snapshot (docs/facts.generated.json), which `node apps/web/scripts/docs-facts.mjs`
+// writes from the repository and which docs.test.ts recomputes and compares. So the landing page and the docs show the same
+// numbers, and none of them is typed here: a new recorded test run changes them when the snapshot is regenerated.
+const { evidence, tests, threatModel } = generated;
+const count = (n: number): string => n.toLocaleString('en-US');
+const transactions = evidence.transactions.baseSepolia + evidence.transactions.concordiumTestnet;
+
 export const FACTS: readonly Fact[] = [
   {
-    value: '143',
+    value: count(evidence.receipts),
     label: 'receipts in evidence/, each one replayed offline',
     source: 'evidence/ and packages/core/test/evidence.test.ts',
     note: 'The test recomputes every id and checks every recorder signature.',
   },
   {
-    value: '51',
-    label: 'recorded transactions: 17 on Base Sepolia, 34 on Concordium testnet',
+    value: count(transactions),
+    label: `recorded transactions: ${evidence.transactions.baseSepolia} on Base Sepolia, ${evidence.transactions.concordiumTestnet} on Concordium testnet`,
     source: 'evidence/README.md, Transactions',
     note: 'Each row has an explorer link. None is on mainnet.',
   },
   {
-    value: '2,924',
-    label: 'tests in the last full run recorded, 0 failing, 7 skipped',
+    value: count(tests.total),
+    label: `tests in the last full run recorded, ${tests.failed} failing, ${tests.skipped} skipped`,
     source: 'evidence/test-runs/summary.md',
     note: 'They run offline, over recorded chain reads.',
   },
   {
-    value: '67',
+    value: count(threatModel.invariants),
     label: 'numbered invariants in the threat model',
     source: 'spec/threat-model.md',
     note: 'Invariant 1: no accept without an Active key and an Active agent with the same owner.',

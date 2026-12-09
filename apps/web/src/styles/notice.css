@@ -1,0 +1,147 @@
+/*
+ * The notice pages: a page that does not exist (404), a page that failed (error), and the document-level failure (global-error).
+ * One receipt card, one stamp, one dry line. Flat fills only, no gradient. The stamp lands once; with reduced motion
+ * (and without script, since it is CSS) nothing moves and everything is simply there.
+ */
+.nt {
+  display: grid;
+  gap: 2.5rem 4rem;
+  align-items: center;
+  width: min(100% - 2 * var(--gutter), var(--page));
+  min-height: 60vh;
+  margin: 0 auto;
+  padding: clamp(7rem, 17vh, 10rem) 0 clamp(3rem, 8vh, 6rem);
+}
+
+@media (min-width: 900px) {
+  .nt {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
+  }
+}
+
+.nt__tag {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  font-size: var(--step--2);
+  letter-spacing: 0.16em;
+  color: var(--graphite);
+}
+
+.nt__tag span:first-child {
+  padding: 0.2rem 0.55rem;
+  border: 1px solid var(--accent);
+  color: var(--accent-text);
+}
+
+.nt__title {
+  margin-top: 1.1rem;
+  font-size: var(--step-5);
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.nt__line {
+  max-width: 34rem;
+  margin-top: 1.4rem;
+  font-size: var(--step-1);
+  line-height: 1.5;
+  color: var(--graphite-soft);
+}
+
+.nt__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  margin-top: 2rem;
+}
+
+/* the card: the receipt's own, with a stamp of two lines and no watermark */
+.nt__card {
+  width: 100%;
+  max-width: 26rem;
+  justify-self: center;
+  padding-bottom: 0;
+}
+
+.nt__card .receipt__grid {
+  margin-top: 3.2rem;
+}
+
+.nt__stamp {
+  display: grid;
+  justify-items: center;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--refused);
+  border-color: var(--refused);
+  outline-color: var(--refused);
+}
+
+.nt__stamp span {
+  display: block;
+}
+
+/* the receipt's text is mono; an address is long */
+.nt__card .receipt__cell dd {
+  overflow-wrap: anywhere;
+}
+
+.nt-global {
+  min-height: 100vh;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nt__copy > * {
+    animation: nt-rise 0.8s var(--ease-out) both;
+  }
+
+  .nt__copy > :nth-child(2) {
+    animation-delay: 0.08s;
+  }
+
+  .nt__copy > :nth-child(3) {
+    animation-delay: 0.16s;
+  }
+
+  .nt__copy > :nth-child(4) {
+    animation-delay: 0.24s;
+  }
+
+  .nt__card {
+    animation: nt-rise 0.9s var(--ease-out) 0.2s both;
+  }
+
+  /* the stamp comes down once, a little late, as a stamp does */
+  .nt__stamp {
+    animation: nt-stamp 0.45s var(--ease-snap) 0.95s both;
+  }
+}
+
+@keyframes nt-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes nt-stamp {
+  from {
+    opacity: 0;
+    transform: rotate(-14deg) scale(1.5);
+  }
+
+  to {
+    opacity: 1;
+    transform: rotate(-6deg) scale(1);
+  }
+}

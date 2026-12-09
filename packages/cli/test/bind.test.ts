@@ -152,9 +152,9 @@ describe('bind request', () => {
   it.each([
     ['an unknown network', ['--network', 'devnet'], 'unknown network'],
     [
-      'mainnet, which has no trusted registry',
+      'mainnet, where this project binds nothing',
       ['--network', 'mainnet'],
-      'no trusted registry is deployed on mainnet',
+      'binding on mainnet is refused: this project binds nothing on mainnet',
     ],
     ['a malformed account', ['--account', 'not-an-account'], 'valid Concordium account'],
     ['an account with a bad checksum', ['--account', `${ACCOUNT.slice(0, -1)}A`], 'valid Concordium account'],

@@ -1,11 +1,13 @@
 import type { Metadata } from 'next';
 import { VerifierApp } from '@/components/app/VerifierApp';
+import { VERIFY_DESCRIPTION, VERIFY_TITLE } from '@/lib/app-meta';
+import { pageMetadata } from '@/lib/seo';
 
-export const metadata: Metadata = {
-  title: 'Verify a receipt',
-  description:
-    'Paste a receipt or a dispute bundle and replay it live from a Concordium node, in your browser.',
-};
+export const metadata: Metadata = pageMetadata({
+  title: VERIFY_TITLE,
+  description: VERIFY_DESCRIPTION,
+  path: '/app/verify',
+});
 
 export default function VerifyPage() {
   return (

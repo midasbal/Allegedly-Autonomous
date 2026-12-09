@@ -111,7 +111,7 @@ function networkOf(name: string | undefined): Network {
     return { name: wanted as NetworkName, genesisHash: n.genesisHash, registry: n.registry };
   }
   if (wanted === 'mainnet')
-    throw new UsageError('no trusted registry is deployed on mainnet, so nothing can be bound there');
+    throw new UsageError('binding on mainnet is refused: this project binds nothing on mainnet');
   throw new UsageError(`unknown network; the networks this build trusts are: ${NETWORK_ORDER}`);
 }
 

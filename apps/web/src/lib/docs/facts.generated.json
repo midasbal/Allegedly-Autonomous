@@ -103,13 +103,13 @@
     ]
   },
   "tests": {
-    "date": "2026-12-04",
-    "name": "full suite (follow-final4)",
-    "total": 2924,
-    "passed": 2917,
+    "date": "2026-12-09",
+    "name": "full suite (final)",
+    "total": 3354,
+    "passed": 3347,
     "failed": 0,
     "skipped": 7,
-    "files": 122
+    "files": 147
   },
   "threatModel": {
     "invariants": 67,

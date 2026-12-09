@@ -12,8 +12,9 @@ import { NETWORK_CONFIGS } from '../src/networks.js';
 // transaction committed to a block but not finalized (its summary is under `outcomes`, not `outcome`) was a TypeError.
 const HASH = 'ab'.repeat(32);
 const BLOCK = 'cd'.repeat(32);
-const SENDER = AccountAddress.fromBuffer(new Uint8Array(32).fill(9));
-const SPONSOR = AccountAddress.fromBuffer(new Uint8Array(32).fill(3));
+// the SDK's `fromBuffer` takes the ArrayBuffer itself, not a view of it
+const SENDER = AccountAddress.fromBuffer(new Uint8Array(32).fill(9).buffer);
+const SPONSOR = AccountAddress.fromBuffer(new Uint8Array(32).fill(3).buffer);
 
 const summary = {
   type: 'accountTransaction',

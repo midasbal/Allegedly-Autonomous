@@ -57,31 +57,42 @@ describe('the receipt card', () => {
 describe('the numbers', () => {
   const byValue = (value: string) => FACTS.find((fact) => fact.value === value);
 
-  it('143 receipts: the evidence test replays exactly this many (141, and the two of the live run of 9 December)', () => {
-    expect(byValue('143')).toBeDefined();
-    expect(read('packages/core/test/evidence.test.ts')).toContain('const EXPECTED_RECEIPTS = 143;');
+  // The numbers of the evidence card are not typed in lib/facts.ts: they come from the docs facts snapshot, and each is checked
+  // here against the file it is a count of. A new recorded test run or a new receipt changes them when the snapshot is regenerated.
+  it('the receipts: the evidence test replays exactly as many as the card says', () => {
+    const expected = /const EXPECTED_RECEIPTS = (\d+);/.exec(
+      read('packages/core/test/evidence.test.ts'),
+    )?.[1];
+    expect(expected).toBeDefined();
+    expect(byValue(Number(expected).toLocaleString('en-US'))?.label).toContain('receipts in evidence/');
+    expect(FACTS[0]?.value).toBe(Number(expected).toLocaleString('en-US'));
   });
 
-  it('51 recorded transactions: 17 on Base Sepolia and 34 on Concordium testnet, none on mainnet', () => {
-    expect(byValue('51')?.label).toContain('17 on Base Sepolia, 34 on Concordium testnet');
+  it('the recorded transactions: as many on Base Sepolia and on Concordium testnet as the evidence README has rows, none on mainnet', () => {
     const readme = read('evidence/README.md');
     const rows = (network: string) =>
       readme.split('\n').filter((l) => l.startsWith('| 20') && l.includes(`| ${network} |`));
-    expect(rows('Base Sepolia')).toHaveLength(17);
-    expect(rows('Concordium testnet')).toHaveLength(34);
+    const base = rows('Base Sepolia').length;
+    const ccd = rows('Concordium testnet').length;
     expect(rows('Concordium mainnet')).toHaveLength(0);
-    expect(17 + 34).toBe(51);
+    expect(FACTS[1]?.value).toBe((base + ccd).toLocaleString('en-US'));
+    expect(FACTS[1]?.label).toContain(`${base} on Base Sepolia, ${ccd} on Concordium testnet`);
   });
 
-  it('2,924 tests: the last full run recorded, 0 failing, 7 skipped', () => {
-    expect(byValue('2,924')).toBeDefined();
+  it('the tests: the last full run recorded in summary.md, with its failing and skipped counts', () => {
     const row = read('evidence/test-runs/summary.md')
       .split('\n')
       .filter((l) => l.includes('full suite'))
       .map((l) => l.split('|').map((c) => c.trim()))
       .reverse()[0];
     // columns: date, part, name, tests, passed, failed, skipped, files
-    expect(row?.slice(4, 8)).toEqual(['2924', '2917', '0', '7']);
+    const [total, passed, failed, skipped] = (row?.slice(4, 8) ?? []).map(Number);
+    expect(total).toBeGreaterThan(3000);
+    expect((passed ?? 0) + (skipped ?? 0) + (failed ?? 0)).toBe(total);
+    expect(FACTS[2]?.value).toBe((total ?? 0).toLocaleString('en-US'));
+    expect(FACTS[2]?.label).toContain(`${failed} failing, ${skipped} skipped`);
+    // and the landing page's source has no hand-typed count
+    expect(read('apps/web/src/lib/facts.ts')).not.toMatch(/value: '[\d,]+'/);
   });
 
   it('67 numbered invariants in the threat model', () => {

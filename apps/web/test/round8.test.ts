@@ -160,8 +160,10 @@ describe('Copy as Markdown has absolute links', () => {
   it('names the site once, in lib/site.ts, and uses it for the Markdown and the metadata', () => {
     expect(SITE_URL).toBe('https://allegedly-autonomous.vercel.app');
     expect(read('src/app/layout.tsx')).toContain('metadataBase: new URL(SITE_URL)');
-    expect(read('src/app/docs/[slug]/page.tsx')).toContain('canonical: hrefOf(slug)');
-    expect(read('src/app/docs/page.tsx')).toContain('canonical: hrefOf(INTRODUCTION)');
+    // the canonical address of a docs page is its own: pageMetadata puts `path` into `alternates.canonical` (round9.test.ts)
+    expect(read('src/app/docs/[slug]/page.tsx')).toContain('path: hrefOf(slug)');
+    expect(read('src/app/docs/page.tsx')).toContain('path: hrefOf(INTRODUCTION)');
+    expect(read('src/lib/seo.ts')).toContain('alternates: { canonical: page.path }');
     // no other file writes the address
     for (const f of [
       'src/lib/docs/model.ts',
@@ -200,7 +202,7 @@ describe('the sentence about mainnet', () => {
     // the verifier reads the mainnet registries; the command line refuses to bind there
     expect(readRepo('packages/core/src/networks.ts')).toContain('MAINNET_REGISTRY');
     expect(readRepo('packages/cli/src/commands/bind.ts')).toMatch(
-      /wanted === 'mainnet'\)\s*throw new UsageError\('no trusted registry is deployed on mainnet/,
+      /wanted === 'mainnet'\)\s*throw new UsageError\('binding on mainnet is refused/,
     );
   });
 

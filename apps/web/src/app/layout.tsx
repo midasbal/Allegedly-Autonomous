@@ -4,6 +4,7 @@ import { BackToTop } from '@/components/BackToTop';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { MotionProvider } from '@/components/MotionProvider';
+import { SITE_DESCRIPTION, SITE_NAME } from '@/lib/seo';
 import { SITE_URL } from '@/lib/site';
 import { dot, grotesk, mono, serif } from './fonts';
 import '../styles/tokens.css';
@@ -15,20 +16,19 @@ import '../styles/sections.css';
 import '../styles/footer.css';
 import '../styles/app.css';
 
-const description =
-  "Bind an AI agent's payment key to an identity-backed owner on Concordium, so every payment it makes resolves to someone accountable, with a receipt anyone can replay.";
-
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: { default: 'Allegedly Autonomous', template: '%s | Allegedly Autonomous' },
-  description,
-  applicationName: 'Allegedly Autonomous',
+  title: { default: SITE_NAME, template: `%s | ${SITE_NAME}` },
+  description: SITE_DESCRIPTION,
+  applicationName: SITE_NAME,
   openGraph: {
     type: 'website',
-    siteName: 'Allegedly Autonomous',
-    title: 'Allegedly Autonomous',
-    description,
+    siteName: SITE_NAME,
+    title: SITE_NAME,
+    description: SITE_DESCRIPTION,
+    url: '/',
   },
+  twitter: { card: 'summary_large_image', title: SITE_NAME, description: SITE_DESCRIPTION },
 };
 
 export const viewport: Viewport = {

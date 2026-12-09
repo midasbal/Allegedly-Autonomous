@@ -725,7 +725,7 @@ Carried from the README, and still true:
 
 - Only payments signed by an ordinary EVM key (EIP-3009 `transferWithAuthorization`) can be resolved. Permit2 and smart contract wallet signatures (ERC-1271, ERC-6492) are refused as unsupported.
 - A stolen key is accepted as the agent until its owner revokes the agent. Revocation shows on the next read of a finalized block.
-- The default registry addresses are the testnet deployment. Mainnet is selected with `--network mainnet` and is read only: its registries are read at a finalized block, under the trusted modules of that network, and nothing is written there. `allegedly bind` refuses `--network mainnet` ("no trusted registry is deployed on mainnet, so nothing can be bound there"), and nothing in this repository sends a mainnet transaction.
+- The default registry addresses are the testnet deployment. Mainnet is selected with `--network mainnet` and is read only: its registries are read at a finalized block, under the trusted modules of that network, and nothing is written there. `allegedly bind` refuses `--network mainnet` ("binding on mainnet is refused: this project binds nothing on mainnet"), and nothing in this repository sends a mainnet transaction.
 - A binding proof is permanent consent for the account it names. Its label and creation time are not signed, and a checker must never decide anything from them.
 - The registry is keyed by public key, so `allegedly bind status` cannot answer for an address alone (inferred from the CIS-8 key types and a failed probe).
 - `allegedly bind sign` does not check the permissions of the key file.

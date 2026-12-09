@@ -1,6 +1,6 @@
 # Test runs
 
-One line per recorded run of the test suite: 39 runs. The raw reports of the test runner are not published: they carry the absolute paths of the machine they ran on, and the larger ones are over 1 MB. The counts below are read from them.
+One line per recorded run of the test suite: 41 runs. The raw reports of the test runner are not published: they carry the absolute paths of the machine they ran on, and the larger ones are over 1 MB. The counts below are read from them.
 
 A "full suite" run is every test of the repository (the live-network tests are skipped unless asked for). A fuzz run is the property-based suites with the seed named; the seed changes the random cases and not the properties.
 
@@ -45,5 +45,9 @@ A "full suite" run is every test of the repository (the live-network tests are s
 | 2026-12-04 | mainnet-and-link     | fuzz and property suites, seed 424242                      | 132   | 132    | 0      | 0       | 17         |
 | 2026-12-04 | mainnet-and-link     | fuzz and property suites, seed null                        | 268   | 268    | 0      | 0       | 23         |
 | 2026-12-04 | mainnet-and-link     | fuzz and property suites, seed null                        | 268   | 268    | 0      | 0       | 23         |
+| 2026-12-09 | docs-and-notices     | full suite (first)                                         | 3354  | 3346   | 1      | 7       | 147        |
+| 2026-12-09 | docs-and-notices     | full suite (final)                                         | 3354  | 3347   | 0      | 7       | 147        |
 
-Failures in any of these runs: 1 of 39 runs. (A run with failures is a run that was kept as evidence of the failing state, for example a baseline taken before a fix.)
+The first full run of 2026-12-09 had one failing test: `apps/web/test/round8.test.ts`, "Copy as Markdown has absolute links > names the site once, in lib/site.ts, and uses it for the Markdown and the metadata". It was a stale assertion about where a docs page's canonical address is written in the page source (the code moved into a shared function the same day; the behaviour did not change). The assertion was updated to the new place and the same claim, and the whole suite was run again: the final run passes. The 7 skipped tests are the same seven as in every full run above: the opt-in live-network tests (`bind-live`, `live` with its three scenarios, and two in `chain`) and one in `live-gate-receipts` that waits for live recordings.
+
+Failures in any of these runs: 2 of 41 runs. (A run with failures is a run that was kept as evidence of the failing state, for example a baseline taken before a fix.)
